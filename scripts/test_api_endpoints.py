@@ -4548,6 +4548,65 @@ def run_all_tests():
                 f"rows={[r.get('file_md5') for r in yara_tag_rows]}",
             )
 
+        # A file tag change must not overwrite each function's own tags: they
+        # are `file_tags` at function level, joined at read time.
+        def _func_tags():
+            body = test_endpoint(
+                "GET",
+                "/api/function/search",
+                params={"collection": COLLECTION, "md5": file_md5, "limit": 50},
+                label="GET /api/function/search?md5=<md5> (own tags)",
+            )
+            rows = (body.get("functions") or []) if isinstance(body, dict) else []
+            return {f.get("full_id"): f for f in rows}
+
+        def _wait_job(body):
+            jid = body.get("job_id") if isinstance(body, dict) else None
+            deadline = time.time() + 60
+            while jid and time.time() < deadline:
+                job = requests.get(f"{BASE_URL}/api/jobs/{jid}", timeout=10).json()
+                if str(job.get("status", "")).lower() in ("completed", "failed"):
+                    return
+                time.sleep(2)
+
+        before = _func_tags()
+        if before:
+            old_file_tags = next(iter(before.values())).get("file_tags") or []
+            _wait_job(
+                test_endpoint(
+                    "PATCH",
+                    f"/api/file/{file_md5}/metadata",
+                    data={
+                        "collection": COLLECTION,
+                        "metadata": {"tags": old_file_tags + ["fid:propagate-test"]},
+                    },
+                    label=f"PATCH /api/file/{file_md5}/metadata (file tags)",
+                )
+            )
+            after = _func_tags()
+            changed = [
+                k
+                for k, f in after.items()
+                if sorted(f.get("tags") or [])
+                != sorted((before.get(k) or {}).get("tags") or [])
+            ]
+            check(
+                "file tag change leaves functions' own tags alone",
+                not changed,
+                f"changed={changed[:3]}",
+            )
+            _wait_job(
+                test_endpoint(
+                    "PATCH",
+                    f"/api/file/{file_md5}/metadata",
+                    data={
+                        "collection": COLLECTION,
+                        "metadata": {"tags": old_file_tags},
+                    },
+                    label=f"PATCH /api/file/{file_md5}/metadata (restore tags)",
+                )
+            )
+
         bulk_body = test_endpoint(
             "POST",
             "/api/file/metadata/propagate",

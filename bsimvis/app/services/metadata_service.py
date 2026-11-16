@@ -5,6 +5,7 @@ from bsimvis.app.services.index_config import (
     INDEX_CONFIG,
     NUM_FIELDS,
     propagated_tag_values,
+    resolve_target_field,
 )
 from bsimvis.similarity import registry
 from bsimvis.app.services.index_service import (
@@ -291,10 +292,15 @@ class MetadataService:
                 for fid in r.smembers(funcs_key)
             ]
 
+            # File tags/user_tags are `file_tags`/`file_user_tags` at func level,
+            # joined at read time: copying them into the function's own `tags`
+            # wiped its FID hits and made every function of the file "library".
             fields_to_propagate = [
                 f
                 for f in changed_fields
-                if f in file_config and "func" in file_config[f]
+                if f in file_config
+                and "func" in file_config[f]
+                and resolve_target_field("file", "func", f) == f
             ]
 
             if func_ids and fields_to_propagate:

@@ -124,10 +124,21 @@ def sync_file(r, collection, md5, changes, apply, prefix="fid:", strip=GENERATED
     return True
 
 
-def backfill(r, collection, lookup, apply=False):
-    """Reconcile generated tags; lookup(language_id, hash) returns FID tags."""
+def backfill(r, collection, lookup, apply=False, only=None):
+    """Reconcile generated tags; lookup(language_id, hash) returns FID tags.
+
+    `only`: md5s to limit the walk to (default: every function)."""
     changes, md5s, files = {}, set(), 0
-    ids = r.sscan_iter(f"{collection}:all_functions", count=BATCH)
+    if only:
+        ids = (
+            fid
+            for md5 in only
+            for fid in r.sscan_iter(
+                f"{collection}:idx:file:functions:{md5}", count=BATCH
+            )
+        )
+    else:
+        ids = r.sscan_iter(f"{collection}:all_functions", count=BATCH)
     while batch := list(islice(ids, BATCH)):
         for fid, meta in metas(r, batch):
             old = list(meta.get("tags") or [])
@@ -160,7 +171,7 @@ def backfill(r, collection, lookup, apply=False):
                 pipe.set(f"{fid}:meta", json.dumps(meta))
                 save_function(pipe, collection, md5, fid.rsplit(":", 1)[-1], meta)
                 pipe.execute()
-    for md5 in md5s:
+    for md5 in md5s | set(only or ()):
         files += sync_file(r, collection, md5, changes, apply)
     if apply and changes:
         bump_tags_rev(r, collection)
@@ -177,13 +188,20 @@ def main():
     parser.add_argument(
         "--apply", action="store_true", help="write changes (default: preview)"
     )
+    parser.add_argument(
+        "--md5-file", help="only the files listed (one md5 per line, first column)"
+    )
     args = parser.parse_args()
+    only = None
+    if args.md5_file:
+        with open(args.md5_file) as fh:
+            only = [l.split()[0] for l in fh if l.strip() and not l.startswith("#")]
     r = get_redis()
     collections = args.collection or sorted(r.smembers("global:collections"))
     lookup = FidLookup()
     try:
         for collection in collections:
-            result = backfill(r, collection, lookup, args.apply)
+            result = backfill(r, collection, lookup, args.apply, only)
             print(
                 f"{collection}: {'updated' if args.apply else 'would update'} {result['functions']} function(s), {result['files']} file(s)"
             )

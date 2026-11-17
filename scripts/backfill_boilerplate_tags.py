@@ -127,9 +127,11 @@ def backfill_file(r, coll, md5, dry_run, stats):
             ProcessingService(r).rollup_lib_tags(coll, md5)
 
 
-def backfill(collection, dry_run=False):
+def backfill(collection, dry_run=False, only=None):
     r = get_redis()
-    md5s = sorted(_s(f).split(":")[-1] for f in r.smembers(f"{collection}:all_files"))
+    md5s = sorted(
+        only or (_s(f).split(":")[-1] for f in r.smembers(f"{collection}:all_files"))
+    )
     if not md5s:
         logging.warning(f"[!] No files in collection {collection}")
         return None
@@ -170,7 +172,14 @@ def main():
     ap.add_argument("--collection", action="append", help="repeatable")
     ap.add_argument("--all", action="store_true", help="every known collection")
     ap.add_argument("--dry-run", action="store_true", help="report, write nothing")
+    ap.add_argument(
+        "--md5-file", help="only the files listed (one md5 per line, first column)"
+    )
     args = ap.parse_args()
+    only = None
+    if args.md5_file:
+        with open(args.md5_file) as fh:
+            only = [l.split()[0] for l in fh if l.strip() and not l.startswith("#")]
 
     if args.all:
         collections = sorted(_s(c) for c in get_redis().smembers("global:collections"))
@@ -180,7 +189,7 @@ def main():
         ap.error("pass --collection NAME (repeatable) or --all")
 
     for c in collections:
-        backfill(c, dry_run=args.dry_run)
+        backfill(c, dry_run=args.dry_run, only=only)
 
 
 if __name__ == "__main__":

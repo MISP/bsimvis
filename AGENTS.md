@@ -100,6 +100,37 @@ drop-zone + multi-file picker like the upload view, recent scans as a filter/sor
 whose columns are `SCAN_LIST_COLS`) and the `scan_file` tool in `llm_tools.py`, which the
 MCP server re-exports for free.
 
+## Users and access
+
+`services/access_service.py`, off unless `[auth] enabled`. On, the caller is the
+`[auth] user_header` a fronting proxy sets (the app trusts it: never expose the app
+port directly); `scripts/auth_dev_proxy.py` fakes one for local tries. With it off,
+every caller is the admin `local` and nothing changes.
+
+A collection's `tlp` and `acl` (`{user: role, "*": role}`) live in
+`global:collection:{coll}:meta`; roles none < read < annotate (notes, tags, renames,
+LLM) < write < owner; `[auth] admins` own everything. TLP:RED ignores `*` and
+`default_role`. A pool's role is the lowest over its members. A first upload or scan
+commit into an unowned collection makes the caller owner (`claim`).
+
+One `before_request` hook (`check_request`) finds the scopes a request touches
+(`collection` / `pool` keys, id prefixes of known collections, the job's or scan's
+collection) and compares `need_for(method, path)` (`READ_POSTS`, `ANNOTATE_POSTS`,
+default write); a mutation naming no collection is admin-only unless in `USER_GLOBAL`,
+and `MAIN_DEFAULT` routes count as `main` when none is named. Code that calls routes
+in-process (`home._call`, unified search) or Redis directly never hits the hook, so
+listings filter themselves (`readable`, `readable_jobs`: collections, pools, jobs,
+home insights cached per readable set, scans by `user`) and `llm_tools.call_tool`
+checks the tool's scopes. `current_user()` is `None` outside a request (worker, MCP,
+cache threads) and `None` is trusted.
+
+Analyst output is shared, with authors: notes carry `author` and are changed only by
+it or a writer; user tags record their adder in `{coll}:tag_by` and annotate users
+remove only their own; the shared `user_name` belongs to `user_name_by`: anyone else
+below write gets a personal name in `user_names[user]` (shown to them as `my_name`).
+External lookups refuse any TLP but clear / green, admins included. Self-check:
+`uv run python -I bsimvis/app/services/access_service.py`.
+
 ## External intel
 
 `ext_intel_service.py` holds the MalwareBazaar / MWDB clients (the `bsimvis fetch` CLI

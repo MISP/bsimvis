@@ -1,6 +1,7 @@
 import json
 from flask import request
 from bsimvis.app.services.job_service import JobService
+from bsimvis.app.services import access_service
 
 job_service = JobService()
 
@@ -32,12 +33,20 @@ def list_jobs():
         jtype=jtype,
         tier=tier,
     )
+    user = access_service.current_user()
+    if not access_service.is_admin(user):
+        # ponytail: filters the page after paging, so a page can come back short.
+        jobs = access_service.readable_jobs(user, jobs)
+        total = len(jobs) if not (collection or pool) else total
     return {"items": jobs, "total": total}
 
 
 def get_global_stats():
     """Returns aggregate metrics across all jobs."""
     stats = job_service.get_global_stats()
+    user = access_service.current_user()
+    if not access_service.is_admin(user) and isinstance(stats.get("active_jobs"), list):
+        stats["active_jobs"] = access_service.readable_jobs(user, stats["active_jobs"])
     return stats
 
 

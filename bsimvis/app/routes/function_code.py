@@ -336,11 +336,19 @@ def get_function_call_graph():
 
         nodes = get_enriched_nodes(collection, md5, addr, limit=limit)
 
+        from bsimvis.app.services import access_service
+
+        # The caller's own name for it (set while the shared one is someone else's).
+        names = meta.get("user_names") or {}
+        my_name = names.get(access_service.current_user() or "")
         node = {
             "id": f"{collection}:func:{md5}:{addr}",
-            "name": meta.get("user_name") or meta.get("function_name"),
+            "name": my_name or meta.get("user_name") or meta.get("function_name"),
             "user_name": meta.get("user_name"),
             "user_name_source": meta.get("user_name_source"),
+            "user_name_by": meta.get("user_name_by"),
+            "my_name": my_name,
+            "user_names": names,
             "entrypoint": meta.get("entrypoint_address", addr),
             "namespace": meta.get("namespace"),
             "return_type": meta.get("return_type"),

@@ -285,3 +285,22 @@ top_files = 20
 # `analysis_modules.enabled`, the same default uploads use. A request may
 # override either setting with `enable`/`disable`.
 modules = []
+
+[auth]
+# Multi-user mode. Off: every caller is the admin "local", nothing changes.
+# On: the caller's name comes from `user_header`, set by a fronting proxy
+# (oauth2-proxy, Caddy basic auth, ...). The app trusts that header, so its
+# port must only be reachable through the proxy.
+enabled = false
+user_header = "X-Forwarded-User"
+# Full access everywhere, and the only users allowed global mutations
+# (maintenance, pools, job control, ...).
+admins = []
+# Role on a collection whose acl names neither the user nor "*":
+# none, read, annotate (notes, tags, renames, LLM), write, owner.
+default_role = "read"
+# TLP of a collection that has none set. Only clear / green hashes may be
+# looked up on MalwareBazaar / MWDB; red hides it from anyone not in its acl.
+default_tlp = "clear"
+# A first upload into a collection nobody owns makes the uploader its owner.
+create_collections = true

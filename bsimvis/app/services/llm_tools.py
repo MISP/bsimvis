@@ -985,6 +985,20 @@ def call_tool(name, arguments):
     fn = DISPATCH.get(name)
     if not fn:
         return {"error": f"Unknown tool: {name}"}
+    # Tools reach routes through test_request_context or Redis directly, so the
+    # request hook never sees them: check the caller's role here. MCP runs with
+    # no request (user None = the trusted local operator).
+    from bsimvis.app.services import access_service as acc
+
+    user = acc.current_user()
+    if not acc.is_admin(user):
+        known = {acc._txt(c) for c in acc.get_redis().smembers("global:collections")}
+        writes = {t["function"]["name"] for t in WRITE_TOOLS}
+        need = "annotate" if name in writes else "read"
+        scopes = acc.request_scopes(arguments or {}, None, None, known)
+        for s in scopes or {"main"}:
+            if not acc.can(user, s, need):
+                return {"error": f"No {need} access to {s}"}
     try:
         return fn(arguments or {})
     except Exception as e:

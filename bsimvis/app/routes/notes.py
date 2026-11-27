@@ -2,6 +2,23 @@ from flask import request
 from bsimvis.app.services.note_service import note_service
 import logging
 import re
+from bsimvis.app.services import access_service
+
+
+def _denied(notes, note_id, scope):
+    """A note is edited or removed by its author, or by a writer of its collection.
+
+    Notes from before sign-in have no author, so only writers touch them.
+    """
+    user = access_service.current_user()
+    if access_service.is_admin(user):
+        return None
+    note = next((n for n in notes or [] if n.get("id") == note_id), None)
+    if note is None or (note.get("author") and note.get("author") == user):
+        return None
+    if access_service.can(user, scope, "write"):
+        return None
+    return {"error": "Only the note's author or a collection writer can change it"}, 403
 
 
 def add_note():
@@ -69,6 +86,9 @@ def update_note():
     if not all([collection, func_id, note_id, text]):
         return {"error": "Missing parameters"}, 400
 
+    denied = _denied(note_service.get_notes(collection, func_id), note_id, collection)
+    if denied:
+        return denied
     note = note_service.update_note(collection, func_id, note_id, text)
     if note:
         return {"status": "success", "note": note}
@@ -103,6 +123,9 @@ def remove_note():
     if not all([collection, func_id, note_id]):
         return {"error": "Missing parameters"}, 400
 
+    denied = _denied(note_service.get_notes(collection, func_id), note_id, collection)
+    if denied:
+        return denied
     success = note_service.remove_note(collection, func_id, note_id)
     if success:
         return {"status": "success"}
@@ -150,13 +173,15 @@ def rename_functions():
             return {"error": "Missing parameters"}, 400
         owner = "llm" if item.get("owner") == "llm" else "user"
         todo += [(f, item["name"], owner) for f in func_ids]
-    done = note_service.set_user_names(todo)
-    if not done:
+    done, personal = note_service.set_user_names(todo)
+    if not done and not personal:
         return {"error": "Could not rename"}, 500
     from bsimvis.app.services import nway_diff_service
 
-    nway_diff_service.invalidate()
-    return {"status": "success", "renamed": done}
+    if done:
+        nway_diff_service.invalidate()
+    # `personal`: the shared name is someone else's, so these got the caller's own name.
+    return {"status": "success", "renamed": done, "personal": personal}
 
 
 def _neighbour_names(func_ids):
@@ -281,6 +306,11 @@ def update_file_note():
     if not all([collection, file_id, note_id, text]):
         return {"error": "Missing parameters"}, 400
 
+    denied = _denied(
+        note_service.get_file_notes(collection, file_id), note_id, collection
+    )
+    if denied:
+        return denied
     note = note_service.update_file_note(collection, file_id, note_id, text)
     if note:
         return {"status": "success", "note": note}
@@ -310,6 +340,11 @@ def remove_file_note():
     if not all([collection, file_id, note_id]):
         return {"error": "Missing parameters"}, 400
 
+    denied = _denied(
+        note_service.get_file_notes(collection, file_id), note_id, collection
+    )
+    if denied:
+        return denied
     success = note_service.remove_file_note(collection, file_id, note_id)
     if success:
         return {"status": "success"}
@@ -387,6 +422,11 @@ def update_bin_sim_note():
     if not all([collection, sid, note_id, text]):
         return {"error": "Missing parameters"}, 400
 
+    denied = _denied(
+        note_service.get_bin_sim_notes(collection, sid), note_id, collection
+    )
+    if denied:
+        return denied
     note = note_service.update_bin_sim_note(collection, sid, note_id, text)
     if note:
         return {"status": "success", "note": note}
@@ -406,6 +446,11 @@ def remove_bin_sim_note():
     if not all([collection, sid, note_id]):
         return {"error": "Missing parameters"}, 400
 
+    denied = _denied(
+        note_service.get_bin_sim_notes(collection, sid), note_id, collection
+    )
+    if denied:
+        return denied
     success = note_service.remove_bin_sim_note(collection, sid, note_id)
     if success:
         return {"status": "success"}
@@ -448,6 +493,11 @@ def update_cluster_note():
     key, note_id, text = data.get("cluster_key"), data.get("note_id"), data.get("text")
     if not all([key, note_id, text]):
         return {"error": "Missing parameters"}, 400
+    denied = _denied(
+        note_service.get_cluster_notes(key), note_id, key.partition(":bin_cluster:")[0]
+    )
+    if denied:
+        return denied
     note = note_service.update_cluster_note(key, note_id, text)
     if note:
         return {"status": "success", "note": note}
@@ -459,6 +509,11 @@ def remove_cluster_note():
     key, note_id = data.get("cluster_key"), data.get("note_id")
     if not all([key, note_id]):
         return {"error": "Missing parameters"}, 400
+    denied = _denied(
+        note_service.get_cluster_notes(key), note_id, key.partition(":bin_cluster:")[0]
+    )
+    if denied:
+        return denied
     if note_service.remove_cluster_note(key, note_id):
         return {"status": "success"}
     return {"error": "Note not found"}, 404

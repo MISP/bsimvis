@@ -4,6 +4,7 @@ from flask import request
 from bsimvis.app.services.redis_client import get_redis
 from bsimvis.app.services.index_service import parse_timestamp
 from bsimvis.app.routes import _list_query as lq
+from bsimvis.app.services import access_service
 
 
 def search_collections():
@@ -26,6 +27,9 @@ def search_collections():
                 n.decode() if isinstance(n, bytes) else str(n)
                 for n in r.smembers("global:collections")
             ]
+        )
+        collection_names = access_service.readable(
+            access_service.current_user(), collection_names, r
         )
 
         # Hydrate ALL collection metas up front so we can filter/sort/paginate

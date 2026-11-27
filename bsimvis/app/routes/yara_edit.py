@@ -10,7 +10,7 @@ from flask import request
 from flask_restx import abort
 
 from bsimvis.app.routes.nway import resolve_group
-from bsimvis.app.services import yara_edit_service as ys
+from bsimvis.app.services import access_service, yara_edit_service as ys
 from bsimvis.app.services.bin_sim_service import _origin_coll
 from bsimvis.app.services.job_service import JobService, JobType
 from bsimvis.app.services.redis_client import (
@@ -44,6 +44,8 @@ def _explicit(files, label):
         coll, _, md5 = str(t).rpartition(":")
         if not coll or not _MD5.match(md5.lower()):
             abort(400, f"{label}: want <collection>:<md5>, got {t!r}")
+        if not access_service.can(access_service.current_user(), coll, "read"):
+            abort(404, f"{label}: {coll} not found")
         out.append((_origin_coll(coll), md5.lower()))
     return out
 

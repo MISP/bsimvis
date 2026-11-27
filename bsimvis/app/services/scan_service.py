@@ -39,7 +39,7 @@ from bsimvis.app.services.bin_sim_tags import (
     read_tags_rev,
     score_pair,
 )
-from bsimvis.app.services import container_sim_service, lineage_service
+from bsimvis.app.services import access_service, container_sim_service, lineage_service
 from bsimvis.app.services.cluster_utils import (
     bin_cluster_ns,
     fetch_bin_cluster_meta_all_axes,
@@ -81,6 +81,7 @@ LIST_FIELDS = (
     "scopes",
     "function_count",
     "parent_scan",
+    "user",
 )
 
 
@@ -166,6 +167,7 @@ class ScanService:
             "params": params,
             "created_at": int(time.time() * 1000),
             "warnings": [],
+            "user": access_service.current_user(),
         }
         self.q_raw.setex(self.key(scan_id, "raw"), ttl, raw_bytes)
         self.q.setex(self.key(scan_id, "doc"), ttl, json.dumps(doc))
@@ -491,7 +493,13 @@ class ScanService:
         warnings = []
         out = []
         if use_all:
-            out.extend(sorted(_s(c) for c in self.r.smembers("global:collections")))
+            out.extend(
+                access_service.readable(
+                    access_service.current_user(),
+                    sorted(_s(c) for c in self.r.smembers("global:collections")),
+                    self.r,
+                )
+            )
         for coll in collections or []:
             if self.r.exists(f"global:collection:{coll}:meta"):
                 out.append(coll)

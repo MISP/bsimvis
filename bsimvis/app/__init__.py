@@ -139,6 +139,11 @@ def create_app():
             except Exception:
                 pass
 
+    # Runs after normalize_pool_params: sets g.user, refuses what the role forbids.
+    from .services.access_service import check_request
+
+    app.before_request(check_request)
+
     @app.after_request
     def log_response(response):
         # Prevent proxy and browser caching of all assets/responses to ensure fresh reload

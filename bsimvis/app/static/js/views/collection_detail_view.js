@@ -77,6 +77,7 @@ window.CollectionDetailView = {
             }
 
             this._loadOverview(collName, { ...(collection || {}), counts });
+            this._loadAccess(collName);
 
             if (this.refreshInterval) clearInterval(this.refreshInterval);
             this.refreshInterval = setInterval(async () => {
@@ -513,6 +514,36 @@ window.CollectionDetailView = {
         </div>`;
     },
 
+    // Who may do what here: the caller's role and TLP, and for owners an acl editor.
+    async _loadAccess(name) {
+        const el = document.getElementById('coll-access-card');
+        if (!el) return;
+        const [acc, me] = await Promise.all([
+            fetch(`/api/collection/access?collection=${encodeURIComponent(name)}`).then(r => r.ok ? r.json() : null).catch(() => null),
+            fetch('/api/auth/me').then(r => r.ok ? r.json() : null).catch(() => null),
+        ]);
+        if (!acc || !me || !me.auth) return;  // sign-in off: nothing to show
+        const owner = acc.role === 'owner';
+        const tlps = ['clear', 'green', 'amber', 'red'];
+        const tlpColor = { clear: 'var(--dim)', green: '#22c55e', amber: '#f59e0b', red: '#ef4444' }[acc.tlp] || 'var(--dim)';
+        const acl = Object.entries(acc.acl || {}).map(([u, r]) => `${u}=${r}`).join('\n');
+        el.innerHTML = `
+            <div style="font-size:0.7rem; font-weight:700; text-transform:uppercase; letter-spacing:0.07em; color:var(--dim); margin-bottom:12px; display:flex; align-items:center; gap:7px;">
+                <i class="fa-solid fa-user-lock"></i> Access
+            </div>
+            <div style="background:var(--card-bg); border:1px solid var(--border); border-radius:8px; padding:18px; display:flex; flex-direction:column; gap:10px; font-size:0.85rem;">
+                <div>Signed in as <b>${escapeHtml(me.user)}</b>, role <b>${escapeHtml(acc.role)}</b>,
+                    <span style="color:${tlpColor}; font-weight:700;">TLP:${escapeHtml(String(acc.tlp).toUpperCase())}</span></div>
+                ${owner ? `
+                <label>TLP <select id="coll-access-tlp">${tlps.map(t => `<option value="${t}" ${t === acc.tlp ? 'selected' : ''}>${t.toUpperCase()}</option>`).join('')}</select></label>
+                <label style="display:flex; flex-direction:column; gap:4px;">Access list, one <code>user=role</code> per line (<code>*</code> = everyone signed in; roles: none, read, annotate, write, owner)
+                    <textarea id="coll-access-acl" rows="5" style="font-family:monospace;">${escapeHtml(acl)}</textarea></label>
+                <div class="dim" style="font-size:0.75rem;">TLP:RED ignores <code>*</code> and the default role (${escapeHtml(me.default_role)}): only listed users see it. Only TLP:CLEAR / GREEN hashes may be looked up on MalwareBazaar / MWDB.</div>
+                <div><button class="ui-button hdr-btn primary" onclick="window.collectionDetailSaveAccess(${escapeAttr(jsString(name))}, this)"><i class="fa-solid fa-floppy-disk"></i> Save access</button></div>
+                ` : ''}
+            </div>`;
+    },
+
     _renderParamsCard(name, params) {
         return `
         <div>
@@ -684,6 +715,7 @@ window.CollectionDetailView = {
                 <!-- RIGHT COLUMN -->
                 <div style="display:flex; flex-direction:column; gap:20px;">
                     ${this._renderParamsCard(name, params)}
+                    <div id="coll-access-card"></div>
                     <div>
                         <div style="font-size:0.7rem; font-weight:700; text-transform:uppercase; letter-spacing:0.07em; color:var(--dim); margin-bottom:12px; display:flex; align-items:center; gap:7px;">
                             <i class="fa-solid fa-diagram-project"></i> Associated Pools
@@ -805,6 +837,26 @@ window.collectionDetailSaveParams = async function(collName, btn) {
         alert(`Failed to save parameters: ${e.message}`);
     } finally {
         if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Save'; }
+    }
+};
+
+window.collectionDetailSaveAccess = async function(collName, btn) {
+    const acl = {};
+    for (const line of document.getElementById('coll-access-acl').value.split('\n')) {
+        const [u, r] = line.split('=').map(x => (x || '').trim());
+        if (u && r) acl[u] = r;
+    }
+    const body = { collection: collName, tlp: document.getElementById('coll-access-tlp').value, acl };
+    if (btn) btn.disabled = true;
+    try {
+        const res = await fetch('/api/collection/access', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        CollectionDetailView._loadAccess(collName);
+    } catch (e) {
+        alert(`Failed to save access: ${e.message}`);
+    } finally {
+        if (btn) btn.disabled = false;
     }
 };
 

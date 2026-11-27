@@ -61,6 +61,7 @@ ns_scan = Namespace(
 )
 ns_nway = Namespace("nway", description="N-way function set views")
 ns_yara = Namespace("yara", description="Live YARA rule workbench")
+ns_auth = Namespace("auth", description="Signed-in user")
 ns_strings = Namespace(
     "strings", description="Strings extracted by Ghidra: per file, per function, pivot"
 )
@@ -89,6 +90,7 @@ api.add_namespace(ns_scan)
 api.add_namespace(ns_strings)
 api.add_namespace(ns_nway)
 api.add_namespace(ns_yara)
+api.add_namespace(ns_auth)
 
 # --- Models & Examples ---
 
@@ -751,6 +753,43 @@ class CollectionParams(Resource):
         from bsimvis.app.routes.search_collection import set_collection_config
 
         return set_collection_config()
+
+
+@ns_collection.route("/access")
+class CollectionAccess(Resource):
+    @ns_collection.doc(params={"collection": "Collection or pool namespace"})
+    def get(self):
+        """The caller's role on a collection, its TLP, and (owners only) its acl."""
+        from bsimvis.app.routes.access import get_collection_access
+
+        return get_collection_access()
+
+    @ns_collection.expect(
+        api.model(
+            "CollectionAccess",
+            {
+                "collection": fields.String(required=True),
+                "tlp": fields.String(description="clear, green, amber or red"),
+                "acl": fields.Raw(
+                    description='{user: role, "*": role}; role = none, read, annotate, write or owner'
+                ),
+            },
+        )
+    )
+    def post(self):
+        """Sets a collection's TLP and acl (owner only)."""
+        from bsimvis.app.routes.access import set_collection_access
+
+        return set_collection_access()
+
+
+@ns_auth.route("/me")
+class AuthMe(Resource):
+    def get(self):
+        """The signed-in user (from the proxy header) and whether they are an admin."""
+        from bsimvis.app.routes.access import get_me
+
+        return get_me()
 
 
 @ns_collection.route("/clean")

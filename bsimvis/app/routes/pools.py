@@ -1,5 +1,6 @@
 from flask import request, jsonify
 from bsimvis.app.services.pool_service import pool_service
+from bsimvis.app.services import access_service
 from bsimvis.app.services.job_service import JobService, JobType
 from bsimvis.app.routes import _list_query as lq
 
@@ -94,6 +95,13 @@ def list_pools():
     collection = request.args.get("collection")
     refresh_sync = request.args.get("refresh_sync") in ("1", "true", "True")
     pools = pool_service.list_pools(collection=collection, refresh_sync=refresh_sync)
+    user = access_service.current_user()
+    if not access_service.is_admin(user):
+        pools = [
+            p
+            for p in pools
+            if access_service.can(user, f"global:pool:{p.get('id')}", "read")
+        ]
 
     count_fields = [
         "total_func_similarities",

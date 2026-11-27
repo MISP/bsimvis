@@ -3,6 +3,39 @@ from bsimvis.app.services.collection_config import resolve_collection_algo
 from bsimvis.app.services.tag_service import tag_service
 from bsimvis.app.services.redis_client import get_redis
 import logging
+from bsimvis.app.services import access_service
+
+
+def _tag_by_key(collection):
+    return f"{collection}:tag_by"
+
+
+def _record_tag_adds(collection, etype, ids, tag):
+    """Remembers who added a tag, so an annotate-only user can remove their own."""
+    if not access_service.enabled():
+        return
+    user = access_service.current_user()
+    if user:
+        get_redis().hset(
+            _tag_by_key(collection), mapping={f"{etype}|{i}|{tag}": user for i in ids}
+        )
+
+
+def _remove_denied(collection, etype, ids, tag):
+    """Writers remove any tag; annotate users only tags they added themselves."""
+    user = access_service.current_user()
+    if access_service.is_admin(user) or access_service.can(user, collection, "write"):
+        return None
+    fields = [f"{etype}|{i}|{tag}" for i in ids]
+    owners = get_redis().hmget(_tag_by_key(collection), fields)
+    if all(access_service._txt(o) == user for o in owners):
+        return None
+    return {"error": "Only who added a tag, or a collection writer, can remove it"}, 403
+
+
+def _forget_tags(collection, etype, ids, tag):
+    if access_service.enabled():
+        get_redis().hdel(_tag_by_key(collection), *[f"{etype}|{i}|{tag}" for i in ids])
 
 
 def _collection_of(source):
@@ -94,6 +127,7 @@ def add_tag():
         data.get("node_type", "file"),
     )
     if success:
+        _record_tag_adds(collection, etype, [entry_id], tag)
         return {"status": "success", "tag": tag}
     else:
         return {"status": "failed", "message": "Could not add tag"}, 500
@@ -126,6 +160,7 @@ def add_bulk_tags():
 
     success = tag_service.bulk_add_user_tag(collection, etype, entity_ids, tag)
     if success:
+        _record_tag_adds(collection, etype, entity_ids, tag)
         return {"status": "success", "tag": tag, "count": len(entity_ids)}
     else:
         return {"status": "failed", "message": "Could not add tags"}, 500
@@ -155,6 +190,9 @@ def remove_tag():
     ]:
         return {"error": "Invalid entity type"}, 400
 
+    denied = _remove_denied(collection, etype, [entry_id], tag)
+    if denied:
+        return denied
     success = tag_service.remove_user_tag(
         collection,
         etype,
@@ -164,6 +202,7 @@ def remove_tag():
         data.get("node_type", "file"),
     )
     if success:
+        _forget_tags(collection, etype, [entry_id], tag)
         return {"status": "success", "tag": tag}
     else:
         return {"status": "failed", "message": "Could not remove tag"}, 500
@@ -186,8 +225,12 @@ def remove_bulk_tags():
     if etype == "string":
         return _tag_strings(entity_ids, tag, False)
 
+    denied = _remove_denied(collection, etype, entity_ids, tag)
+    if denied:
+        return denied
     success = tag_service.bulk_remove_user_tag(collection, etype, entity_ids, tag)
     if success:
+        _forget_tags(collection, etype, entity_ids, tag)
         return {"status": "success", "tag": tag, "count": len(entity_ids)}
     else:
         return {"status": "failed", "message": "Could not remove tags"}, 500

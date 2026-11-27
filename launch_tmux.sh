@@ -87,9 +87,11 @@ fi
 
 # Parse optional flags
 CLEAR=false
+NO_DATASTORES=false
 while [[ "$#" -gt 0 ]]; do
     case "$1" in
         --clear) CLEAR=true ;;
+        --no-datastores) NO_DATASTORES=true ;;
         *) echo "Unknown option: $1" ; exit 1 ;;
     esac
     shift
@@ -130,17 +132,23 @@ WORKERS_COUNT=${WORKERS_COUNT:-2}
 # come out of the same RAM budget -- cap the general fleet first, then take the
 # scan workers off the top, leaving at least one general worker.
 SCAN_WORKERS_COUNT=${SCAN_WORKERS_COUNT:-1}
+if [ "$WORKERS_COUNT" -eq 0 ]; then
+    SCAN_WORKERS_COUNT=0
+fi
 if [ "$WORKERS_COUNT" -gt "$WORKERS_MAX_BY_RAM" ]; then
     echo "Capping WORKERS_COUNT ${WORKERS_COUNT} -> ${WORKERS_MAX_BY_RAM} (host RAM, ${WORKER_BUDGET_GB} GB/worker)"
     WORKERS_COUNT=$WORKERS_MAX_BY_RAM
 fi
-if [ "$((WORKERS_COUNT + SCAN_WORKERS_COUNT))" -gt "$WORKERS_MAX_BY_RAM" ]; then
+if [ "$WORKERS_COUNT" -gt 0 ] && [ "$((WORKERS_COUNT + SCAN_WORKERS_COUNT))" -gt "$WORKERS_MAX_BY_RAM" ]; then
     NEW_COUNT=$((WORKERS_MAX_BY_RAM - SCAN_WORKERS_COUNT))
     [ "$NEW_COUNT" -lt 1 ] && NEW_COUNT=1
     echo "Reserving ${SCAN_WORKERS_COUNT} scan workers: WORKERS_COUNT ${WORKERS_COUNT} -> ${NEW_COUNT}"
     WORKERS_COUNT=$NEW_COUNT
 fi
 ENABLE_MILVUS=${ENABLE_MILVUS:-false}
+if [ "$NO_DATASTORES" = "true" ]; then
+    ENABLE_MILVUS=false
+fi
 # Run redis + kvrocks from docker-compose.yml instead of the built binaries
 DOCKER_DATASTORES=${DOCKER_DATASTORES:-false}
 DATA_BASE_DIR=${DATA_BASE_DIR:-"$(pwd)/data"}
@@ -171,7 +179,7 @@ if [ "$CLEAN_TMUX" = "true" ]; then
     # still being asked to shut down -- slower teardown and a log full of
     # noise for a shutdown that was going fine.
     # Docker datastores are left running: `compose up` below is idempotent.
-    if [ "$DOCKER_DATASTORES" != "true" ] && command -v redis-cli > /dev/null; then
+    if [ "$NO_DATASTORES" != "true" ] && [ "$DOCKER_DATASTORES" != "true" ] && command -v redis-cli > /dev/null; then
         echo "Sending shutdown commands to Redis and Kvrocks..."
         redis-cli -p "${REDIS_PORT}" shutdown 2>/dev/null || true
         redis-cli -p "${KVROCKS_PORT}" shutdown 2>/dev/null || true
@@ -182,7 +190,7 @@ if [ "$CLEAN_TMUX" = "true" ]; then
         tmux kill-session -t "${PROJECT_NAME}"
 
         # Wait for ports to be freed
-        if [ "$DOCKER_DATASTORES" != "true" ]; then
+        if [ "$NO_DATASTORES" != "true" ] && [ "$DOCKER_DATASTORES" != "true" ]; then
             wait_for_port_free "${REDIS_PORT}" "Redis"
             wait_for_port_free "${KVROCKS_PORT}" "Kvrocks"
         fi
@@ -199,7 +207,9 @@ fi
 export PATH="$(pwd)/bin:$PATH"
 
 # Check if core binaries exist
-if [ "$DOCKER_DATASTORES" = "true" ]; then
+if [ "$NO_DATASTORES" = "true" ]; then
+    :
+elif [ "$DOCKER_DATASTORES" = "true" ]; then
     if ! docker compose version > /dev/null 2>&1; then
         echo "Error: DOCKER_DATASTORES=true but 'docker compose' is not available."
         exit 1
@@ -231,14 +241,17 @@ fi
 echo "--- Launching Services (Data: ${DATA_BASE_DIR}) ---"
 
 # Ensure directories exist
-mkdir -p "${DATA_BASE_DIR}/redis"
-mkdir -p "${DATA_BASE_DIR}/kvrocks"
+if [ "$NO_DATASTORES" != "true" ]; then
+    mkdir -p "${DATA_BASE_DIR}/redis" "${DATA_BASE_DIR}/kvrocks"
+fi
 if [ "$ENABLE_MILVUS" = "true" ]; then
     mkdir -p "${DATA_BASE_DIR}/etcd"
     mkdir -p "${DATA_BASE_DIR}/minio"
 fi
 
-if [ "$DOCKER_DATASTORES" = "true" ]; then
+if [ "$NO_DATASTORES" = "true" ]; then
+    echo "Using externally managed datastores."
+elif [ "$DOCKER_DATASTORES" = "true" ]; then
     # Data dirs are created above so docker doesn't create them root-owned.
     echo "Starting Redis and Kvrocks containers..."
     COMPOSE_ENV=()
@@ -255,8 +268,10 @@ else
 fi
 
 # Wait for both datastores to be ready before launching dependent services
-wait_for_port "${REDIS_PORT}" "Redis"
-wait_for_port "${KVROCKS_PORT}" "Kvrocks"
+if [ "$NO_DATASTORES" != "true" ]; then
+    wait_for_port "${REDIS_PORT}" "Redis"
+    wait_for_port "${KVROCKS_PORT}" "Kvrocks"
+fi
 
 # Start Milvus stack if enabled
 if [ "$ENABLE_MILVUS" = "true" ]; then
@@ -301,11 +316,11 @@ start_tmux "app" "${APP_CMD}"
 echo "Starting ${WORKERS_COUNT} workers..."
 LOG_DIR=${LOG_DIR:-"$(pwd)/logs"}
 mkdir -p "$LOG_DIR"
-for i in $(seq 1 $WORKERS_COUNT); do
+for ((i=1; i<=WORKERS_COUNT; i++)); do
     # --name is what makes the worker identifiable: without it every worker
     # registered as "worker-1" and the fleet looked like a single worker.
     start_tmux "worker-${i}" \
-        "LOG_DIR='${LOG_DIR}' PYTHON_CMD='${PYTHON_CMD}' PROJECT_NAME='${PROJECT_NAME}' WORKER_MEMORY_MAX='${WORKER_MEMORY_MAX}' bash scripts/worker-supervisor.sh worker-${i}"
+        "LOG_DIR='${LOG_DIR}' PYTHON_CMD='${PYTHON_CMD}' PROJECT_NAME='${PROJECT_NAME}' WORKER_MEMORY_MAX='${WORKER_MEMORY_MAX}' WORKER_ARGS='${WORKER_ARGS:-}' bash scripts/worker-supervisor.sh worker-${i}"
 done
 
 # Scan workers claim jobs:pending:scan only, so an interactive scan never sits

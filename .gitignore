@@ -28,6 +28,7 @@ volumes/
 *.log
 .env
 .env.*
+.attach-redis.pid
 
 scratch_build/
 bin

@@ -329,9 +329,9 @@ function openListDialog(title, render) {
     if (!dlg) {
         dlg = document.createElement('dialog');
         dlg.id = 'list-dialog';
-        dlg.className = 'ui-dialog';
         document.body.appendChild(dlg);
     }
+    dlg.className = 'ui-dialog' + (title === 'New pool' ? ' pool-dialog' : '');
     dlg.innerHTML = `<form method="dialog" onsubmit="return false"><div class="ui-dialog-head"><b>${escapeHtml(title)}</b>
         <button type="button" class="ui-button sm icon ghost end" title="Close" onclick="this.closest('dialog').close()"><i class="fa-solid fa-xmark"></i></button></div>
         <div id="list-dialog-body"></div></form>`;
@@ -1170,6 +1170,7 @@ async function refreshData(appendArg = false, force = false, skipHeader = false)
         // Extract the list of items based on the API response structure
         const items = (Array.isArray(data.clusters) && data.clusters) || data.pools || data.items || data.results || data.files || data.functions || data.features || data.pairs || data.collections || data.batches || data.strings || (Array.isArray(data) ? data : []);
         const total = clusterMode ? (data.roots_total || 0) : data.total !== undefined ? data.total : (data.total_estimated !== undefined ? data.total_estimated : (Array.isArray(data) ? data.length : (items.length || 0)));
+        setListCount(viewKey, total);
 
         const totalEl = document.getElementById('view-total');
         const poolIcon = document.getElementById('pool-warn-icon');
@@ -2098,8 +2099,8 @@ ${showExtraFileCols() ? `                        <th><input type="text" id="flt-
                 const msToDate = (ms) => ms ? new Date(+ms).toISOString().slice(0, 10) : '';
                 const numRange = (minId, maxId, minP, maxP) => `<th><div style="display:flex; align-items:center; gap:2px;"><input type="number" id="${minId}" placeholder="Min..." min="0" value="${escapeAttr(p.get(minP) || '')}" onchange="debouncedSearch(applyCollectionSearch)" onkeydown="handleFilterKey(event, applyCollectionSearch)" style="font-size:0.6rem; width:45%; box-sizing:border-box;"><span class="dim" style="font-size:0.6rem">-</span><input type="number" id="${maxId}" placeholder="Max..." min="0" value="${escapeAttr(p.get(maxP) || '')}" onchange="debouncedSearch(applyCollectionSearch)" onkeydown="handleFilterKey(event, applyCollectionSearch)" style="font-size:0.6rem; width:45%; box-sizing:border-box;"></div></th>`;
                 headHtml += `<tr class="filter-row">
-                    <th><input type="text" id="flt-coll-name" placeholder="Name..." value="${escapeAttr(p.get('name') || '')}" onchange="debouncedSearch(applyCollectionSearch)" onkeydown="handleFilterKey(event, applyCollectionSearch)" style="font-size:0.65rem; width:100%; box-sizing:border-box;"></th>
                     <th></th>
+                    <th><select id="flt-coll-tlp" onchange="applyCollectionSearch()"><option value="">All</option>${['clear', 'green', 'amber', 'red'].map(t => `<option value="${t}" ${p.get('tlp') === t ? 'selected' : ''}>${t.toUpperCase()}</option>`).join('')}</select></th>
                     ${numRange('flt-coll-min-batches', 'flt-coll-max-batches', 'min_batches', 'max_batches')}
                     ${numRange('flt-coll-min-files', 'flt-coll-max-files', 'min_files', 'max_files')}
                     ${numRange('flt-coll-min-functions', 'flt-coll-max-functions', 'min_functions', 'max_functions')}
@@ -2114,7 +2115,7 @@ ${showExtraFileCols() ? `                        <th><input type="text" id="flt-
                 const statusOpts = ['', 'current', 'outdated', 'created'].map(s => `<option value="${escapeAttr(s)}" ${status === s ? 'selected' : ''}>${s ? s.toUpperCase() : 'All'}</option>`).join('');
                 headHtml += `<tr class="filter-row">
                     <th><input type="text" id="flt-pool-id" placeholder="ID..." value="${escapeAttr(p.get('id') || '')}" onchange="debouncedSearch(applyPoolSearch)" onkeydown="handleFilterKey(event, applyPoolSearch)" style="font-size:0.65rem; width:100%; box-sizing:border-box;"></th>
-                    <th><input type="text" id="flt-pool-name" placeholder="Name..." value="${escapeAttr(p.get('name') || '')}" onchange="debouncedSearch(applyPoolSearch)" onkeydown="handleFilterKey(event, applyPoolSearch)" style="font-size:0.65rem; width:100%; box-sizing:border-box;"></th>
+                    <th></th>
                     <th></th>
                     <th></th>
                     <th></th>
@@ -2330,6 +2331,7 @@ ${showExtraFileCols() ? `                        <th><input type="text" id="flt-
         });
     }
 
+    applyFiltersState(path);
     renderFilterBox();
     if (currentFocusId) {
         // Restore focus and selection after re-render if it was the search bar
@@ -4033,7 +4035,7 @@ function applyCollectionSearch() {
     const { viewKey, params } = getRoutingState();
 
     _setOrDel(params, 'q', SearchPalette.listValue());
-    _setOrDel(params, 'name', document.getElementById('flt-coll-name')?.value);
+    _setOrDel(params, 'tlp', document.getElementById('flt-coll-tlp')?.value);
     _setOrDel(params, 'min_batches', document.getElementById('flt-coll-min-batches')?.value);
     _setOrDel(params, 'max_batches', document.getElementById('flt-coll-max-batches')?.value);
     _setOrDel(params, 'min_files', document.getElementById('flt-coll-min-files')?.value);
@@ -4057,7 +4059,6 @@ function applyPoolSearch() {
 
     _setOrDel(params, 'q', SearchPalette.listValue());
     _setOrDel(params, 'id', document.getElementById('flt-pool-id')?.value);
-    _setOrDel(params, 'name', document.getElementById('flt-pool-name')?.value);
     _setOrDel(params, 'sync_status', document.getElementById('flt-pool-status')?.value);
     _setOrDel(params, 'min_created_at', _dateToMs(document.getElementById('flt-pool-min-date')?.value, false));
     _setOrDel(params, 'max_created_at', _dateToMs(document.getElementById('flt-pool-max-date')?.value, true));
@@ -4528,19 +4529,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Intercept wheel events for scrolling code/diff preview tooltips while hovering trigger elements
     // [REMOVED: Now handled in previews.js to prevent double-scroll]
-
-    // Reducible Panels Initialization
-    if (localStorage.getItem('headerCollapsed') === 'true') {
-        document.body.classList.add('header-collapsed');
-        const btn = document.getElementById('collapse-header-btn');
-        if (btn) btn.classList.remove('active');
-
-    }
-    if (localStorage.getItem('filtersCollapsed') === 'true') {
-        document.body.classList.add('filters-collapsed');
-        const btn = document.getElementById('toggle-filters-btn');
-        if (btn) btn.classList.remove('active');
-    }
 
     document.addEventListener('contextmenu', e => {
         const menu = document.getElementById('graph-context-menu');
@@ -5272,8 +5260,8 @@ window.updatePoolClusterParams = function(prefix, algo, suffix = "") {
     setVisible("min-size", !threshold);
 };
 async function renderPoolCreationForm() {
-    const gridHeader = document.getElementById('grid-header');
-    if (!gridHeader) return;
+    const body = listDialogBody();
+    if (!body) return;
 
     // Fetch existing collections to select from
     let collections = [];
@@ -5329,19 +5317,9 @@ async function renderPoolCreationForm() {
         </label>
     `).join('');
 
-    gridHeader.innerHTML = `
-        <div id="create-pool-card" style="background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px; margin-bottom: 25px; overflow:hidden;">
-            <!-- COLLAPSIBLE HEADER -->
-            <div onclick="togglePoolCreationForm()" style="padding:15px 25px; display:flex; justify-content:space-between; align-items:center; cursor:pointer; background: var(--hover); transition: background 0.2s;" onmouseover="this.style.background='var(--border)'" onmouseout="this.style.background='var(--border)'">
-                <h3 style="margin:0; font-size:1.05rem; color:var(--accent); display:flex; align-items:center; gap:12px;">
-                    <i class="fa-solid fa-diagram-project"></i> Create New Pool
-                </h3>
-                <div id="pool-toggle-icon" style="color:var(--dim); font-size:0.9rem; transition: transform 0.3s ease; transform: rotate(180deg);">
-                    <i class="fa-solid fa-chevron-up"></i>
-                </div>
-            </div>
-
-            <div id="pool-creation-content" style="padding:0 25px 25px 25px; display: none; max-height:calc(100vh - 170px); overflow-y:auto;">
+    body.innerHTML = `
+        <div id="create-pool-card">
+            <div id="pool-creation-content">
                 <div id="pool-creation-form-container" style="border-top: 1px solid var(--border); padding-top:20px;">
                     <div style="margin-bottom: 25px;">
                         <label style="display:block; font-size:0.75rem; color:var(--dim); margin-bottom:6px; font-weight:600; text-transform:uppercase;">Pool Name</label>
@@ -5516,21 +5494,6 @@ function updateAutoPoolName() {
     }
 }
 window.updateAutoPoolName = updateAutoPoolName;
-
-function togglePoolCreationForm() {
-    const content = document.getElementById('pool-creation-content');
-    const icon = document.getElementById('pool-toggle-icon');
-    if (!content || !icon) return;
-    
-    if (content.style.display === 'none') {
-        content.style.display = 'block';
-        icon.style.transform = 'rotate(0deg)';
-    } else {
-        content.style.display = 'none';
-        icon.style.transform = 'rotate(180deg)';
-    }
-}
-window.togglePoolCreationForm = togglePoolCreationForm;
 
 function filterPoolCollections(val) {
     const list = document.getElementById('pool-collections-list');

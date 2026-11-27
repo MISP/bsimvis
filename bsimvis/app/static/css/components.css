@@ -203,6 +203,7 @@ button.ui-chip[aria-pressed=true] { color: var(--c); border-color: var(--c); bac
     background: var(--card-bg); color: var(--text); box-shadow: var(--pop);
 }
 .ui-dialog::backdrop { background: rgba(0, 0, 0, .45); }
+.ui-dialog.pool-dialog { width: min(960px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; }
 .ui-dialog > form { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; }
 .ui-dialog-head { display: flex; align-items: center; gap: 9px; }
 .ui-dialog-head > .end { margin-left: auto; }
@@ -279,6 +280,13 @@ button.ui-chip[aria-pressed=true] { color: var(--c); border-color: var(--c); bac
 .ui-tools > .ui-muted { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ui-tools .ui-button, .ui-tools .ui-seg { height: 28px; }
 .ui-tools .ui-button.icon { width: 28px; }
+@media (max-width: 800px) {
+    .ui-tabsrow > .entity-tabs { flex: 0 0 145px; overflow: hidden; flex-wrap: nowrap; }
+    .ui-tabsrow > .ui-tools { flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+    .ui-tabsrow:has(.entity-tab) #list-filterbox { order: -1; }
+    .ui-tabsrow #search-settings-container { flex: none; }
+    .ui-tabsrow .ft-toolbar { flex-wrap: nowrap; }
+}
 
 /* ── Filter box: active filters as chips, then the chevron that opens the filter row ── */
 .ui-filterbox {

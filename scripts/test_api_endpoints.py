@@ -6295,6 +6295,15 @@ def test_search_filters_and_sorting():
     print(_color(" STEP 3c – Filtering and sorting, collection vs pool", BOLD))
     print(_color(f"{'='*60}", CYAN))
 
+    collections_page = test_endpoint("GET", "/api/collection/search")
+    if collections_page and collections_page.get("collections"):
+        tlp = collections_page["collections"][0]["tlp"]
+        tlp_page = test_endpoint("GET", "/api/collection/search", params={"tlp": tlp})
+        check(
+            "collection TLP filter keeps only matching rows",
+            bool(tlp_page) and all(c["tlp"] == tlp for c in tlp_page["collections"]),
+        )
+
     if not file_md5 or not func_id1:
         print(
             _color(

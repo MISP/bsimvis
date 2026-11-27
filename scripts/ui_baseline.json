@@ -24,8 +24,8 @@
   "inline_hex": 9
  },
  "js/dashboard.js": {
-  "legacy_button": 10,
-  "inline_card": 33,
+  "legacy_button": 5,
+  "inline_card": 32,
   "inline_hex": 10
  },
  "js/diff_queue.js": {
@@ -60,10 +60,6 @@
  "js/previews.js": {
   "inline_hex": 15
  },
- "js/search_palette.js": {
-  "inline_card": 4,
-  "inline_hex": 2
- },
  "js/table_renderers.js": {
   "inline_hex": 12
  },
@@ -71,8 +67,8 @@
   "inline_hex": 1
  },
  "js/tag_manager.js": {
-  "legacy_button": 3,
-  "inline_card": 7,
+  "legacy_button": 2,
+  "inline_card": 6,
   "inline_hex": 4
  },
  "js/tags.js": {
@@ -147,7 +143,6 @@
   "inline_hex": 5
  },
  "index.html": {
-  "legacy_button": 1,
-  "inline_hex": 2
+  "legacy_button": 1
  }
 }

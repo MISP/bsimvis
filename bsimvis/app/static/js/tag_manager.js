@@ -122,20 +122,14 @@ window.deleteTagWithConfirm = async function (tag, totalCount) {
 };
 
 window.renderTagCreationForm = function () {
-    const gridHeader = document.getElementById('grid-header');
-    if (!gridHeader) return;
-    gridHeader.innerHTML = `
-        <div style="display:flex; gap:10px; align-items:center; padding:10px 0; flex-wrap:wrap;">
-            <input id="new-tag-name" type="text" placeholder="New tag name"
-                style="background:var(--card-bg); color:var(--fg); border:1px solid var(--border); border-radius:4px; padding:5px 8px; font-size:0.8rem;">
-            <input id="new-tag-color" type="color" value="#66d9ef" title="Tag color"
-                style="width:34px; height:26px; background:none; border:none; cursor:pointer;">
-            <label style="font-size:0.8rem; display:flex; align-items:center; gap:5px;">
-                <input id="new-tag-llm" type="checkbox" checked> AI vocabulary
-            </label>
-            <button class="top-action-btn" onclick="createTagFromForm()" style="font-size:0.75rem; padding:4px 10px;">
-                <i class="fa-solid fa-plus"></i> Create Tag
-            </button>
+    const body = listDialogBody();
+    if (!body) return;
+    body.innerHTML = `
+        <label class="ui-field">Name<input id="new-tag-name" type="text" placeholder="New tag name"></label>
+        <div class="ui-row">
+            <label class="ui-field">Color<input id="new-tag-color" type="color" value="#66d9ef"></label>
+            <label class="ui-check"><input id="new-tag-llm" type="checkbox" checked> AI vocabulary</label>
+            <button type="button" class="ui-button primary end" onclick="createTagFromForm()"><i class="fa-solid fa-plus"></i> Create tag</button>
         </div>`;
 };
 

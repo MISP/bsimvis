@@ -1366,7 +1366,7 @@ body.filters-collapsed .filter-row {
     display: none !important;
 }
 /* Card bands (bin-sim, clusters, func-sim, strings) fold behind the same filter box. */
-body.filters-collapsed #grid-header > .fold-band { display: none; }
+body.filters-collapsed #grid-header > .fold-band { display: none !important; }
 
 /* Sidebar Toggle Button */
 #sidebar-toggle {

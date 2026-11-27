@@ -123,6 +123,9 @@ def search_collections():
         # 5. Filter (q over name, plus specific-field filters), sort, paginate
         kws = lq.keywords()
         name_filter = request.args.get("name", "").lower().strip()
+        tlp_filter = request.args.get("tlp", "").lower().strip()
+        if tlp_filter and tlp_filter not in access_service.TLPS:
+            return {"error": "invalid tlp"}, 400
         ranges = {
             "total_files": lq.num_range("files"),
             "total_functions": lq.num_range("functions"),
@@ -134,6 +137,7 @@ def search_collections():
             for c in results
             if lq.matches_keywords(kws, c["name"])
             and (not name_filter or name_filter in c["name"].lower())
+            and (not tlp_filter or c["tlp"].lower() == tlp_filter)
             and all(lq.in_range(c[f], rng) for f, rng in ranges.items())
         ]
         results, total = lq.sort_and_paginate(

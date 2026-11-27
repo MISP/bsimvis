@@ -292,7 +292,16 @@ modules = []
 # (oauth2-proxy, Caddy basic auth, ...). The app trusts that header, so its
 # port must only be reachable through the proxy.
 enabled = false
+# "header": trust `user_header` from a proxy. "local": the app has its own
+# accounts and a /login page (no proxy); make the first admin with
+# `bsimvis user add NAME --admin`, then bulk-create the rest on /users.
+mode = "header"
 user_header = "X-Forwarded-User"
+# Local mode: session cookie only over HTTPS (set true behind TLS). The
+# signing key is env BSIMVIS_SECRET_KEY, else one generated into Kvrocks.
+secure_cookie = false
+# Local mode: failed logins per IP and per name before a 15 minute lockout.
+login_max_fails = 10
 # Full access everywhere, and the only users allowed global mutations
 # (maintenance, pools, job control, ...).
 admins = []

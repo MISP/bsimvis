@@ -267,6 +267,9 @@ window.Breadcrumbs = {
                     icon: 'fa-solid fa-microscope'
                 });
                 break;
+            case 'users':
+                segments.push({ label: 'Users', url: '/users', icon: 'fa-solid fa-users' });
+                break;
             case 'yara':
                 segments.push({
                     label: 'YARA',

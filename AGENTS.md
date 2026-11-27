@@ -107,6 +107,19 @@ MCP server re-exports for free.
 port directly); `scripts/auth_dev_proxy.py` fakes one for local tries. With it off,
 every caller is the admin `local` and nothing changes.
 
+`[auth] mode = "local"` replaces the proxy with the app's own accounts
+(`services/user_service.py`: `global:user:{name}` hash, `global:users` SET, werkzeug
+password hashes). `POST /api/auth/login` sets a signed Flask session cookie (`user` +
+`pw_ver`; a reset or disable bumps `pw_ver`, so old cookies die); the key is env
+`BSIMVIS_SECRET_KEY`, else `global:auth:secret`. Without a session `/api/*` answers
+401 with an `X-Login` header (`static/js/auth.js` then goes to `/login`) and pages
+redirect to `/login`; a non-GET `/api/*` whose Origin / Referer host is not this host
+is 403 (CSRF). Admin = `[auth] admins` or the hash's `admin=1`. The `/users` view
+(`users_view.js`) and `POST /api/auth/users/bulk` create accounts and answer each
+generated password once (optionally into a collection's acl, `personal` = owner of
+`ws-{name}`); `bsimvis user add NAME --admin` makes the first admin from the shell.
+Self-check: `uv run python -I bsimvis/app/services/user_service.py`.
+
 A collection's `tlp` and `acl` (`{user: role, "*": role}`) live in
 `global:collection:{coll}:meta`; roles none < read < annotate (notes, tags, renames,
 LLM) < write < owner; `[auth] admins` own everything. TLP:RED ignores `*` and
@@ -514,6 +527,7 @@ job keys.
 | `nway:build_job:{key}` | **String** | That set's last `nway_build` job id, so a reload re-attaches to it. 7 day TTL. |
 | `nway:depth:{set}` | **String** | The `pair_k` a large set was last asked to build at (fast / balanced / deep; 0 = every pair), so every `/nway` call without `pair_k` reads that build or re-attaches to its job. 7 day TTL. |
 | `nway:titles:{sha1}` | **String** | LLM titles of an N-way row's reference blocks (JSON), 30 day TTL. Written by a background thread in the app, never by a job. |
+| `auth:fail:{ip}` / `auth:fail:u:{name}` | **String** | Failed local logins per client IP / per name; login answers 429 at `[auth] login_max_fails` (10). 900 s TTL. |
 | `nway:colset:{sha1}` | **String** | Saved N-way compare: the members and column groups that `POST /api/bin_sim/nway/columns` resolved from file queries (JSON), read back by `col_set`. 1 h TTL. |
 
 ## Worktree testing

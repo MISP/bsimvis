@@ -10,6 +10,7 @@ def get_me():
         "user": user,
         "auth": acc.enabled(),
         "admin": acc.is_admin(user),
+        "mode": acc.mode(),
         "default_role": acc.config_service.get("auth.default_role", "read"),
     }
 
@@ -42,3 +43,136 @@ def set_collection_access():
         return {"collection": coll, **acc.set_access(coll, data.get("tlp"), acl)}
     except ValueError as e:
         return {"error": str(e)}, 400
+
+
+# --- Local login (`[auth] mode = "local"`) ----------------------------------
+
+
+def _local_on():
+    return acc.enabled() and acc.mode() == "local"
+
+
+def login():
+    from flask import session
+    from bsimvis.app.services import user_service as us
+    from bsimvis.app.services.redis_client import get_queue_redis
+
+    if not _local_on():
+        return {"error": "local login is off ([auth] mode)"}, 400
+    data = request.json or {}
+    name = us.norm(data.get("user"))
+    q = get_queue_redis()
+    keys = [f"auth:fail:{request.remote_addr}", f"auth:fail:u:{name}"]
+    limit = int(acc.config_service.get("auth.login_max_fails", 10))
+    if any(int(q.get(k) or 0) >= limit for k in keys):
+        return {"error": "too many failed logins, retry in 15 minutes"}, 429
+    u = us.verify(name, data.get("password"))
+    if not u:
+        for k in keys:
+            q.incr(k)
+            q.expire(k, 900)
+        return {"error": "wrong user name or password"}, 401
+    session.clear()
+    session["user"], session["pw_ver"] = name, u.get("pw_ver")
+    us.touch_login(name)
+    return {"user": name, "admin": acc.is_admin(name)}
+
+
+def logout():
+    from flask import session
+
+    session.clear()
+    return {"status": "signed out"}
+
+
+def change_password():
+    from flask import session
+    from bsimvis.app.services import user_service as us
+
+    if not _local_on():
+        return {"error": "local login is off ([auth] mode)"}, 400
+    data = request.json or {}
+    user = acc.current_user()
+    if not us.verify(user, data.get("old")):
+        return {"error": "current password is wrong"}, 403
+    try:
+        us.set_password(user, data.get("new") or "")
+    except ValueError as e:
+        return {"error": str(e)}, 400
+    session["pw_ver"] = us.get(user).get("pw_ver")  # this session survives, others die
+    return {"status": "password changed"}
+
+
+def _admin_only():
+    if not acc.is_admin(acc.current_user()):
+        return {"error": "admin only"}, 403
+    return None
+
+
+def list_users():
+    from bsimvis.app.services import user_service as us
+
+    return _admin_only() or {"users": us.list_users(), "mode": acc.mode()}
+
+
+def bulk_create_users():
+    """Accounts + one-time passwords; optionally into a collection's acl and a ws-{name}."""
+    from bsimvis.app.services import user_service as us
+
+    denied = _admin_only()
+    if denied:
+        return denied
+    data = request.json or {}
+    coll = (data.get("collection") or "").strip()
+    role = data.get("role") or "annotate"
+    if coll and (coll.startswith(("pool:", "global:pool:")) or role not in acc.ROLES):
+        return {"error": "collection must be a collection and role a known role"}, 400
+    out = us.bulk_create(
+        data.get("names") or [], by=acc.current_user(), admin=bool(data.get("admin"))
+    )
+    made = [x["name"] for x in out if "password" in x]
+    if coll and made:
+        acl = acc.get_access(coll)["acl"]
+        acl.update({n: role for n in made})
+        acc.set_access(coll, acl=acl)
+    if data.get("personal"):
+        for n in made:
+            acc.claim(f"ws-{n}", n)
+    return {"users": out, "collection": coll or None, "role": role if coll else None}
+
+
+def update_user(name):
+    from bsimvis.app.services import user_service as us
+
+    denied = _admin_only()
+    if denied:
+        return denied
+    data = request.json or {}
+    name = us.norm(name)
+    if not us.get(name):
+        return {"error": "no such user"}, 404
+    if name == acc.current_user() and (
+        data.get("disabled") or data.get("admin") is False
+    ):
+        return {"error": "you cannot disable or demote yourself"}, 400
+    out = {"name": name}
+    if "disabled" in data:
+        us.set_disabled(name, bool(data["disabled"]))
+    if "admin" in data:
+        us.set_admin(name, bool(data["admin"]))
+    if data.get("reset_password"):
+        out["password"] = us.set_password(name)
+    return out
+
+
+def delete_user(name):
+    from bsimvis.app.services import user_service as us
+
+    denied = _admin_only()
+    if denied:
+        return denied
+    name = us.norm(name)
+    if name == acc.current_user():
+        return {"error": "you cannot delete yourself"}, 400
+    us.delete(name)
+    return {"deleted": name}

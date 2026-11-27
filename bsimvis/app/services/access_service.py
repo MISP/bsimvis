@@ -1,9 +1,11 @@
 """Who the caller is and what they may do on a collection.
 
 Off unless `[auth] enabled`: every caller is the admin `local` and nothing
-changes for a single-user instance. On, the caller is the `[auth] user_header`
-a fronting proxy (oauth2-proxy, Caddy basic auth, ...) sets. The app trusts
-that header, so the app port must only be reachable through the proxy.
+changes for a single-user instance. On, `[auth] mode` says who the caller is:
+`header` (default) trusts the `[auth] user_header` a fronting proxy
+(oauth2-proxy, Caddy basic auth, ...) sets, so the app port must only be
+reachable through the proxy; `local` reads a signed session cookie set by
+`POST /api/auth/login` against the accounts in `user_service`.
 
 A collection carries `tlp` and `acl` (JSON `{user: role, "*": role}`) in its
 `global:collection:{coll}:meta` hash. A user's role is their own acl entry,
@@ -16,8 +18,9 @@ write (uploads, builds, clears) < owner (edits the acl). Admins own everything.
 
 import json
 import re
+from urllib.parse import urlparse
 
-from flask import g, request
+from flask import g, redirect, request, session
 
 from bsimvis.app.services.config_service import config_service
 from bsimvis.app.services.redis_client import get_redis
@@ -39,13 +42,28 @@ def enabled():
     return bool(config_service.get("auth.enabled", False))
 
 
+def mode():
+    return "local" if config_service.get("auth.mode", "header") == "local" else "header"
+
+
 def is_admin(user):
     """`None` is in-process code with no caller (worker, MCP, cache refresh thread)."""
-    return (
+    if (
         user is None
         or not enabled()
         or user in (config_service.get("auth.admins", []) or [])
-    )
+    ):
+        return True
+    if not user or mode() != "local":
+        return False
+    try:
+        if g.get("user") == user and "user_admin" in g:
+            return g.user_admin  # read once per request by check_request
+    except RuntimeError:
+        pass
+    from bsimvis.app.services import user_service
+
+    return user_service.is_admin_flag(user)
 
 
 def current_user():
@@ -333,18 +351,68 @@ def check(user, method, path, scopes, known, r=None):
     return None
 
 
+# Reachable without a session in local mode.
+PUBLIC_API = ("/api/auth/login",)
+
+
+def session_user():
+    """The signed-in local user, or `None` (no cookie, deleted, disabled, old password)."""
+    from bsimvis.app.services import user_service
+
+    name = session.get("user")
+    if not name:
+        return None
+    u = user_service.get(name)
+    if not u or u.get("disabled") == "1" or u.get("pw_ver") != session.get("pw_ver"):
+        return None
+    g.user_admin = u.get("admin") == "1" or name in (
+        config_service.get("auth.admins", []) or []
+    )
+    return name
+
+
+def same_origin():
+    """CSRF belt for cookie auth: the Origin (else Referer) host is this host."""
+    src = request.headers.get("Origin") or request.headers.get("Referer")
+    return bool(src) and urlparse(src).netloc == request.host
+
+
+def _local_user():
+    """`(user, refusal)` for local mode; `user` is "" when nobody is signed in."""
+    path = request.path
+    api = path.startswith("/api")
+    if api and request.method not in ("GET", "HEAD", "OPTIONS") and not same_origin():
+        return "", ({"error": "cross-origin request refused"}, 403)
+    user = session_user()
+    if user or path in PUBLIC_API:
+        return user or "", None
+    if api:
+        return "", ({"error": "not signed in"}, 401, {"X-Login": "/login"})
+    # A page (no file extension) goes to the login form; assets stay public.
+    if path != "/login" and "." not in path.rsplit("/", 1)[-1]:
+        return "", redirect("/login?next=" + request.full_path.rstrip("?"))
+    return "", None
+
+
 def check_request():
     """The `before_request` hook: sets `g.user` and refuses what the role forbids."""
     if not enabled():
         g.user = LOCAL_USER
         return None
-    header = config_service.get("auth.user_header", "X-Forwarded-User")
-    user = (request.headers.get(header) or "").strip()
-    if not user:
-        if request.path.startswith("/api"):
-            return {"error": "not signed in"}, 401
-        return None
-    g.user = user
+    if mode() == "local":
+        # "" (not None, which is trusted) until a session says who it is.
+        user, refused = _local_user()
+        g.user = user
+        if refused is not None or not user:
+            return refused
+    else:
+        header = config_service.get("auth.user_header", "X-Forwarded-User")
+        user = (request.headers.get(header) or "").strip()
+        if not user:
+            if request.path.startswith("/api"):
+                return {"error": "not signed in"}, 401
+            return None
+        g.user = user
     if not request.path.startswith("/api") or is_admin(user):
         return None
     r = get_redis()

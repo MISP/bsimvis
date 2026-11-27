@@ -6,6 +6,7 @@ import hashlib
 import html
 import os
 import re
+import secrets
 import subprocess
 import time
 import logging
@@ -139,6 +140,26 @@ def create_app():
             except Exception:
                 pass
 
+    # Local login keeps the user in Flask's signed session cookie. Every worker
+    # and restart must sign with one key: env first, else one stored in Kvrocks.
+    from .services import access_service
+
+    if access_service.enabled() and access_service.mode() == "local":
+        from .services.config_service import config_service
+        from .services.redis_client import get_redis
+
+        key = os.getenv("BSIMVIS_SECRET_KEY")
+        if not key:
+            r = get_redis()
+            r.setnx("global:auth:secret", secrets.token_hex(32))
+            key = r.get("global:auth:secret")
+        app.secret_key = key
+        app.config.update(
+            SESSION_COOKIE_HTTPONLY=True,
+            SESSION_COOKIE_SAMESITE="Lax",
+            SESSION_COOKIE_SECURE=bool(config_service.get("auth.secure_cookie", False)),
+        )
+
     # Runs after normalize_pool_params: sets g.user, refuses what the role forbids.
     from .services.access_service import check_request
 
@@ -199,6 +220,7 @@ def create_app():
     @app.route("/pool")
     @app.route("/jobs")
     @app.route("/upload")
+    @app.route("/users")
     def dashboard_ui(collection=None, rest=None, pool_id=None):
         return index()
 
@@ -223,6 +245,10 @@ def create_app():
         )
         page = page.replace('href="/favicon.svg"', f'href="/favicon.svg?h={hue}"', 1)
         return Response(page, mimetype="text/html")
+
+    @app.route("/login")
+    def login_page():
+        return send_from_directory(app.static_folder, "login.html")
 
     @app.route("/favicon.svg")
     @app.route("/logo.svg")

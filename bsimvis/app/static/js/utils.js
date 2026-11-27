@@ -222,6 +222,9 @@ function parseRestfulPath() {
             params.view = 'scan';
         }
         return params;
+    } else if (parts[pIdx] === 'users') {
+        params.view = 'users';
+        return params;
     } else if (parts[pIdx] === 'yara') {
         params.view = 'yara';
         return params;

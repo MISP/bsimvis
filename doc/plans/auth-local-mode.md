@@ -1,6 +1,7 @@
 # Handoff: local login mode with admin bulk-create
 
-Status 2026-11-27: not started. Builds on branch `worktree-multi-user-acl`
+Status 2026-11-27: built on branch `worktree-multi-user-acl` (see AGENTS.md
+"Users and access"), on top of
 (worktree `.claude/worktrees/multi-user-acl`, branched off `dev`), commit
 `4db98879` "feat(auth): per-collection TLP and access lists, authored notes,
 tags and names". Read the "Users and access" section of `AGENTS.md` first.

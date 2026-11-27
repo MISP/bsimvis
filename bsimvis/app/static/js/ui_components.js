@@ -110,10 +110,18 @@ window.UI = {
             document.body.classList.remove('has-entity-tabs');
             if (!id || !this.tabs.some(t => t.key === active)) {
                 el.innerHTML = '';
+                this.tlpKey = null;
+                this.renderTlp();
                 return;
             }
             const key = (pool ? 'pool:' : 'coll:') + id;
+            this.tlpKey = key;
             this.load(key, id, !!pool);
+            this.renderTlp();
+            if (['file', 'file-strings', 'function', 'call_graph', 'function_features', 'feature', 'diff', 'bin_sim', 'cluster-detail', 'bin-cluster-detail', 'search-detail', 'scan-detail'].includes(viewKey)) {
+                el.innerHTML = '';
+                return;
+            }
             const base = `/${pool ? 'pools' : 'collections'}/${encodeURIComponent(id)}`;
             const c = this.counts[key] || {};
             const link = t => {
@@ -147,6 +155,24 @@ window.UI = {
             else Nav.openPath(a.href, e);
         },
 
+        renderTlp: function() {
+            const el = document.getElementById('topbar-tlp');
+            if (!el) return;
+            const key = this.tlpKey;
+            el.hidden = true;
+            document.body.removeAttribute('data-tlp');
+            if (!key || !window.authMe) return;
+            authMe().then(me => {
+                if (this.tlpKey !== key) return;
+                const c = this.counts[key] || {};
+                const tlp = me?.auth && ['amber', 'red'].includes(c.tlp) ? c.tlp : '';
+                el.hidden = !tlp;
+                el.innerHTML = tlp ? tlpChip(tlp) : '';
+                el.title = tlp && c.tlp_sources?.length ? `Set by ${c.tlp_sources.join(', ')}` : '';
+                if (tlp) document.body.dataset.tlp = tlp;
+            });
+        },
+
         // Counts are cheap cardinality reads; refetch at most every 15s and repaint.
         load: function(key, id, isPool) {
             const old = this.counts[key];
@@ -155,11 +181,19 @@ window.UI = {
             const q = encodeURIComponent(id);
             const get = (url, pick) => fetch(url).then(r => r.ok ? r.json() : {}).then(pick).catch(() => ({}));
             const fetched = isPool
-                ? get(`/api/pool/${q}`, d => ({
+                ? get(`/api/pool/${q}`, async d => {
+                    const names = d.collections || [];
+                    const rows = names.length ? await get('/api/collection/search?limit=10000', x => x.collections || []) : [];
+                    const members = rows.filter(x => names.includes(x.name));
+                    const levels = ['clear', 'green', 'amber', 'red'];
+                    const tlp = members.reduce((v, x) => levels.indexOf(x.tlp) > levels.indexOf(v) ? x.tlp : v, 'clear');
+                    return {
                     total_files: d.total_files, total_functions: d.total_functions,
                     function_sims: d.total_func_similarities, file_sims: d.total_file_similarities,
                     function_clusters: d.total_func_clusters, file_clusters: d.total_file_clusters,
-                }))
+                    tlp, tlp_sources: members.filter(x => x.tlp === tlp).map(x => x.name),
+                    };
+                })
                 : Promise.all([
                     get(`/api/collection/search?q=${q}`, d => (d.collections || []).find(x => x.name === id) || {}),
                     get(`/api/collection/counts?collection=${q}`, d => d),
@@ -191,33 +225,27 @@ window.UI = {
                 if (view === 'home') return '/';
                 if (view === 'collections') return '/collections';
                 if (view === 'pools') return '/pools';
+                if (view === 'jobs') return '/jobs';
                 if (!collection && !pool && view === 'searches') return '/searches';
-                if (!collection && !pool && !['jobs', 'nway', 'scan'].includes(view)) return '/collections';
+                if (!collection && !pool && !['nway', 'scan'].includes(view)) return '/collections';
                 if (view === 'nway' || view === 'scan') {
                     const k = pool ? `pool=${encodeURIComponent(pool)}` : collection ? `collection=${encodeURIComponent(collection)}` : '';
                     return `${view === 'nway' ? '/diff/nway' : '/scans'}${k ? `?${k}` : ''}`;
                 }
 
-                const prefix = window.location.pathname.startsWith('/pool/') ? 'pool' : 'pools';
                 if (pool) {
-                    if (view === 'jobs') {
-                        return collection ? `/${prefix}/${encodeURIComponent(pool)}/collections/${encodeURIComponent(collection)}/jobs` : `/${prefix}/${encodeURIComponent(pool)}/jobs`;
-                    }
-                    if (view === 'upload') return `/${prefix}/${encodeURIComponent(pool)}/upload`;
-                    if (view === 'batches') return `/${prefix}/${encodeURIComponent(pool)}/batches`;
-                    if (view === 'files') return `/${prefix}/${encodeURIComponent(pool)}/files`;
-                    if (view === 'functions') return `/${prefix}/${encodeURIComponent(pool)}/functions`;
-                    if (view === 'features-global') return `/${prefix}/${encodeURIComponent(pool)}/features`;
-                    if (view === 'function-similarity') return `/${prefix}/${encodeURIComponent(pool)}/functions/similarities`;
-                    if (view === 'binary-similarity') return `/${prefix}/${encodeURIComponent(pool)}/files/similarities`;
-                    if (view === 'clusters') return `/${prefix}/${encodeURIComponent(pool)}/functions/clusters`;
-                    if (view === 'bin-clusters') return `/${prefix}/${encodeURIComponent(pool)}/files/clusters`;
-                    return `/${prefix}/${encodeURIComponent(pool)}/${view}`;
+                    if (view === 'upload') return `/pools/${encodeURIComponent(pool)}/upload`;
+                    if (view === 'batches') return `/pools/${encodeURIComponent(pool)}/batches`;
+                    if (view === 'files') return `/pools/${encodeURIComponent(pool)}/files`;
+                    if (view === 'functions') return `/pools/${encodeURIComponent(pool)}/functions`;
+                    if (view === 'features-global') return `/pools/${encodeURIComponent(pool)}/features`;
+                    if (view === 'function-similarity') return `/pools/${encodeURIComponent(pool)}/functions/similarities`;
+                    if (view === 'binary-similarity') return `/pools/${encodeURIComponent(pool)}/files/similarities`;
+                    if (view === 'clusters') return `/pools/${encodeURIComponent(pool)}/functions/clusters`;
+                    if (view === 'bin-clusters') return `/pools/${encodeURIComponent(pool)}/files/clusters`;
+                    return `/pools/${encodeURIComponent(pool)}/${view}`;
                 }
 
-                if (view === 'jobs') {
-                    return collection ? `/collections/${encodeURIComponent(collection)}/jobs` : `/jobs`;
-                }
                 if (view === 'upload') return `/collections/${encodeURIComponent(collection)}/upload`;
                 if (view === 'batches') return `/collections/${encodeURIComponent(collection)}/batches`;
                 if (view === 'files') return `/collections/${encodeURIComponent(collection)}/files`;
@@ -284,28 +312,6 @@ window.UI = {
         updateActiveState: function() {
             const container = document.getElementById('sidebar-container');
             if (container) container.innerHTML = this.render();
-        }
-    },
-
-    /**
-     * Breadcrumb Component
-     * @param {Array<{label: string, icon?: string, href?: string, onClick?: string}>} items
-     * Last item is treated as the current (non-clickable) page.
-     */
-    Breadcrumb: {
-        render: function(items = []) {
-            if (!items.length) return '';
-            const crumbs = items.map((item, i) => {
-                const isLast = i === items.length - 1;
-                const icon = item.icon ? `<i class="${escapeAttr(item.icon)}"></i>` : '';
-                if (isLast) {
-                    return `<span class="breadcrumb-item current">${icon}${escapeHtml(item.label)}</span>`;
-                }
-                const clickAttr = item.onClick ? `onclick="${escapeAttr(item.onClick)}"` : '';
-                const hrefAttr = item.href ? `href="${escapeAttr(item.href)}"` : 'href="#"';
-                return `<a class="breadcrumb-item" ${hrefAttr} ${clickAttr}>${icon}${escapeHtml(item.label)}</a>`;
-            }).join('<span class="breadcrumb-sep"><i class="fa-solid fa-chevron-right"></i></span>');
-            return `<nav class="breadcrumb" aria-label="breadcrumb">${crumbs}</nav>`;
         }
     }
 };

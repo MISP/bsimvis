@@ -3,9 +3,9 @@
  * dashboard table. The dashboard still fetches, pages and keeps the URL; this
  * module owns everything drawn for the `files` view:
  *
- *  - a query bar (#search-area): free text plus `key:value` filter chips
- *  - a filter panel on the left, hidden with the header's Filters button
- *    (body.filters-collapsed, the same switch the table filter row used)
+ *  - the top-bar search box's chips and Enter parsing (searchList): free text
+ *    plus `key:value` filters
+ *  - a filter panel on the left, shown with the filter box (body.filters-collapsed)
  *  - three layouts over one row model: cards, list + detail pane, lean table
  *
  * Grouping, picked by the `group` URL param:
@@ -172,42 +172,37 @@ window.FileTree = {
         });
     },
 
-    // --- query bar -------------------------------------------------------
+    // --- query: the top-bar search box (search_palette.js) carries these chips ---
 
-    queryBarHtml(params) {
-        return `<div class="fb-qbar" id="fb-qbar">${this._qbarInner(params)}</div>`;
+    /** What the files list hands the top-bar box: chips, Enter parsing, the field list as its hint. */
+    searchList(params) {
+        return {
+            label: 'Files', q: params.get('q') || '', chips: this._chipsHtml(params),
+            apply: text => this._submit(text),
+            onKey: (e, input) => this._queryKey(e, input),
+            onField: (alias, input) => this._startField(alias, input),
+            hint: this._fieldsHint(),
+        };
     },
 
-    _qbarInner(params) {
+    _chipsHtml(params) {
         const chips = [];
         for (const field of this.FIELDS) {
             for (const v of this._values(params, field)) {
                 if (field.implicit && v === field.implicit) continue;
-                chips.push(`<span class="fb-chip${field.param === 'fold_tag' ? ' fb-chip-fold' : ''}${field.param === 'exclude_tag' ? ' fb-chip-not' : ''}">
-                    ${field.param === 'fold_tag' ? '<i class="fa-solid fa-compress"></i>' : ''}<span class="fb-chip-k">${escapeHtml(field.label)}</span>
-                    <span class="fb-chip-v">${escapeHtml(v)}</span>
-                    <button title="Remove" onclick="FileTree.removeValue(${escapeAttr(jsString(field.param))}, ${escapeAttr(jsString(v))})"><i class="fa-solid fa-xmark"></i></button></span>`);
+                const kind = field.param === 'fold_tag' ? 'role' : field.param === 'exclude_tag' ? 'fail' : '';
+                chips.push(`<span class="ui-chip ${kind}"${kind ? '' : ' style="--c:var(--accent)"'} title="${escapeAttr(field.label + ': ' + v)}">${field.param === 'fold_tag' ? '<i class="fa-solid fa-compress"></i>' : ''}${escapeHtml(field.label)}: ${escapeHtml(v)}<button class="x" title="Remove" onclick="FileTree.removeValue(${escapeAttr(jsString(field.param))}, ${escapeAttr(jsString(v))})">&times;</button></span>`);
             }
         }
-        const menu = this.FIELDS.map(f => `<button onclick="FileTree._startField(${escapeAttr(jsString(f.alias[0]))})">
-            <span>${escapeHtml(f.label)}</span><code>${escapeHtml(f.alias[0])}${/[<>=]$/.test(f.alias[0]) ? '' : ':'}</code></button>`).join('');
-        return `
-            <i class="fa-solid fa-magnifying-glass fb-qbar-icon"></i>
-            ${chips.join('')}
-            <input type="text" id="file-search-input" class="fb-qbar-input" autocomplete="off"
-                placeholder="${chips.length ? 'Refine…' : 'Search files…  or  tag:mirai  funcs>=100  arch:ARM'}"
-                value="${escapeAttr(params.get('q') || '')}" onkeydown="FileTree._queryKey(event, this)">
-            <div class="fb-addfilter">
-                <button class="fb-addfilter-btn" onclick="this.parentElement.classList.toggle('open')" title="Add a filter">
-                    <i class="fa-solid fa-plus"></i> Filter</button>
-                <div class="fb-addfilter-menu">${menu}</div>
-            </div>`;
+        return chips.join('');
     },
 
-    _startField(alias) {
-        document.querySelector('.fb-addfilter')?.classList.remove('open');
-        const input = document.getElementById('file-search-input');
-        if (!input) return;
+    _fieldsHint() {
+        return `<div class="drop-label">Filter by <span class="end">tag:mirai  funcs>=100  arch:ARM</span></div><div class="drop-fields">${this.FIELDS.map(f =>
+            `<button type="button" data-field="${escapeAttr(f.alias[0])}"><span>${escapeHtml(f.label)}</span><code>${escapeHtml(f.alias[0])}${/[<>=]$/.test(f.alias[0]) ? '' : ':'}</code></button>`).join('')}</div>`;
+    },
+
+    _startField(alias, input) {
         input.value = /[<>=]$/.test(alias) ? alias : `${alias}:`;
         input.focus();
     },
@@ -215,13 +210,18 @@ window.FileTree = {
     /** Enter: `key:value` (or funcs>=100) becomes a filter, anything else the free-text search. */
     _queryKey(event, input) {
         if (event.key === 'Backspace' && !input.value) {
-            const last = [...document.querySelectorAll('#fb-qbar .fb-chip button')].pop();
-            if (last) last.click();
-            return;
+            const last = [...document.querySelectorAll('#top-search-chips .ui-chip .x')].pop();
+            if (!last) return false;
+            last.click();
+            return true;
         }
-        if (event.key !== 'Enter') return;
-        event.preventDefault();
-        const text = input.value.trim();
+        if (event.key !== 'Enter') return false;
+        this._submit(input.value);
+        return true;
+    },
+
+    _submit(raw) {
+        const text = (raw || '').trim();
         const m = text.match(/^(-?[a-z_]+)\s*(>=|<=|>|<|:)\s*(.+)$/i);
         if (m) {
             const key = (m[2] === ':' ? m[1] : m[1] + m[2]).toLowerCase();
@@ -455,8 +455,7 @@ window.FileTree = {
 
     _finish(rows, params) {
         this._rows = rows;
-        const qbar = document.getElementById('fb-qbar');
-        if (qbar) qbar.innerHTML = this._qbarInner(params);
+        if (window.SearchPalette) SearchPalette.setChips(this._chipsHtml(params));
         const panel = document.getElementById('fb-panel');
         if (panel) panel.innerHTML = this._panelHtml(params);
         this._paint();

@@ -192,11 +192,12 @@ window.TableRenderers = {
     },
 
     renderCollections: function(data) {
-        if (!data.length) return '<tr><td colspan="6" style="text-align:center">No collections found.</td></tr>';
+        if (!data.length) return '<tr><td colspan="9" style="text-align:center">No collections found.</td></tr>';
 
         return data.map(col => `
             <tr data-id="${escapeAttr(col.name)}">
                 <td><a href="/collections/${encodeURIComponent(col.name)}" onclick="Nav.openPath(this.href, event)" class="clickable-count" style="font-weight:bold;">${escapeHtml(col.name)}</a></td>
+                <td>${tlpChip(col.tlp, true)}</td>
                 <td>
                     <div style="display:inline-flex; align-items:center; gap:8px;">
                         <a ${createNav('batches', col.name)} class="clickable-count" style="font-weight: bold; min-width: 20px; text-align: right;">${col['total_batches'] || 0}</a>

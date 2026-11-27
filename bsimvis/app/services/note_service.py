@@ -3,6 +3,7 @@ import time
 import logging
 import json
 from .redis_client import get_redis
+from bsimvis.app.services import access_service
 from redis.exceptions import WatchError
 from bsimvis.app.services.index_service import (
     resolve_origin_collection,
@@ -60,6 +61,7 @@ class NoteService:
             "id": str(uuid.uuid4()),
             "text": text,
             "owner": owner,
+            "author": access_service.current_user(),
             "timestamp": int(time.time() * 1000),
         }
 
@@ -209,11 +211,21 @@ class NoteService:
         view over that function sees it. The doc write and the `user_name` index
         move in one WATCH/MULTI, so a concurrent note or rename is retried
         instead of lost. Each change is appended to `user_name_history`.
+
+        With sign-in on, the shared `user_name` belongs to whoever set it: a
+        collection writer, its setter, or anyone while it is empty may change
+        it. Anyone else's rename lands in `user_names[user]`, their own name for
+        the function, and the shared one stays. Returns False, True (shared) or
+        "personal".
         """
         doc_id = self._resolve_func_id(None, func_id)
         base_id = doc_id[:-5]
         coll = base_id.split(":func:")[0]
         name = (name or "").strip()
+        user = access_service.current_user()
+        writer = access_service.is_admin(user) or access_service.can(
+            user, coll, "write"
+        )
         pools = [
             f"global:pool:{p.decode() if isinstance(p, bytes) else p}"
             for p in self.r.smembers(f"{coll}:pools")
@@ -227,18 +239,37 @@ class NoteService:
                         return False
                     doc = json.loads(raw)
                     old = doc.get("user_name")
+                    shared = (
+                        writer or not old or doc.get("user_name_by") in (None, user)
+                    )
+                    if not shared:
+                        mine = doc.setdefault("user_names", {})
+                        if name:
+                            mine[user] = name
+                        else:
+                            mine.pop(user, None)
+                        pipe.multi()
+                        pipe.set(doc_id, json.dumps(doc))
+                        pipe.execute()
+                        return "personal"
                     if name == (old or ""):
                         return True
                     if name:
                         doc["user_name"] = name
                         doc["user_name_source"] = source
+                        if user:
+                            doc["user_name_by"] = user
                     else:
                         doc.pop("user_name", None)
                         doc.pop("user_name_source", None)
+                        doc.pop("user_name_by", None)
+                    if user and (doc.get("user_names") or {}).get(user) == name:
+                        doc["user_names"].pop(user)
                     doc.setdefault("user_name_history", []).append(
                         {
                             "name": name,
                             "source": source,
+                            "user": user,
                             "timestamp": int(time.time() * 1000),
                         }
                     )
@@ -256,8 +287,15 @@ class NoteService:
         return False
 
     def set_user_names(self, renames):
-        """Applies `[(func_id, name, source)]`; returns the func ids that took."""
-        return [f for f, n, s in renames if self.set_user_name(f, n, s)]
+        """Applies `[(func_id, name, source)]`; returns `(took, personal)` func ids."""
+        took, personal = [], []
+        for f, n, s in renames:
+            res = self.set_user_name(f, n, s)
+            if res == "personal":
+                personal.append(f)
+            elif res:
+                took.append(f)
+        return took, personal
 
     # --- File notes ---
 
@@ -284,6 +322,7 @@ class NoteService:
             "id": str(uuid.uuid4()),
             "text": text,
             "owner": owner,
+            "author": access_service.current_user(),
             "timestamp": int(time.time() * 1000),
         }
 
@@ -442,6 +481,7 @@ class NoteService:
             "id": str(uuid.uuid4()),
             "text": text,
             "owner": owner,
+            "author": access_service.current_user(),
             "timestamp": int(time.time() * 1000),
         }
 
@@ -586,6 +626,7 @@ class NoteService:
             "id": str(uuid.uuid4()),
             "text": text,
             "owner": owner,
+            "author": access_service.current_user(),
             "timestamp": int(time.time() * 1000),
         }
         self._write_cluster_notes(key, self.get_cluster_notes(key) + [note])

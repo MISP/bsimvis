@@ -1362,40 +1362,11 @@ body.sidebar-collapsed .nav-collection-container {
     justify-content: center;
 }
 
-#search-area {
-    display: flex;
-    transition: max-height 0.4s cubic-bezier(0.4, 0, 0.2, 1), margin 0.4s ease, opacity 0.3s ease, padding 0.4s ease;
-    max-height: 500px;
-    max-width: 50%;
-}
-
-#search-area .filter-bar {
-    margin: 0;
-    padding: 0;
-    flex: 1;
-}
-
-#search-area .filter-bar > div {
-    flex: 1;
-}
-
-#search-area .search-input-wrapper {
-    flex: 1;
-}
-
-body.header-collapsed .header {
-    max-height: 0 !important;
-    margin-bottom: 0 !important;
-    padding-top: 0 !important;
-    padding-bottom: 0 !important;
-    opacity: 0;
-    pointer-events: none;
-    overflow: hidden;
-}
-
 body.filters-collapsed .filter-row {
     display: none !important;
 }
+/* Card bands (bin-sim, clusters, func-sim, strings) fold behind the same filter box. */
+body.filters-collapsed #grid-header > .fold-band { display: none !important; }
 
 /* Sidebar Toggle Button */
 #sidebar-toggle {
@@ -1525,31 +1496,15 @@ html.light-theme path.chord { mix-blend-mode: multiply; }
     border-bottom-right-radius: 0;
     border-right: none;
 }
-.filter-actions-chevron {
-    background: transparent;
-    border: 1px solid var(--subtle);
-    border-left: none;
-    color: var(--subtle);
-    cursor: pointer;
-    height: 30px;
-    padding: 0 7px;
-    box-sizing: border-box;
+/* Right half of the Filters split button; both halves are .ui-button. */
+.filter-actions-container .ui-button.filter-actions-chevron {
+    border-left: 0;
     border-radius: 0 4px 4px 0;
-    display: inline-flex;
-    align-items: center;
-    transition: all 0.2s;
-    opacity: 0.7;
-}
-.filter-actions-chevron:hover {
-    opacity: 1;
-    background: var(--hover);
-    color: var(--text);
+    padding: 0 7px;
 }
 .filter-actions-container #toggle-filters-btn.active + .filter-actions-chevron {
-    background: var(--hover);
     border-color: var(--accent);
     color: var(--accent);
-    opacity: 1;
 }
 #filter-actions-dropdown .history-item {
     color: var(--text);
@@ -3390,14 +3345,20 @@ html.light-theme .nway-num { background: hsl(var(--h, 195) 62% var(--ll, 44%)); 
 .more-menu-list .ui-button.danger { color: #f87171; }
 .ui-button.hdr-btn.danger { color: #f87171; border-color: rgba(248, 113, 113, 0.45); }
 .ui-button.hdr-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-body.has-entity-tabs .header-top > div:has(> #view-title) { display: none !important; }
 
+/* Top bar: menu + crumbs left; search, Refresh, gear right. One row at every width. */
+#breadcrumbs-container { display: flex; align-items: center; gap: 12px; padding: 8px 15px; margin-bottom: 12px; min-height: 48px; box-sizing: border-box; background: rgba(255,255,255,0.02); border-bottom: 1px solid var(--border); border-radius: 6px; }
+.topbar-left { display: flex; align-items: center; gap: 12px; flex: 1 1 auto; min-width: 0; }
+.topbar-left > #breadcrumbs-list { min-width: 0; overflow: hidden; }
+.topbar-left .breadcrumb { flex-wrap: nowrap; }
+.topbar-right { display: flex; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 0; justify-content: flex-end; }
 /* Global menu: the logo button in the breadcrumb row */
 .global-menu > summary { gap: 8px; height: 32px; padding: 0 10px; }
 .global-menu > summary img { height: 20px; width: 20px; }
 .global-menu > summary span { color: var(--accent); font-weight: bold; letter-spacing: 1.5px; text-transform: uppercase; font-size: 0.85rem; }
 .global-menu > summary i { font-size: 0.65rem; color: var(--subtle); }
 .global-menu > summary .branch-badge { color: #fff; background: hsl(var(--branch-hue) 60% 38%); padding: 1px 7px; border-radius: 4px; letter-spacing: 0; text-transform: none; font-weight: 600; font-size: 0.72rem; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 800px) { .global-menu > summary span { display: none; } }
 .global-menu-list { left: 0; right: auto; top: 36px; min-width: 190px; }
 .global-menu-list a { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 4px; font-size: 0.85rem; color: var(--text); text-decoration: none; }
 .global-menu-list a i { width: 18px; text-align: center; color: var(--subtle); }
@@ -3408,15 +3369,6 @@ body.has-entity-tabs .header-top > div:has(> #view-title) { display: none !impor
 /* The clearable wrapper JS adds around the input must fill the bar, so the icon sits at the right edge */
 .search-input-wrapper > .filter-clearable { flex: 1; display: flex; min-width: 0; }
 
-/* Search box shares the filter-card band: fixed to its top-right corner, cards wrap in the space left of it */
-#grid-header .has-search-slot { position: relative; padding-right: 336px; flex-wrap: nowrap !important; gap: 12px !important; }
-#grid-header .has-search-slot > .home-card { flex: 0 1 auto; }
-#grid-header .has-search-slot > #search-area { position: absolute; top: 0; right: 0; width: 320px; max-width: none; margin: 0 !important; }
-.header:not(:has(#search-area)) { display: none; }
-@media (max-width: 1100px) {
-    #grid-header .has-search-slot { padding-right: 0; flex-wrap: wrap !important; }
-    #grid-header .has-search-slot > #search-area { position: static; width: 100%; flex-basis: 100%; }
-}
 
 /* ---- N-way function view (nway_function.js) ---- */
 .nway-fnlink { float: left; margin: 1px 8px 0 0; padding: 0 8px; border: 1px solid var(--border); border-radius: 5px; color: var(--accent); font-size: 0.74rem; text-decoration: none; }
@@ -3890,3 +3842,260 @@ html.light-theme .nway-dnode circle { fill: hsl(var(--h, 195) 62% var(--ll, 44%)
 .bc-rename .bc-shown { color: var(--accent); }
 .bc-rename .bc-end { font-size: 0.8em; padding: 2px 8px; }
 .bc-rename .modal-footer { gap: 8px; }
+
+/* Formerly in js/views/file_view.js */
+.file-func-table { width:100%; border-collapse:collapse; font-size:0.8rem; }
+.file-func-table th { text-align:left; padding:10px; border-bottom:1px solid var(--border); color:var(--subtle); text-transform:uppercase; font-size:0.75rem; letter-spacing:0.05em; }
+.file-func-table td { padding:10px; border-bottom: 1px solid var(--border); vertical-align:middle; }
+.file-func-table tr:hover { background: var(--hover); }
+
+.file-func-table th.sortable { cursor: pointer; user-select: none; }
+.file-func-table th.sortable:hover { color: var(--text); }
+.file-func-table tr.filter-row th { padding: 4px 10px; border-bottom: 1px solid var(--border); background: var(--border); }
+.file-func-table tr.filter-row input { background: var(--window-tray); border: 1px solid var(--border); color: var(--text); padding: 4px 8px; border-radius: 3px; font-size: 0.7rem; box-sizing: border-box; }
+
+.bin-sim-mc-table { width:100%; border-collapse:collapse; font-size:0.82rem; }
+.bin-sim-mc-table th { text-align:left; padding:6px 12px; color:var(--subtle); font-size:0.7rem; text-transform:uppercase; letter-spacing:0.05em; border-bottom:1px solid var(--border); }
+.bin-sim-mc-table td { padding:6px 12px; border-bottom: 1px solid var(--border); vertical-align:top; font-family:'Consolas',monospace; word-break:break-word; }
+.bin-sim-mc-cat { padding:10px 12px 4px; font-weight:bold; color:var(--accent); font-size:0.78rem; }
+.bin-sim-mc-label { color:var(--subtle); font-family:'Inter',sans-serif; width:160px; }
+
+.bin-sim-strip { border:1px solid var(--border); border-radius:6px; padding:10px 12px; background:var(--card-bg); display:flex; align-items:center; gap:10px; min-height:24px; }
+
+/* Function tag tree sidebar -- same shape/classes as bin-sim's
+   #bsim-sidebar (binary_similarity.js), ported for a single file's
+   function list instead of a two-sided comparison. */
+#fv-tree-sidebar {
+    width:240px; flex-shrink:0; display:flex; flex-direction:column;
+    border:1px solid var(--border); border-radius:8px; background:var(--card-bg);
+    overflow:auto; padding:10px 0; max-height: calc(100vh - 260px); min-height: 300px;
+}
+.bsim-side-title {
+    font-size:0.68rem; text-transform:uppercase; letter-spacing:0.07em;
+    color:var(--subtle); font-weight:bold; padding:4px 12px 8px;
+    display:flex; align-items:baseline; justify-content:space-between; gap:8px;
+}
+.bsim-side-actions { display:flex; gap:8px; text-transform:none; letter-spacing:0; font-weight:normal; }
+.bsim-side-actions span { cursor:pointer; color:var(--dim); }
+.bsim-side-actions span:hover { color:var(--accent); }
+.bsim-axis-pick { display:flex; align-items:center; gap:6px; padding:0 12px 8px; }
+.bsim-axis-pick:empty { display:none; }
+.bsim-axis-pick select { flex:1; min-width:0; }
+.bsim-tree { flex:0 0 auto; }
+.bsim-node {
+    display:flex; align-items:center; gap:6px; padding:4px 12px; cursor:pointer;
+    font-size:0.8rem; font-family:'Inter',sans-serif; color:var(--text);
+    border-left:3px solid transparent; white-space:nowrap;
+}
+.bsim-node:hover { background:var(--hover); }
+.bsim-node.selected { background:var(--hover); border-left-color:var(--accent); }
+.bsim-node .bsim-caret { width:12px; color:var(--subtle); flex-shrink:0; user-select:none; }
+.bsim-node-dot {
+    display:inline-block; width:8px; height:8px; border-radius:50%; flex-shrink:0;
+    vertical-align:middle;
+}
+.bsim-node .bsim-node-label { flex:1; overflow:hidden; text-overflow:ellipsis; }
+.bsim-node .bsim-node-count { font-size:0.68rem; color:var(--dim); font-family:'Consolas',monospace; }
+.bsim-node .bsim-node-count.clickable {
+    color:var(--accent); background:var(--hover); border:1px solid var(--border);
+    border-radius:8px; padding:1px 6px; font-weight:600; cursor:pointer;
+}
+.bsim-node .bsim-node-count.clickable:hover { background:var(--accent); color:#fff; }
+#file-view-content .bsim-chips { display:flex; flex-wrap:wrap; gap:6px; padding:0 12px 8px; min-height:0; }
+.bsim-chip {
+    display:inline-flex; align-items:center; gap:6px; padding:3px 8px;
+    border:1px solid var(--border); border-radius:12px; background:var(--bg-alt);
+    font-size:0.72rem; font-family:'Inter',sans-serif; color:var(--subtle);
+}
+.bsim-chip b { color:var(--text); font-weight:600; }
+.bsim-chip .bsim-chip-x { cursor:pointer; color:var(--dim); }
+.bsim-chip .bsim-chip-x:hover { color:var(--token-instruction); }
+.bsim-ctl-label {
+    font-size:0.7rem; color:var(--subtle); margin-right:6px; font-weight:bold;
+    font-family:sans-serif; text-transform:uppercase; letter-spacing:0.5px;
+}
+.bsim-grp-row td {
+    background:var(--bg-alt); border-top:1px solid var(--border);
+    border-bottom:1px solid var(--border); padding:7px 10px;
+    font-family:'Inter',sans-serif; font-size:0.78rem; cursor:pointer;
+}
+.bsim-grp-row:hover td { background:var(--hover); }
+.bsim-caret-btn { cursor:pointer; user-select:none; color:var(--subtle); display:inline-block; width:14px; }
+
+/* Formerly in js/views/function_view.js */
+#function-content .bsim-tabbar { display:flex; gap:4px; margin:0 0 10px 0; border-bottom:2px solid var(--border); flex-shrink:0; }
+#function-content .bsim-tab {
+    background:none; border:none; border-bottom:3px solid transparent;
+    margin-bottom:-2px; padding:10px 20px; cursor:pointer;
+    color:var(--subtle); font-size:0.9rem; font-weight:600; letter-spacing:0.01em;
+    transition:color 0.15s, border-color 0.15s, background 0.15s;
+}
+#function-content .bsim-tab:hover { color:var(--text); background:rgba(255,255,255,0.04); }
+#function-content .bsim-tab.active { color:var(--accent); border-bottom-color:var(--accent); }
+
+#function-content .file-func-table { width:100%; border-collapse:collapse; font-size:0.8rem; }
+#function-content .file-func-table th { text-align:left; padding:10px; border-bottom:1px solid var(--border); color:var(--subtle); text-transform:uppercase; font-size:0.75rem; letter-spacing:0.05em; }
+#function-content .file-func-table td { padding:10px; border-bottom:1px solid rgba(255,255,255,0.04); vertical-align:middle; }
+#function-content .file-func-table tr:hover { background: rgba(255,255,255,0.02); }
+
+/* Formerly in js/binary_similarity.js */
+#bin-sim-hero { position:relative; border:1px solid var(--border); border-radius:8px; padding:18px 20px; margin-bottom:12px; display:flex; align-items:center; justify-content:center; gap:16px; background:var(--card-bg); }
+@media (max-width:900px) { #bin-sim-hero { flex-wrap:wrap; } #bin-sim-hero > div[style*="position:absolute"] { position:static !important; } }
+#bsim-main { display:flex; flex:1; min-height:0; align-items:stretch; gap:16px; }
+#bsim-sidebar {
+    width:280px; flex-shrink:0; display:flex; flex-direction:column;
+    border:1px solid var(--border); border-radius:8px; background:var(--card-bg);
+    overflow:auto; padding:10px 0;
+}
+#bsim-detail { flex:1; min-width:0; display:flex; flex-direction:column; min-height:0; }
+.bsim-side-title {
+    font-size:0.68rem; text-transform:uppercase; letter-spacing:0.07em;
+    color:var(--subtle); font-weight:bold; padding:4px 12px 8px;
+    display:flex; align-items:baseline; justify-content:space-between; gap:8px;
+}
+.bsim-side-actions { display:flex; gap:8px; text-transform:none; letter-spacing:0; font-weight:normal; }
+.bsim-side-actions span { cursor:pointer; color:var(--dim); }
+.bsim-side-actions span:hover { color:var(--accent); }
+.bsim-axis-pick { display:flex; align-items:center; gap:6px; padding:0 12px 8px; }
+.bsim-axis-pick:empty { display:none; }
+.bsim-axis-pick select { flex:1; min-width:0; }
+.bsim-sum-row td { padding:6px 10px; border-bottom:1px solid var(--border); }
+.bsim-sum-row:hover td { background:var(--hover); }
+.bsim-caret-btn { cursor:pointer; user-select:none; color:var(--subtle); display:inline-block; width:14px; }
+.bsim-tree { flex:0 0 auto; }
+/* Non-tree navigation: same column, deliberately not tree-shaped, so a
+   page switch never reads as a scope change. */
+.bsim-side-sep { border-top:1px solid var(--border); margin:10px 12px; }
+.bsim-nav-item {
+    padding:7px 14px; cursor:pointer; font-size:0.82rem; color:var(--subtle);
+    font-family:'Inter',sans-serif; border-left:3px solid transparent;
+}
+.bsim-nav-item:hover { background:var(--hover); color:var(--text); }
+.bsim-nav-item.active { color:var(--accent); border-left-color:var(--accent); background:var(--hover); }
+/* The tree greys out while a non-scoping page is open, rather than
+   collapsing, so returning to a scope stays one click. */
+#bsim-sidebar.nav-active .bsim-tree { opacity:0.45; }
+.bsim-node {
+    display:flex; align-items:center; gap:6px; padding:4px 12px; cursor:pointer;
+    font-size:0.8rem; font-family:'Inter',sans-serif; color:var(--text);
+    border-left:3px solid transparent; white-space:nowrap;
+}
+.bsim-node:hover { background:var(--hover); }
+.bsim-node.selected { background:var(--hover); border-left-color:var(--accent); }
+.bsim-node .bsim-caret { width:12px; color:var(--subtle); flex-shrink:0; user-select:none; }
+/* A whole row in the tag's colour would drown the tree, so the list
+   carries the colour as a dot and the graph carries it as area. */
+.bsim-node-dot {
+    display:inline-block; width:8px; height:8px; border-radius:50%; flex-shrink:0;
+    vertical-align:middle;
+}
+.bsim-node .bsim-node-label { flex:1; overflow:hidden; text-overflow:ellipsis; }
+.bsim-node .bsim-node-count { font-size:0.68rem; color:var(--dim); font-family:'Consolas',monospace; }
+.bsim-node .bsim-node-pct { font-size:0.72rem; color:var(--accent); font-family:'Consolas',monospace; width:40px; text-align:right; }
+#bin-sim-results .bsim-chips { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 10px 0; min-height:0; }
+.bsim-chip {
+    display:inline-flex; align-items:center; gap:6px; padding:3px 8px;
+    border:1px solid var(--border); border-radius:12px; background:var(--bg-alt);
+    font-size:0.72rem; font-family:'Inter',sans-serif; color:var(--subtle);
+}
+.bsim-chip b { color:var(--text); font-weight:600; }
+.bsim-chip .bsim-chip-x { cursor:pointer; color:var(--dim); }
+.bsim-chip .bsim-chip-x:hover { color:var(--token-instruction); }
+.bsim-ctl-label {
+    font-size:0.7rem; color:var(--subtle); margin-right:6px; font-weight:bold;
+    font-family:sans-serif; text-transform:uppercase; letter-spacing:0.5px;
+}
+.bsim-experiment {
+    display:flex; align-items:center; justify-content:space-between; gap:16px;
+    margin:0 0 14px; padding:10px 12px; border:1px dashed var(--border);
+    border-radius:7px; background:color-mix(in srgb, var(--bg-alt) 65%, transparent);
+    font-family:'Inter',sans-serif;
+}
+.bsim-experiment.is-active { border-style:solid; border-color:color-mix(in srgb, var(--accent) 50%, var(--border)); }
+.bsim-experiment.is-dismissed { display:none; }
+.bsim-experiment-copy { display:flex; align-items:flex-start; gap:10px; min-width:0; }
+.bsim-experiment-copy strong { display:block; font-size:0.8rem; color:var(--text); }
+.bsim-experiment-copy p { margin:3px 0 0; color:var(--subtle); font-size:0.72rem; line-height:1.35; max-width:590px; }
+.bsim-experiment-badge { flex:none; padding:3px 6px; border-radius:4px; background:color-mix(in srgb, var(--warning, #d97706) 18%, transparent); color:var(--warning, #d97706); font-size:0.64rem; font-weight:bold; letter-spacing:.04em; text-transform:uppercase; }
+.bsim-experiment-start { flex:none; border:1px solid var(--border); }
+.bsim-experiment-dismiss { align-self:flex-start; border:0; background:none; color:var(--dim); cursor:pointer; padding:2px; font-size:.9rem; }
+.bsim-experiment-dismiss:hover { color:var(--text); }
+.bsim-experiment-controls { display:grid; grid-template-columns:auto minmax(110px, 190px) auto; align-items:center; gap:4px 10px; flex:none; }
+.bsim-experiment-controls label { color:var(--text); font-size:0.72rem; font-weight:bold; white-space:nowrap; }
+.bsim-experiment-controls label span { color:var(--accent); font-family:'Consolas',monospace; }
+.bsim-experiment-controls input { width:100%; }
+.bsim-experiment-controls > span { grid-column:1 / 3; color:var(--dim); font-size:0.65rem; line-height:1.25; }
+.bsim-experiment-exit { grid-row:1 / 3; grid-column:3; border:1px solid #ff4d8d; color:#ff4d8d; white-space:nowrap; }
+.bsim-comparison-actions { position:relative; }
+.bsim-comparison-actions summary { list-style:none; }
+.bsim-comparison-actions summary::-webkit-details-marker { display:none; }
+.bsim-actions-trigger { height:36px; padding:0 15px; font-size:.85rem; }
+.bsim-comparison-actions[open] .bsim-actions-trigger { border-color:var(--accent); background:var(--window-header); }
+.bsim-actions-menu { position:absolute; z-index:10; top:calc(100% + 6px); right:0; width:220px; padding:6px; border:1px solid var(--border); border-radius:6px; background:var(--card-bg); box-shadow:0 6px 20px rgba(0,0,0,.25); }
+.bsim-actions-menu button { display:flex; width:100%; align-items:center; gap:7px; padding:7px 8px; border:0; border-radius:4px; background:none; color:var(--text); cursor:pointer; text-align:left; font-size:.78rem; }
+.bsim-actions-menu button:hover { background:var(--hover); }
+.bsim-actions-menu button:disabled { cursor:default; color:var(--subtle); }
+.bsim-actions-menu button:disabled:hover { background:none; }
+.bsim-actions-label { display:block; margin:5px 8px 3px; color:var(--dim); font-size:.62rem; font-weight:bold; letter-spacing:.05em; text-transform:uppercase; }
+.bsim-action-state { margin-left:auto; color:var(--warning, #d97706); font-size:.6rem; font-weight:bold; letter-spacing:.04em; text-transform:uppercase; }
+.bsim-actions-menu button.active .bsim-action-state { color:var(--success); }
+.bsim-action-alert { width:7px; height:7px; border-radius:50%; background:#f0ad4e; }
+#bin-sim-resplit-action { border-top:1px solid var(--border); margin-top:4px; padding-top:3px; }
+#bin-sim-resplit-action button { color:#f0ad4e; }
+@media (max-width:850px) {
+    .bsim-experiment { align-items:stretch; flex-direction:column; }
+    .bsim-experiment-controls { grid-template-columns:auto 1fr; }
+    .bsim-experiment-controls > span { grid-column:1 / 3; }
+    .bsim-experiment-exit { grid-row:auto; grid-column:1 / 3; justify-self:start; }
+}
+.bsim-grp-row td {
+    background:var(--bg-alt); border-top:1px solid var(--border);
+    border-bottom:1px solid var(--border); padding:7px 10px;
+    font-family:'Inter',sans-serif; font-size:0.78rem; cursor:pointer;
+}
+.bsim-grp-row:hover td { background:var(--hover); }
+.bsim-fold-pill {
+    display:inline-block; padding:2px 8px; border-radius:12px; background:var(--bg-alt);
+    border:1px solid var(--border); font-size:0.72rem; color:var(--subtle);
+    cursor:pointer; user-select:none; white-space:nowrap; margin-left:8px;
+    font-family:'Inter',sans-serif;
+}
+.bsim-fold-pill:hover { border-color:var(--accent); color:var(--text); }
+.bin-sim-strip { border:1px solid var(--border); border-radius:6px; padding:10px 12px; background:var(--card-bg); display:flex; align-items:center; gap:10px; min-height:24px; }
+.bin-sim-mc-table { width:100%; border-collapse:collapse; font-size:0.82rem; }
+.bin-sim-mc-table th { text-align:left; padding:6px 12px; color:var(--subtle); font-size:0.7rem; text-transform:uppercase; letter-spacing:0.05em; border-bottom:1px solid var(--border); }
+.bin-sim-mc-table td { padding:6px 12px; border-bottom: 1px solid var(--border); vertical-align:top; font-family:'Consolas',monospace; word-break:break-word; }
+.bin-sim-mc-cat { padding:10px 12px 4px; font-weight:bold; color:var(--accent); font-size:0.78rem; }
+.bin-sim-mc-label { color:var(--subtle); font-family:'Inter',sans-serif; width:160px; }
+.bin-sim-mc-diff td { background:color-mix(in srgb, var(--token-instruction) 10%, transparent); }
+.bin-sim-mc-same td { background:color-mix(in srgb, var(--token-symbol) 10%, transparent); }
+.drag-handle-v:hover {
+    background: var(--hover) !important;
+}
+.drag-handle-v:hover div {
+    background: var(--accent) !important;
+}
+#bin-sim-header-table th {
+    overflow: hidden;
+}
+#bin-sim-header-table tr:first-child th {
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+#bin-sim-header-table .tag-filter-container {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+    max-width: 100%;
+}
+#bin-sim-header-table .tag-filter-add {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+}
+#bin-sim-table-matched-table td {
+    position: relative;
+    user-select: text !important;
+    overflow: hidden;
+    word-break: break-word;
+}

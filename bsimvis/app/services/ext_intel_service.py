@@ -204,6 +204,11 @@ def lookup(r, collection, md5, source, sha256=None, retries=(5, 15)):
         raise ValueError(f"unknown source {source!r}")
     if not os.environ.get(KEY_ENV[source]):
         raise RuntimeError(f"{KEY_ENV[source]} is not set on the server")
+    from bsimvis.app.services import access_service
+
+    tlp = access_service.get_access(collection, r)["tlp"]
+    if tlp not in access_service.EXT_TLPS:
+        raise PermissionError(f"{collection} is TLP:{tlp.upper()}, hashes stay here")
     client = (Bazaar if source == "mb" else Mwdb)(retries=retries)
     doc = {"source": source, "fetched_at": int(time.time() * 1000)}
     try:

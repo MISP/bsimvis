@@ -10,7 +10,7 @@ import logging
 
 from flask import request
 
-from bsimvis.app.services import archive_service, unpack_service
+from bsimvis.app.services import access_service, archive_service, unpack_service
 from bsimvis.app.services.config_service import config_service
 from bsimvis.app.services.ghidra_lang_service import validate as validate_lang
 from bsimvis.app.services.job_service import JobService, JobType
@@ -319,6 +319,9 @@ def list_scans():
     """The recent scans, newest first, with their current job status."""
     service = get_scan_service()
     docs = service.list_scans(limit=_int_arg("limit") or RECENT_DEFAULT)
+    user = access_service.current_user()
+    if not access_service.is_admin(user):
+        docs = [d for d in docs if d.get("user") == user]
 
     # Enrich with job statuses using pipeline
     job_ids = [doc["job_id"] for doc in docs if doc.get("job_id")]

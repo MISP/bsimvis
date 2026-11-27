@@ -100,6 +100,50 @@ drop-zone + multi-file picker like the upload view, recent scans as a filter/sor
 whose columns are `SCAN_LIST_COLS`) and the `scan_file` tool in `llm_tools.py`, which the
 MCP server re-exports for free.
 
+## Users and access
+
+`services/access_service.py`, off unless `[auth] enabled`. On, the caller is the
+`[auth] user_header` a fronting proxy sets (the app trusts it: never expose the app
+port directly); `scripts/auth_dev_proxy.py` fakes one for local tries. With it off,
+every caller is the admin `local` and nothing changes.
+
+`[auth] mode = "local"` replaces the proxy with the app's own accounts
+(`services/user_service.py`: `global:user:{name}` hash, `global:users` SET, werkzeug
+password hashes). `POST /api/auth/login` sets a signed Flask session cookie (`user` +
+`pw_ver`; a reset or disable bumps `pw_ver`, so old cookies die); the key is env
+`BSIMVIS_SECRET_KEY`, else `global:auth:secret`. Without a session `/api/*` answers
+401 with an `X-Login` header (`static/js/auth.js` then goes to `/login`) and pages
+redirect to `/login`; a non-GET `/api/*` whose Origin / Referer host is not this host
+is 403 (CSRF). Admin = `[auth] admins` or the hash's `admin=1`. The `/users` view
+(`users_view.js`) and `POST /api/auth/users/bulk` create accounts and answer each
+generated password once (optionally into a collection's acl, `personal` = owner of
+`ws-{name}`); `bsimvis user add NAME --admin` makes the first admin from the shell.
+Self-check: `uv run python -I bsimvis/app/services/user_service.py`.
+
+A collection's `tlp` and `acl` (`{user: role, "*": role}`) live in
+`global:collection:{coll}:meta`; roles none < read < annotate (notes, tags, renames,
+LLM) < write < owner; `[auth] admins` own everything. TLP:RED ignores `*` and
+`default_role`. A pool's role is the lowest over its members. A first upload or scan
+commit into an unowned collection makes the caller owner (`claim`).
+
+One `before_request` hook (`check_request`) finds the scopes a request touches
+(`collection` / `pool` keys, id prefixes of known collections, the job's or scan's
+collection) and compares `need_for(method, path)` (`READ_POSTS`, `ANNOTATE_POSTS`,
+default write); a mutation naming no collection is admin-only unless in `USER_GLOBAL`,
+and `MAIN_DEFAULT` routes count as `main` when none is named. Code that calls routes
+in-process (`home._call`, unified search) or Redis directly never hits the hook, so
+listings filter themselves (`readable`, `readable_jobs`: collections, pools, jobs,
+home insights cached per readable set, scans by `user`) and `llm_tools.call_tool`
+checks the tool's scopes. `current_user()` is `None` outside a request (worker, MCP,
+cache threads) and `None` is trusted.
+
+Analyst output is shared, with authors: notes carry `author` and are changed only by
+it or a writer; user tags record their adder in `{coll}:tag_by` and annotate users
+remove only their own; the shared `user_name` belongs to `user_name_by`: anyone else
+below write gets a personal name in `user_names[user]` (shown to them as `my_name`).
+External lookups refuse any TLP but clear / green, admins included. Self-check:
+`uv run python -I bsimvis/app/services/access_service.py`.
+
 ## External intel
 
 `ext_intel_service.py` holds the MalwareBazaar / MWDB clients (the `bsimvis fetch` CLI
@@ -483,7 +527,83 @@ job keys.
 | `nway:build_job:{key}` | **String** | That set's last `nway_build` job id, so a reload re-attaches to it. 7 day TTL. |
 | `nway:depth:{set}` | **String** | The `pair_k` a large set was last asked to build at (fast / balanced / deep; 0 = every pair), so every `/nway` call without `pair_k` reads that build or re-attaches to its job. 7 day TTL. |
 | `nway:titles:{sha1}` | **String** | LLM titles of an N-way row's reference blocks (JSON), 30 day TTL. Written by a background thread in the app, never by a job. |
+| `auth:fail:{ip}` / `auth:fail:u:{name}` | **String** | Failed local logins per client IP / per name; login answers 429 at `[auth] login_max_fails` (10). 900 s TTL. |
 | `nway:colset:{sha1}` | **String** | Saved N-way compare: the members and column groups that `POST /api/bin_sim/nway/columns` resolved from file queries (JSON), read back by `col_set`. 1 h TTL. |
+
+## UI components
+
+`static/css/components.css` (loaded last) holds every shared component; open
+`doc/ui/components.html` from disk to see each one in both themes and copy its markup.
+Before UI work, use these and nothing else for their role:
+
+| Role | Use | Never |
+|:--- |:--- |:--- |
+| Button | `.ui-button` + `.sm` (24px, table rows) / `.lg` (36px, page heads) / `.icon`; `.primary`, `.ghost`, `.danger`; on/off = `aria-pressed` | `top-action-btn`, `toggle-btn`, `home-btn`, `hdr-btn`, `btn-primary`, a new `*-btn` class |
+| Pick one of few | `.ui-seg` with `button[aria-pressed]` (`--c` per option) | `.view-toggle`, a select for 2-4 options |
+| Chip / badge | `.ui-chip` (`--c` = hue; `.sq`, `.role`, `.ok/.run/.fail/.pending`; `button.ui-chip[aria-pressed]` to filter; `.x` to remove) | another chip class, inline pill styles |
+| TLP | `tlpChip(tlp)` (utils.js) = `.ui-tlp[data-tlp]`, a square chip tinted in app colours (CLEAR dim, GREEN ok, AMBER warning, RED danger) | coloured text |
+| Card | `.ui-panel` + `.ui-panel-head` (`.ui-ico`, `.end`); `.ui-section-head` over a block; `.ui-page-head` for a page title row | `style="background:var(--card-bg); border:1px solid var(--border); border-radius..."` |
+| Table | `.ui-table` (+ `.compact`), `.num`, `.act` (row actions), `.who` (avatar + name), `tr.off`; wrap in `.ui-scroll` unless rows have a `.more-menu` (it clips them) | a new table class, JS-injected table CSS |
+| Form | `.ui-field` (label above control), `.ui-row`, `.ui-check`, `.ui-switch`; bare inputs/selects are already styled | inline input styles |
+| Menu | `.more-menu` (`<details>`) + `.more-menu-list`, `.menu-label`, `.menu-row`; row actions behind a `.ui-button.sm.icon.ghost` ellipsis | a row of four text buttons |
+| Form in a popup | `<dialog class="ui-dialog">` + `showModal()` | a form inside a menu, `prompt()` |
+| Message | `.ui-notice` (`.warn` / `.error` / `.ok`) inline; `showToast` for transient; `.ui-empty` for empty lists | `alert()`, `confirm()`, inline banners |
+| Tabs | `.bsim-tabbar` / `.bsim-tab[aria-selected]`; `.entity-tabs` only for the collection strip | another tab class |
+
+Rules:
+- Colours, borders, radii and padding of these roles come from the class, never `style=""`.
+  `style=""` is for layout only (flex, gap, width, margin). Hex colours are tokens (`var(--...)`).
+- **Text is short.** A label is one to three words, a button a verb (`Save`, `Create 3`), no
+  sentence under a field. Explanation goes in `title=""` (one line) or a `.ui-info` (i) box
+  (`<details class="ui-info"><summary aria-label="About X">i</summary><div>...</div></details>`).
+- Settings: one entry in `UI_SETTINGS` (`static/js/settings_menu.js`) draws it in the gear menu;
+  read it from `UIParams`, write it with `setUIParam(id, value)`. Account items live in the
+  same menu (`authMe()`, auth.js); nothing about the user goes in the top bar.
+- A new component is added to `components.css` and `doc/ui/components.html` together.
+- `node scripts/test_ui_components.js` fails when a file gains legacy buttons, inline cards or
+  inline hex colours over `scripts/ui_baseline.json`. Counts may only go down: after migrating
+  a file, run it with `--update` and commit the baseline.
+
+### Navigation and page layout
+
+Decided 2026-11-27 (decision page "BSimVis navigation rules"). `.ui-search` and `.ui-filterbox`
+land in `components.css` with the first migrated view. Views are being migrated to it;
+new or touched views follow it.
+
+- **Vertical budget.** A list spends at most three rows before its first data row: top bar,
+  tabs row, column heads. No title row, no toolbar row, no card band on lists.
+- **Top bar** holds only what works on every page: global menu, breadcrumbs, the search box,
+  Refresh, the gear. Nothing that acts on one list (export, filters, header toggles).
+- **Breadcrumbs** run from the scope root to the current page; the last crumb *is* the page
+  (a list's title) and is never dropped because a tab repeats it. Long names ellipsise with
+  the full name in `title=""`; ids are short in the crumb, copyable in the page head.
+- **TLP.** AMBER / RED: `tlpChip` at the right of the top bar, left of the search box, on every
+  page inside the collection, plus a red line across the top of the app for RED. Never in a
+  breadcrumb. CLEAR / GREEN: only the collections table TLP column, the collection page head
+  and the Access card. A pool shows its strictest member TLP (tooltip names the collections).
+  Sign-in off: no chip.
+- **One search box**, in the top bar (`.ui-search`: 30px, icon left, clear button, `field:value`
+  chips inside). It is scoped to the page: a scope chip names the current list (or tab that
+  lists things), Enter filters it (the list's `q`), and the dropdown shows results from
+  everywhere; Tab or the chip switches scope, Ctrl+K focuses it. No other search input on a
+  list or a listing tab. Graph / canvas views keep their own toolbar but use `.ui-search`.
+- **Tabs row** = the collection tabs (`#entity-tabs`) with the list tools on its right: the
+  filter box, the count, export. A tab inside a detail page (`.bsim-tabbar`) carries the same
+  tools on its right.
+- **Column filters** live in the filter row, hidden by default and opened by `.ui-filterbox`:
+  the active filters as chips followed by a chevron button (`aria-expanded`). A chip's x
+  removes its filter without opening the row; open/closed is remembered per view in
+  localStorage, never in the URL; a filtered column head is accent-coloured. Similarity
+  filter cards fold behind the same control. A column whose filter would repeat the search
+  box (name, md5) gets none: filter cells are for ranges, dates, enums and tags.
+- **Page head** (`.ui-page-head`): none on lists. Overview and entity pages (collection, pool,
+  file, function, cluster, pair, scan, search) get exactly one row: icon, title, chips, dim
+  meta, then actions right (one `.primary` at most, the rest in a ... `.more-menu`). The name
+  appears once; no second `<code>` copy of it. Entity pages hide the collection tabs and put
+  their details in an Overview tab of their own `.bsim-tabbar`.
+- **Global menu** lists global places only and never changes with the scope (Jobs = all jobs;
+  a collection's jobs are its Jobs tab). No "search this collection" cards: the top-bar box
+  does that.
 
 ## Worktree testing
 
@@ -496,6 +616,7 @@ it prints `RESULT: FAIL` or the run was skipped. Show the output.
 - **Do NOT run the whole suite every time.** Use the `--only <substring>` filter to run only the specific test steps related to your changes (e.g., `./scripts/wt-test.sh --only pool`).
 - **For UI changes only:** Do not run `wt-test.sh` (as there are no UI tests). Instead, simply run `node --check <file>` on the modified JavaScript files to verify they compile.
 - **For UI changes only:** also run `node scripts/test_xss_escaping.js`. It fails if a value that came off an uploaded sample reaches `innerHTML` without `escapeHtml` / `escapeAttr`.
+- **For UI changes only:** also run `node scripts/test_ui_components.js` (see "UI components").
 
 `bsimvis/app/static/vendor` and `bin/` are symlinks in a worktree and gitignored: never `git add -f` them. `scripts/githooks/pre-commit` (enabled via `git config core.hooksPath scripts/githooks`, done by `wt-setup.sh`) rejects them.
 

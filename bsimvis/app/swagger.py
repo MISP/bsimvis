@@ -61,6 +61,7 @@ ns_scan = Namespace(
 )
 ns_nway = Namespace("nway", description="N-way function set views")
 ns_yara = Namespace("yara", description="Live YARA rule workbench")
+ns_auth = Namespace("auth", description="Signed-in user")
 ns_strings = Namespace(
     "strings", description="Strings extracted by Ghidra: per file, per function, pivot"
 )
@@ -89,6 +90,7 @@ api.add_namespace(ns_scan)
 api.add_namespace(ns_strings)
 api.add_namespace(ns_nway)
 api.add_namespace(ns_yara)
+api.add_namespace(ns_auth)
 
 # --- Models & Examples ---
 
@@ -751,6 +753,148 @@ class CollectionParams(Resource):
         from bsimvis.app.routes.search_collection import set_collection_config
 
         return set_collection_config()
+
+
+@ns_collection.route("/access")
+class CollectionAccess(Resource):
+    @ns_collection.doc(params={"collection": "Collection or pool namespace"})
+    def get(self):
+        """The caller's role on a collection, its TLP, and (owners only) its acl."""
+        from bsimvis.app.routes.access import get_collection_access
+
+        return get_collection_access()
+
+    @ns_collection.expect(
+        api.model(
+            "CollectionAccess",
+            {
+                "collection": fields.String(required=True),
+                "tlp": fields.String(description="clear, green, amber or red"),
+                "acl": fields.Raw(
+                    description='{user: role, "*": role}; role = none, read, annotate, write or owner'
+                ),
+            },
+        )
+    )
+    def post(self):
+        """Sets a collection's TLP and acl (owner only)."""
+        from bsimvis.app.routes.access import set_collection_access
+
+        return set_collection_access()
+
+
+@ns_auth.route("/me")
+class AuthMe(Resource):
+    def get(self):
+        """The signed-in user (from the proxy header) and whether they are an admin."""
+        from bsimvis.app.routes.access import get_me
+
+        return get_me()
+
+
+@ns_auth.route("/login")
+class AuthLogin(Resource):
+    @ns_auth.expect(
+        api.model(
+            "AuthLogin",
+            {
+                "user": fields.String(required=True),
+                "password": fields.String(required=True),
+            },
+        )
+    )
+    def post(self):
+        """Local mode: checks a password and sets the session cookie. 429 after too many failures."""
+        from bsimvis.app.routes.access import login
+
+        return login()
+
+
+@ns_auth.route("/logout")
+class AuthLogout(Resource):
+    def post(self):
+        """Clears the session cookie."""
+        from bsimvis.app.routes.access import logout
+
+        return logout()
+
+
+@ns_auth.route("/password")
+class AuthPassword(Resource):
+    @ns_auth.expect(
+        api.model(
+            "AuthPassword",
+            {"old": fields.String(required=True), "new": fields.String(required=True)},
+        )
+    )
+    def post(self):
+        """Local mode: changes the caller's own password; their other sessions end."""
+        from bsimvis.app.routes.access import change_password
+
+        return change_password()
+
+
+@ns_auth.route("/users")
+class AuthUsers(Resource):
+    def get(self):
+        """Admin: local accounts (never their passwords)."""
+        from bsimvis.app.routes.access import list_users
+
+        return list_users()
+
+
+@ns_auth.route("/users/bulk")
+class AuthUsersBulk(Resource):
+    @ns_auth.expect(
+        api.model(
+            "AuthUsersBulk",
+            {
+                "names": fields.Raw(
+                    required=True, description="List, or text with one name per line"
+                ),
+                "admin": fields.Boolean(default=False),
+                "collection": fields.String(
+                    description="Also give each new user `role` on this collection"
+                ),
+                "role": fields.String(default="annotate"),
+                "personal": fields.Boolean(
+                    default=False, description="Make each user owner of ws-{name}"
+                ),
+            },
+        )
+    )
+    def post(self):
+        """Admin: creates accounts; answers each generated password once."""
+        from bsimvis.app.routes.access import bulk_create_users
+
+        return bulk_create_users()
+
+
+@ns_auth.route("/users/<string:name>")
+class AuthUser(Resource):
+    @ns_auth.expect(
+        api.model(
+            "AuthUser",
+            {
+                "disabled": fields.Boolean(),
+                "admin": fields.Boolean(),
+                "reset_password": fields.Boolean(
+                    description="Generate a new password (answered once)"
+                ),
+            },
+        )
+    )
+    def post(self, name):
+        """Admin: disables, promotes or resets a local account."""
+        from bsimvis.app.routes.access import update_user
+
+        return update_user(name)
+
+    def delete(self, name):
+        """Admin: deletes a local account (its acl entries stay)."""
+        from bsimvis.app.routes.access import delete_user
+
+        return delete_user(name)
 
 
 @ns_collection.route("/clean")

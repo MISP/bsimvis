@@ -158,25 +158,16 @@ function renderUploadView(params) {
     const container = document.getElementById('upload-view-container');
     const collection = params.get('collection') || '';
     
-    // Hide search area for upload
-    const searchArea = document.getElementById('search-area');
-    if (searchArea) searchArea.style.display = 'none';
-
     container.innerHTML = `
         <div class="upload-container" style="max-width: 900px; margin: 0 auto; color: var(--text);">
-            <div class="upload-header" style="margin-bottom: 30px; border-bottom: 1px solid var(--border); padding-bottom: 15px; display: flex; justify-content: space-between; align-items: flex-end;">
-                <div>
-                    <h2 style="color: var(--accent); margin: 0 0 5px 0; font-size: 1.5rem;">Upload Binaries</h2>
-                    <p style="color: var(--subtle); font-size: 0.9rem; margin: 0;">Target Collection: <b style="color:var(--accent)">${collection}</b></p>
-                </div>
-                <div style="display:flex; align-items:center; gap:15px;">
-                    <div style="font-size: 0.8rem; color: var(--subtle);">
-                        Using Ghidra analysis pipeline
-                    </div>
+            <div class="upload-header ui-page-head one-row" style="margin-bottom:30px;">
+                <i class="fa-solid fa-upload"></i><h2>Upload Binaries</h2>
+                <span class="ui-muted">Target Collection: ${escapeHtml(collection)}</span>
+                <span class="end">
                     <button id="top-go-to-collection-btn" style="display:none; height: 34px; padding: 0 16px; font-size: 0.8rem; align-items: center; gap: 8px;" class="btn-primary">
                         <i class="fa-solid fa-arrow-right"></i> Go to Collection
                     </button>
-                </div>
+                </span>
             </div>
 
             <div id="upload-progress-container" style="margin-bottom: 40px; display: none; background: var(--border); border: 1px solid var(--border); border-radius: 8px; padding: 25px;">

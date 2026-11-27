@@ -162,6 +162,14 @@ function getMd5Color(md5) {
 }
 window.getMd5Color = getMd5Color;
 
+// TLP label next to a collection name (components.css .ui-tlp).
+// ponytail: CLEAR is never drawn in lists, so instances without TLP see nothing new.
+function tlpChip(tlp, showClear = false) {
+    if (!tlp || (tlp === 'clear' && !showClear)) return '';
+    return `<span class="ui-tlp" data-tlp="${escapeAttr(tlp)}">TLP:${escapeHtml(String(tlp).toUpperCase())}</span>`;
+}
+window.tlpChip = tlpChip;
+
 /**
  * Parses the current RESTful URL path to extract context like collection, entity type, and IDs.
  */
@@ -221,6 +229,9 @@ function parseRestfulPath() {
         } else {
             params.view = 'scan';
         }
+        return params;
+    } else if (parts[pIdx] === 'users') {
+        params.view = 'users';
         return params;
     } else if (parts[pIdx] === 'yara') {
         params.view = 'yara';
@@ -657,59 +668,6 @@ if (localStorage.getItem('lightTheme') === 'true') {
 } else {
     document.documentElement.classList.remove('light-theme');
 }
-
-// Inject floating UI Settings button for standalone views
-document.addEventListener('DOMContentLoaded', () => {
-    // Only inject if the page doesn't have the main dashboard settings button
-    if (!document.getElementById('header-settings-btn') && !document.getElementById('floating-settings-btn')) {
-        const btn = document.createElement('button');
-        btn.id = 'floating-settings-btn';
-        btn.innerHTML = '<i class="fa-solid fa-sliders"></i>';
-        btn.title = "UI Settings";
-        btn.style.cssText = "position:fixed; bottom:20px; left:20px; z-index:9999; background:var(--card-bg); color:var(--accent); border:1px solid var(--border); border-radius:50%; width:45px; height:45px; cursor:pointer; display:flex; align-items:center; justify-content:center; font-size:1.2rem; transition: all 0.2s;";
-        
-        btn.onmouseover = () => btn.style.transform = "scale(1.1)";
-        btn.onmouseout = () => btn.style.transform = "scale(1)";
-        
-        btn.onclick = () => {
-            let panel = document.getElementById('floating-ui-settings');
-            if (!panel) {
-                panel = document.createElement('div');
-                panel.id = 'floating-ui-settings';
-                panel.style.cssText = "position:fixed; bottom:75px; left:20px; z-index:9999; background:var(--card-bg); border:1px solid var(--border); border-radius:8px; padding:20px; width:280px; color:var(--text); display:block; font-family: 'Inter', sans-serif;";
-                
-                const isLight = document.documentElement.classList.contains('light-theme');
-                const useFloating = localStorage.getItem('useFloatingWindows') === 'true';
-                const includeHeaders = localStorage.getItem('includeHeaders') === 'true';
-                
-                panel.innerHTML = `
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
-                        <h3 style="margin:0; font-size:1rem; color:var(--accent);"><i class="fa-solid fa-sliders"></i> UI Settings</h3>
-                        <button onclick="document.getElementById('floating-ui-settings').style.display='none'" style="background:none; border:none; color:var(--dim); cursor:pointer;"><i class="fa-solid fa-times"></i></button>
-                    </div>
-                    <label style="display:flex; align-items:center; gap:10px; margin-bottom: 20px; cursor:pointer; padding: 4px 0;">
-                        <input type="checkbox" id="floating-param-light-theme" ${isLight ? 'checked' : ''} onchange="
-                            if(this.checked) {
-                                document.documentElement.classList.add('light-theme');
-                                localStorage.setItem('lightTheme', 'true');
-                            } else {
-                                document.documentElement.classList.remove('light-theme');
-                                localStorage.setItem('lightTheme', 'false');
-                            }
-                        " style="cursor:pointer;">
-                        <span style="font-size:0.9rem; flex:1; display:flex; align-items:center; gap:10px;">
-                            <i class="fa-solid fa-sun" style="color:var(--accent); width:16px; text-align:center;"></i> Light Theme
-                        </span>
-                    </label>
-                `;
-                document.body.appendChild(panel);
-            } else {
-                panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
-            }
-        };
-        document.body.appendChild(btn);
-    }
-});
 
 /**
  * Should a text selection stop this click from navigating?

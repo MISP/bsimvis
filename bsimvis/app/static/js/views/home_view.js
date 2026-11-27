@@ -152,13 +152,6 @@ window.HomeView = (function () {
                     </div>
                 </div>
 
-                <div onclick="SearchPalette.show()" class="home-card is-clickable" style="cursor:text; display:flex; align-items:center; gap:12px; padding:14px 16px; margin-bottom:24px;">
-                    <i class="fa-solid fa-magnifying-glass" style="color:var(--dim);"></i>
-                    <span style="color:var(--dim); flex:1;">Search batches, files, functions, clusters, tags, features, collections, pools…</span>
-                    <span style="font-size:0.72rem; color:var(--dim); border:1px solid var(--border); border-radius:4px; padding:3px 7px;">Ctrl</span>
-                    <span style="font-size:0.72rem; color:var(--dim); border:1px solid var(--border); border-radius:4px; padding:3px 7px;">K</span>
-                </div>
-
                 <div id="home-stats" style="margin-bottom:24px;"></div>
 
                 <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(340px, 1fr)); gap:16px; margin-bottom:24px;">

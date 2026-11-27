@@ -167,15 +167,7 @@ window.ScanView = {
 
         return `
         <div style="flex:1; overflow-y:auto; padding:25px 30px; color:var(--text);">
-            <div style="margin-bottom:25px; border-bottom:1px solid var(--border); padding-bottom:15px;">
-                <h2 style="color:var(--accent); margin:0 0 5px 0; font-size:1.5rem;">
-                    <i class="fa-solid fa-microscope"></i> Scan Binaries
-                </h2>
-                <p style="color:var(--subtle); font-size:0.9rem; margin:0;">
-                    Compare files against existing collections without ingesting them.
-                    Nothing is written until you commit a result.
-                </p>
-            </div>
+            <div class="ui-page-head one-row" style="margin-bottom:25px;"><i class="fa-solid fa-microscope"></i><h2>Scan Binaries</h2><span class="ui-muted">Compare files against existing collections without ingesting them</span></div>
 
             <div style="display:grid; grid-template-columns:1fr 1.2fr; gap:40px; align-items:start;">
                 <div style="display:flex; flex-direction:column; gap:10px;">
@@ -560,26 +552,20 @@ window.ScanView = {
 
         return `
         <div style="flex:1; overflow-y:auto; padding:25px 30px; display:flex; flex-direction:column; gap:20px;">
-            <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:20px; flex-wrap:wrap;">
-                <div>
-                    <h1 style="margin:0 0 6px 0; font-size:1.3rem; color:var(--text);">
-                        <i class="fa-solid fa-microscope" style="color:var(--accent); margin-right:8px;"></i>${escapeHtml(doc.file_name || 'scan')}
-                    </h1>
-                    <div style="color:var(--dim); font-size:0.82rem; display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
+            <div class="ui-page-head one-row">
+                    <i class="fa-solid fa-microscope"></i><h2>${escapeHtml(doc.file_name || 'scan')}</h2>
+                    <span class="ui-muted" style="display:flex; align-items:center; gap:14px;">
                         <code>${escapeHtml(doc.file_md5 || '')}</code>
                         <span>${Number(doc.size || 0).toLocaleString()} bytes</span>
                         <span>${Number(doc.function_count || 0)} functions</span>
                         <span>scopes: ${escapeHtml((doc.scopes || []).join(', '))}</span>
-                    </div>
-                </div>
-                <div style="display:flex; gap:10px;">
+                    </span>
+                <span class="end">
                     <button onclick="window.ScanViewInstance.openCommit()" ${running || doc.committed || doc.container ? 'disabled' : ''} class="ui-button hdr-btn primary">
                         <i class="fa-solid fa-database"></i> Commit
                     </button>
-                    <button onclick="window.ScanViewInstance.discard()" class="ui-button hdr-btn danger">
-                        <i class="fa-solid fa-trash-can"></i> Discard
-                    </button>
-                </div>
+                    ${UI.MoreMenu.render([{ label: 'Discard scan', icon: 'fa-solid fa-trash-can', danger: true, onClick: 'window.ScanViewInstance.discard()' }])}
+                </span>
             </div>
 
             ${warnings}${present}${committed}

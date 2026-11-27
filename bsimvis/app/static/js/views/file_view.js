@@ -54,97 +54,18 @@ window.FileView = {
 
         // Build HTML structure
         this.container.innerHTML = `
-            <style>
-                .file-func-table { width:100%; border-collapse:collapse; font-size:0.8rem; }
-                .file-func-table th { text-align:left; padding:10px; border-bottom:1px solid var(--border); color:var(--subtle); text-transform:uppercase; font-size:0.75rem; letter-spacing:0.05em; }
-                .file-func-table td { padding:10px; border-bottom: 1px solid var(--border); vertical-align:middle; }
-                .file-func-table tr:hover { background: var(--hover); }
-
-                .file-func-table th.sortable { cursor: pointer; user-select: none; }
-                .file-func-table th.sortable:hover { color: var(--text); }
-                .file-func-table tr.filter-row th { padding: 4px 10px; border-bottom: 1px solid var(--border); background: var(--border); }
-                .file-func-table tr.filter-row input { background: var(--window-tray); border: 1px solid var(--border); color: var(--text); padding: 4px 8px; border-radius: 3px; font-size: 0.7rem; box-sizing: border-box; }
-
-                .bin-sim-mc-table { width:100%; border-collapse:collapse; font-size:0.82rem; }
-                .bin-sim-mc-table th { text-align:left; padding:6px 12px; color:var(--subtle); font-size:0.7rem; text-transform:uppercase; letter-spacing:0.05em; border-bottom:1px solid var(--border); }
-                .bin-sim-mc-table td { padding:6px 12px; border-bottom: 1px solid var(--border); vertical-align:top; font-family:'Consolas',monospace; word-break:break-word; }
-                .bin-sim-mc-cat { padding:10px 12px 4px; font-weight:bold; color:var(--accent); font-size:0.78rem; }
-                .bin-sim-mc-label { color:var(--subtle); font-family:'Inter',sans-serif; width:160px; }
-
-                .bin-sim-strip { border:1px solid var(--border); border-radius:6px; padding:10px 12px; background:var(--card-bg); display:flex; align-items:center; gap:10px; min-height:24px; }
-
-                /* Function tag tree sidebar -- same shape/classes as bin-sim's
-                   #bsim-sidebar (binary_similarity.js), ported for a single file's
-                   function list instead of a two-sided comparison. */
-                #fv-tree-sidebar {
-                    width:240px; flex-shrink:0; display:flex; flex-direction:column;
-                    border:1px solid var(--border); border-radius:8px; background:var(--card-bg);
-                    overflow:auto; padding:10px 0; max-height: calc(100vh - 260px); min-height: 300px;
-                }
-                .bsim-side-title {
-                    font-size:0.68rem; text-transform:uppercase; letter-spacing:0.07em;
-                    color:var(--subtle); font-weight:bold; padding:4px 12px 8px;
-                    display:flex; align-items:baseline; justify-content:space-between; gap:8px;
-                }
-                .bsim-side-actions { display:flex; gap:8px; text-transform:none; letter-spacing:0; font-weight:normal; }
-                .bsim-side-actions span { cursor:pointer; color:var(--dim); }
-                .bsim-side-actions span:hover { color:var(--accent); }
-                .bsim-axis-pick { display:flex; align-items:center; gap:6px; padding:0 12px 8px; }
-                .bsim-axis-pick:empty { display:none; }
-                .bsim-axis-pick select { flex:1; min-width:0; }
-                .bsim-tree { flex:0 0 auto; }
-                .bsim-node {
-                    display:flex; align-items:center; gap:6px; padding:4px 12px; cursor:pointer;
-                    font-size:0.8rem; font-family:'Inter',sans-serif; color:var(--text);
-                    border-left:3px solid transparent; white-space:nowrap;
-                }
-                .bsim-node:hover { background:var(--hover); }
-                .bsim-node.selected { background:var(--hover); border-left-color:var(--accent); }
-                .bsim-node .bsim-caret { width:12px; color:var(--subtle); flex-shrink:0; user-select:none; }
-                .bsim-node-dot {
-                    display:inline-block; width:8px; height:8px; border-radius:50%; flex-shrink:0;
-                    vertical-align:middle;
-                }
-                .bsim-node .bsim-node-label { flex:1; overflow:hidden; text-overflow:ellipsis; }
-                .bsim-node .bsim-node-count { font-size:0.68rem; color:var(--dim); font-family:'Consolas',monospace; }
-                .bsim-node .bsim-node-count.clickable {
-                    color:var(--accent); background:var(--hover); border:1px solid var(--border);
-                    border-radius:8px; padding:1px 6px; font-weight:600; cursor:pointer;
-                }
-                .bsim-node .bsim-node-count.clickable:hover { background:var(--accent); color:#fff; }
-                .bsim-chips { display:flex; flex-wrap:wrap; gap:6px; padding:0 12px 8px; min-height:0; }
-                .bsim-chip {
-                    display:inline-flex; align-items:center; gap:6px; padding:3px 8px;
-                    border:1px solid var(--border); border-radius:12px; background:var(--bg-alt);
-                    font-size:0.72rem; font-family:'Inter',sans-serif; color:var(--subtle);
-                }
-                .bsim-chip b { color:var(--text); font-weight:600; }
-                .bsim-chip .bsim-chip-x { cursor:pointer; color:var(--dim); }
-                .bsim-chip .bsim-chip-x:hover { color:var(--token-instruction); }
-                .bsim-ctl-label {
-                    font-size:0.7rem; color:var(--subtle); margin-right:6px; font-weight:bold;
-                    font-family:sans-serif; text-transform:uppercase; letter-spacing:0.5px;
-                }
-                .bsim-grp-row td {
-                    background:var(--bg-alt); border-top:1px solid var(--border);
-                    border-bottom:1px solid var(--border); padding:7px 10px;
-                    font-family:'Inter',sans-serif; font-size:0.78rem; cursor:pointer;
-                }
-                .bsim-grp-row:hover td { background:var(--hover); }
-                .bsim-caret-btn { cursor:pointer; user-select:none; color:var(--subtle); display:inline-block; width:14px; }
-            </style>
             <div id="file-view-loader" style="text-align:center; padding:50px; color:var(--dim); font-size:1.2rem;">
                 <i class="fa-solid fa-spinner fa-spin"></i> Loading Binary Details...
             </div>
             <div id="file-view-content" style="display: none; flex:1; overflow-y:auto; padding: 0 0 20px 0;">
                 <div id="file-lineage-breadcrumb"></div>
-                <div id="file-title-strip" class="bin-sim-strip" style="margin-bottom: 20px; cursor: context-menu;"
+                <div id="file-title-strip" class="ui-page-head one-row" style="margin-bottom: 12px; cursor: context-menu;"
                     oncontextmenu="typeof EntityRenderer !== 'undefined' && EntityRenderer.handleContextMenu(event, 'file', this)">
-                    <span id="file-title-text" style="font-weight:bold; color:var(--accent); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:30%;">unknown</span>
-                    <span id="file-md5-text" style="font-family: 'JetBrains Mono', 'Consolas', monospace; color: var(--dim); font-size: 0.8rem; margin-right: 10px;">(MD5: ---)</span>
+                    <h2 id="file-title-text">unknown</h2>
+                    <span id="file-md5-text" class="ui-muted mono">(MD5: ---)</span>
                     <span id="file-tags-container" style="display: inline-flex; gap: 4px; flex-wrap: wrap; align-items: center; min-width: 0; flex: 1;"></span>
-                    <span id="file-actions-container" style="margin-left:auto; display: inline-flex; align-items: center; gap: 8px;"></span>
-                    <span id="file-note-btn-container" style="display: inline-flex; align-items: center; margin-left: 8px;"></span>
+                    <span class="end"><span id="file-actions-container" style="display:inline-flex; align-items:center; gap:8px;"></span>
+                    <span id="file-note-btn-container" style="display:inline-flex; align-items:center;"></span></span>
                 </div>
 
                 <div class="bsim-tabbar" id="file-view-tabs">
@@ -456,7 +377,7 @@ window.FileView = {
                 ? { html: `<a href="${escapeAttr(entryUrl)}" onclick="Nav.openPath(${escapeAttr(jsString(entryUrl))}, event)" style="color:#a6e22e;">${escapeHtml(file.entry_point)}</a>` } : '';
             const fileScope = `scope: 'file', collection: ${jsString(collection)}, fileMd5: ${jsString(file.file_md5)}`;
             const downloadUrl = `/api/file/${encodeURIComponent(file.file_md5)}/download?collection=${encodeURIComponent(collection)}`;
-            const downloadBtn = file.is_container ? '' : `<a class="top-action-btn" href="${escapeAttr(downloadUrl)}" download title="Download the sample as a zip encrypted with the password 'infected'" style="text-decoration:none;"><i class="fa-solid fa-download"></i> Download</a>`;
+            const downloadBtn = file.is_container ? '' : `<a class="ui-button hdr-btn primary" href="${escapeAttr(downloadUrl)}" download title="Download the sample as a zip encrypted with the password 'infected'" style="text-decoration:none;"><i class="fa-solid fa-download"></i> Download</a>`;
             document.getElementById('file-actions-container').innerHTML = (window.ExtIntel ? ExtIntel.linksHtml(file) : '') + downloadBtn + UI.MoreMenu.render([
                 { label: 'Analyze file with AI', icon: 'fa-solid fa-robot', tooltip: 'Analyze every candidate function of this file with AI', onClick: `openAnalyzeModal({ ${fileScope} })` },
                 { label: 'AI search', icon: 'fa-solid fa-magnifying-glass', tooltip: 'Ask AI which functions of this file match a description', onClick: `openSearchModal({ ${fileScope} })` },

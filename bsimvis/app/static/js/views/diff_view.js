@@ -77,7 +77,7 @@ window.DiffView = {
                             </select>
                         </div>
                         <div style="display:flex; align-items:center; gap:15px;">
-                            <div id="diff-queue-status" style="display:flex; align-items:center; gap:10px;"></div>
+                            <div class="diff-queue-status" style="display:flex; align-items:center; gap:10px;"></div>
                             <div id="similarity-tags-container" style="display:flex; align-items:center;"></div>
                         </div>
                     </div>

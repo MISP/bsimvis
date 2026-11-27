@@ -47,7 +47,6 @@ window.Nav = {
 
         let url;
         const pool = window.getRoutingState ? window.getRoutingState().pool : null;
-        const prefix = window.location.pathname.startsWith('/pool/') ? 'pool' : 'pools';
         const rawCollection = stripPoolPrefix(collection);
 
         if (pool) {
@@ -55,9 +54,9 @@ window.Nav = {
                 (mapped.length === 1 && (mapped[0] === 'files' || mapped[0] === 'functions')) ||
                 (mapped.length === 2 && (mapped[0] === 'files' || mapped[0] === 'functions') && mapped[1] === 'similarities');
             if (rawCollection && !isTopLevelPoolView) {
-                url = `/${prefix}/${encodeURIComponent(pool)}/collections/${encodeURIComponent(rawCollection)}`;
+                url = `/pools/${encodeURIComponent(pool)}/collections/${encodeURIComponent(rawCollection)}`;
             } else {
-                url = `/${prefix}/${encodeURIComponent(pool)}`;
+                url = `/pools/${encodeURIComponent(pool)}`;
             }
         } else {
             url = `/collections/${encodeURIComponent(rawCollection)}`;

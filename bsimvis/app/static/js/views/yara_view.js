@@ -178,8 +178,8 @@ window.YaraView = {
     _shell() {
         return `
         <div class="yw">
-            <div class="yw-bar">
-                <h2 class="yw-title"><i class="fa-solid fa-shield-halved"></i> YARA workbench <span class="exp-badge" title="Experimental: results and layout may change"><i class="fa-solid fa-flask"></i> Experimental</span></h2>
+            <div class="yw-bar ui-page-head one-row">
+                <i class="fa-solid fa-shield-halved"></i><h2 class="yw-title">YARA workbench</h2><span class="exp-badge" title="Experimental: results and layout may change"><i class="fa-solid fa-flask"></i> Experimental</span>
                 <select id="yara-rules" aria-label="Saved rules" onchange="YaraView.openRule(this.value)" style="max-width:220px;"><option value="">Saved rules...</option></select>
                 <span class="yw-status" id="yara-status"></span>
                 <span class="yw-sp"></span>

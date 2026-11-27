@@ -32,8 +32,14 @@
         const save = async name => {
             const { ok, body } = await post('/api/notes/rename', { func_ids: fids, name, owner });
             if (!ok) { msg.textContent = body.error || 'Rename failed'; return; }
-            close();
             done([{ fids, name }]);
+            if ((body.personal || []).length) {
+                // Someone else owns the shared name: this one is only the caller's.
+                msg.textContent = 'Saved as your own name. The shared name belongs to another analyst.';
+                setTimeout(close, 2500);
+                return;
+            }
+            close();
         };
         box.addEventListener('click', async e => {
             if (e.target === box || e.target.closest('[data-cancel]')) return close();
@@ -110,8 +116,13 @@
             if (!jobs.length) return close();
             const { ok, body } = await post('/api/notes/rename', { renames: jobs.map(j => ({ func_ids: j.fids, name: j.name, owner: j.owner })) });
             if (!ok) { msg.textContent = body.error || 'Rename failed'; return; }
-            close();
             done(jobs.map(j => ({ fids: j.fids, name: j.name })));
+            if ((body.personal || []).length) {
+                msg.textContent = `${body.personal.length} saved as your own names: their shared names belong to another analyst.`;
+                setTimeout(close, 2500);
+                return;
+            }
+            close();
         };
         box.addEventListener('click', e => {
             if (e.target === box || e.target.closest('[data-cancel]')) return close();

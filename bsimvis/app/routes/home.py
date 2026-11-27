@@ -5,6 +5,7 @@ maintaining a second index. `_call` invokes a route function inside a synthetic
 request context so the existing `request.args` parsing is reused verbatim.
 """
 
+import hashlib
 import json
 import logging
 import threading
@@ -18,6 +19,7 @@ from bsimvis.app.services.job_service import JobService
 from bsimvis.app.services.query_syntax import _unquote, split_q
 from bsimvis.app.services.redis_client import get_redis
 from bsimvis.app.services.tag_service import tag_service
+from bsimvis.app.services import access_service
 
 job_service = JobService()
 
@@ -101,6 +103,9 @@ def get_home_stats():
 
     jobs = job_service.get_global_stats()
     recent_jobs, _ = job_service.list_jobs(limit=8, offset=0)
+    recent_jobs = access_service.readable_jobs(
+        access_service.current_user(), recent_jobs
+    )
 
     return {
         "totals": {
@@ -202,8 +207,12 @@ def _recent_batches(cols, limit=10):
 def get_home_insights():
     """Heavier panels: top tags, biggest clusters, recent batches. Cached."""
 
+    # One cache entry per set of readable collections: users never see each other's.
+    allowed = sorted(c["name"] for c in _collections())
+    key = "insights:" + hashlib.sha1("\n".join(allowed).encode()).hexdigest()
+
     def build():
-        cols = _collections()
+        cols = [c for c in _collections() if c["name"] in set(allowed)]
         try:
             tags = _top_tags(cols)
         except Exception as e:
@@ -227,8 +236,8 @@ def get_home_insights():
         }
 
     if request.args.get("refresh") == "true":
-        _CACHE.pop("insights", None)
-    return _cached("insights", INSIGHTS_TTL, build)
+        _CACHE.pop(key, None)
+    return _cached(key, INSIGHTS_TTL, build)
 
 
 # ponytail: fixed floors, move to bsimvis_config.toml if a collection needs other ones.

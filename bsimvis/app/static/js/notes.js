@@ -960,7 +960,7 @@ async function refreshNotes(funcId) {
                     return `
                         <div class="note-item" style="background: var(--meta-bg); border-radius: 6px; padding: 15px; border-left: 4px solid ${noteAccent}; border: 1px solid var(--border); border-left-width: 4px;">
                             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                                <span style="font-size: 0.7rem; font-weight: bold; color: ${noteAccent}; text-transform: uppercase;">${escapeHtml(note.owner)}</span>
+                                <span style="font-size: 0.7rem; font-weight: bold; color: ${noteAccent}; text-transform: uppercase;">${escapeHtml(note.owner)}${note.author ? ` · ${escapeHtml(note.author)}` : ''}</span>
                                 <span style="font-size: 0.6rem; color: var(--subtle);">${escapeHtml(new Date(note.timestamp).toLocaleString())}</span>
                             </div>
                             <div class="collapsible-container">
@@ -1566,7 +1566,7 @@ window.showNoteTooltip = async function(id, modeArg, e) {
                     return `
                         <div style="background: var(--meta-bg); border-radius: 6px; padding: 12px; margin-bottom: 12px; border-left: 4px solid ${noteAccent}; border-top: 1px solid var(--border); border-right: 1px solid var(--border); border-bottom: 1px solid var(--border);">
                             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                                <span style="font-size: 0.65rem; font-weight: bold; color: ${noteAccent}; text-transform: uppercase;">${escapeHtml(note.owner)}</span>
+                                <span style="font-size: 0.65rem; font-weight: bold; color: ${noteAccent}; text-transform: uppercase;">${escapeHtml(note.owner)}${note.author ? ` · ${escapeHtml(note.author)}` : ''}</span>
                                 <span style="font-size: 0.55rem; color: var(--subtle);">${escapeHtml(new Date(note.timestamp).toLocaleString())}</span>
                             </div>
                             <div class="note-markdown-body" style="font-size: 0.8rem; overflow-wrap: anywhere; word-wrap: break-word;">${renderedText}</div>

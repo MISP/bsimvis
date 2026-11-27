@@ -319,3 +319,70 @@ body[data-tlp=red]::before { content: ''; position: fixed; inset: 0 0 auto; heig
 .ui-filterbox > .more-menu > summary::-webkit-details-marker { display: none; }
 th.filtered { color: var(--accent) !important; }
 @media (prefers-reduced-motion: reduce) { .ui-filterbox > .toggle > .fa-chevron-down { transition: none; } }
+
+/* ── Entity pages: tools on a detail tab bar, key figures, side pane, meter, live dock ── */
+.bsim-tabbar { align-items: center; }
+.bsim-tabbar > .ui-tools { padding-bottom: 3px; }
+.more-menu > summary.ui-button { height: 30px; padding: 0 12px; border-radius: var(--radius-sm); }
+.more-menu > summary.ui-button.icon { padding: 0; width: 30px; justify-content: center; }
+.more-menu > summary.ui-button.sm { height: 24px; padding: 0 8px; }
+.more-menu > summary.ui-button.sm.icon { padding: 0; width: 24px; }
+.ui-tools .more-menu > summary.ui-button { height: 28px; }
+.ui-tools .more-menu > summary.ui-button.icon { width: 28px; }
+
+/* Split button: main action + a chevron menu of its variants (Open on VirusTotal | MB, MWDB) */
+.ui-splitbtn { display: inline-flex; }
+.ui-splitbtn > .ui-button { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.ui-splitbtn > .more-menu > summary.ui-button { width: 22px; padding: 0; justify-content: center; border-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.ui-splitbtn > .more-menu > summary .fa-chevron-down { font-size: 0.6rem; }
+
+/* Key figures strip, once, at the top of an Overview tab */
+.ui-stats {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 1px;
+    background: var(--border); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden;
+}
+.ui-stat { background: var(--card-bg); padding: 9px 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ui-stat > b { font: 700 1.1rem/1.15 'JetBrains Mono', Consolas, monospace; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ui-stat > span { font-size: 0.7rem; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ui-stat.ok > b { color: var(--ok); }
+.ui-stat.warn > b { color: var(--warning); }
+
+/* Side pane: a collapsible tree left of a tab's table; open state in localStorage (UI.Pane) */
+.ui-split { display: grid; grid-template-columns: var(--pane, 240px) minmax(0, 1fr); gap: 12px; align-items: start; min-width: 0; }
+.ui-split.closed { grid-template-columns: 30px minmax(0, 1fr); }
+.ui-split.closed > .ui-pane > :not(.ui-pane-head) { display: none; }
+.ui-split.closed > .ui-pane > .ui-pane-head > :not(.ui-pane-toggle) { display: none; }
+.ui-split.closed > .ui-pane > .ui-pane-head { padding: 3px; border-bottom: 0; }
+.ui-pane {
+    border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--card-bg);
+    position: sticky; top: 0; max-height: calc(100vh - 160px); overflow: auto; min-width: 0;
+}
+.ui-pane-head { display: flex; align-items: center; gap: 6px; padding: 5px 5px 5px 10px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--card-bg); z-index: 1; }
+.ui-pane-head > .ui-section-head { margin: 0; }
+.ui-pane-head > .end { margin-left: auto; display: flex; gap: 2px; align-items: center; }
+@media (max-width: 800px) { .ui-split { grid-template-columns: minmax(0, 1fr); } .ui-pane { position: static; max-height: 40vh; } }
+
+/* Tree rows inside a pane */
+.ui-tree { list-style: none; margin: 0; padding: 4px; }
+.ui-tree li { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: var(--radius-sm); cursor: pointer; font-size: 0.78rem; white-space: nowrap; min-width: 0; }
+.ui-tree li > .t { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.ui-tree li:hover { background: var(--hover); }
+.ui-tree li[aria-current=true] { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
+.ui-tree li > .n { margin-left: auto; color: var(--dim); font: 600 0.68rem 'JetBrains Mono', Consolas, monospace; }
+.ui-tree .sw { width: 8px; height: 8px; border-radius: 2px; background: var(--c, var(--dim)); flex: none; }
+
+/* Meter: a stacked share bar (core / partial / unique), each <i> sets --c and width */
+.ui-meter { display: inline-flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--hover); min-width: 60px; flex: none; }
+.ui-meter > i { display: block; height: 100%; background: var(--c, var(--accent)); }
+
+/* Live settings: a non-modal <dialog> opened with show(), docked top right of its positioned parent */
+.ui-dialog.dock { position: absolute; inset: 8px 8px auto auto; margin: 0; width: min(340px, calc(100% - 16px)); z-index: 60; max-height: calc(100vh - 120px); overflow: auto; }
+
+/* Detail-tab filter rows (UI.FilterBox) beat the list views' body-wide collapse */
+body [data-filters=open] tr.filter-row { display: table-row !important; }
+[data-filters=closed] tr.filter-row { display: none !important; }
+
+/* Key / value list for Overview panels */
+.ui-kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; font-size: 0.8rem; margin: 0; }
+.ui-kv > dt { color: var(--dim); }
+.ui-kv > dd { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -206,6 +206,84 @@ window.UI = {
     },
 
     /**
+     * Filter box for a detail tab (AGENTS.md "Navigation and page layout"): the active
+     * cells of the tables' `tr.filter-row` inside `scope` as chips, a chevron that shows
+     * the row. Open/closed per `key` in localStorage. A chip's x empties its cell and
+     * fires input/change/Enter, so the view's own filter handlers re-apply.
+     *   box.innerHTML = ''; UI.FilterBox.bind(box, panelEl, 'file-functions');
+     */
+    FilterBox: {
+        isOpen(key) { try { return localStorage.getItem(`ui.filters.${key}`) === '1'; } catch (e) { return false; } },
+        html(key) { return `<span class="ui-filterbox" data-fbox="${escapeAttr(key)}"></span>`; },
+        bind(box, scope, key) {
+            if (!box || !scope) return;
+            const refresh = () => UI.FilterBox.render(box, scope, key);
+            if (scope._fboxOff) scope._fboxOff();
+            let t = null;
+            const on = () => { clearTimeout(t); t = setTimeout(refresh, 150); };
+            scope.addEventListener('input', on); scope.addEventListener('change', on);
+            scope._fboxOff = () => { scope.removeEventListener('input', on); scope.removeEventListener('change', on); };
+            box._fboxRefresh = refresh;
+            refresh();
+        },
+        cells(scope) {
+            const out = [];
+            scope.querySelectorAll('tr.filter-row').forEach(row => {
+                const head = row.parentElement.querySelector('tr:not(.filter-row):not(.band)');
+                [...row.cells].forEach((td, i) => {
+                    if (!window.filterCellActive || !filterCellActive(td)) return;
+                    const el = td.querySelector('input:not([type=checkbox]):not([type=hidden]), select');
+                    const v = el ? (el.tagName === 'SELECT' ? el.options[el.selectedIndex]?.text : el.value) : 'set';
+                    const label = td.dataset.label || (head && head.cells[i] ? head.cells[i].textContent.trim() : '') || 'Filter';
+                    out.push({ td, label, v, th: head && head.cells[i] });
+                });
+            });
+            return out;
+        },
+        render(box, scope, key) {
+            const open = UI.FilterBox.isOpen(key);
+            scope.dataset.filters = open ? 'open' : 'closed';
+            const cells = UI.FilterBox.cells(scope);
+            scope.querySelectorAll('th.filtered').forEach(th => th.classList.remove('filtered'));
+            cells.forEach(c => c.th && c.th.classList.add('filtered'));
+            box.classList.toggle('open', open);
+            box.innerHTML = `<span class="chips">${cells.map((c, i) => `<span class="ui-chip" title="${escapeAttr(c.label + ': ' + c.v)}">${escapeHtml(c.label)}: ${escapeHtml(c.v)}<button type="button" class="x" data-i="${i}" title="Remove">&times;</button></span>`).join('')}</span>
+                <button type="button" class="toggle" aria-expanded="${open}" title="${open ? 'Hide' : 'Show'} column filters">${cells.length ? `<span class="cnt">${cells.length}</span>` : 'Filters'}<i class="fa-solid fa-chevron-down"></i></button>`;
+            box.querySelector('.toggle').onclick = () => {
+                try { localStorage.setItem(`ui.filters.${key}`, open ? '0' : '1'); } catch (e) { /* storage blocked */ }
+                UI.FilterBox.render(box, scope, key);
+            };
+            box.querySelectorAll('.x').forEach(x => x.onclick = () => UI.FilterBox.clear(cells[+x.dataset.i].td));
+        },
+        clear(td) {
+            td.querySelectorAll('input:not([type=checkbox]):not([type=hidden]), select').forEach(el => {
+                el.value = el.tagName === 'SELECT' ? (el.options[0]?.value ?? '') : (el.dataset.default ?? '');
+                ['input', 'change'].forEach(n => el.dispatchEvent(new Event(n, { bubbles: true })));
+                ['keydown', 'keyup'].forEach(n => el.dispatchEvent(new KeyboardEvent(n, { key: 'Enter', bubbles: true })));
+            });
+            td.querySelectorAll('.tag-filter-card .remove, .tag-filter-card [onclick*="remove"]').forEach(b => b.click());
+        },
+    },
+
+    /** Side pane (.ui-split > .ui-pane): open/closed per key in localStorage. */
+    Pane: {
+        isOpen(key) { try { return localStorage.getItem(`ui.pane.${key}`) !== '0'; } catch (e) { return true; } },
+        toggleBtn(key) {
+            return `<button type="button" class="ui-button sm icon ghost ui-pane-toggle" title="Show / hide pane" onclick="UI.Pane.toggle(this, ${escapeAttr(JSON.stringify(key))})"><i class="fa-solid fa-table-columns"></i></button>`;
+        },
+        toggle(btn, key) {
+            const split = btn.closest('.ui-split');
+            const closed = split.classList.toggle('closed');
+            try { localStorage.setItem(`ui.pane.${key}`, closed ? '0' : '1'); } catch (e) { /* storage blocked */ }
+            setTimeout(() => window.dispatchEvent(new Event('resize')), 50);
+        },
+        cls(key) { return UI.Pane.isOpen(key) ? 'ui-split' : 'ui-split closed'; },
+    },
+
+    /** A long id shortened for a page head or crumb; put the full one in title="". */
+    shortId(id, n = 8) { const s = String(id || ''); return s.length > n + 2 ? s.slice(0, n) + '…' : s; },
+
+    /**
      * Sidebar Component
      */
     Sidebar: {

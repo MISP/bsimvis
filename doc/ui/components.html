@@ -132,8 +132,30 @@
             <div class="ui-empty"><i class="fa-solid fa-users"></i>No local accounts yet</div>
         </div></section>
 
-    <section><div class="ui-section-head">Tabs <code>.bsim-tabbar</code></div>
-        <div class="bsim-tabbar"><button class="bsim-tab" aria-selected="true">Overview</button><button class="bsim-tab">Functions</button><button class="bsim-tab">Intel</button></div></section>
+    <section><div class="ui-section-head">Tabs <code>.bsim-tabbar</code> (tools of the open tab on its right)</div>
+        <div class="bsim-tabbar"><button class="bsim-tab" aria-selected="true">Overview</button><button class="bsim-tab">Functions</button><button class="bsim-tab">Intel</button>
+            <div class="ui-tools"><span class="ui-seg sm" title="Scoring axis"><button aria-pressed="true">Code</button><button aria-pressed="false">Library</button></span>
+                <span class="ui-filterbox"><span class="chips"><span class="ui-chip">Arch: ARM<button class="x" title="Remove">&times;</button></span></span><button class="toggle" aria-expanded="false"><span class="cnt">1</span><i class="fa-solid fa-chevron-down"></i></button></span>
+                <span class="ui-muted">412</span></div></div>
+        <p class="ui-muted">Detail tabs: <code>UI.FilterBox.bind(box, panel, key)</code> builds the chips from the panel's <code>tr.filter-row</code>.</p></section>
+    <section><div class="ui-section-head">Split button <code>.ui-splitbtn</code></div>
+        <div class="demo"><span class="ui-splitbtn"><a class="ui-button" href="#"><i class="fa-solid fa-arrow-up-right-from-square"></i> VirusTotal</a>
+            <details class="more-menu"><summary class="ui-button" title="Open on"><i class="fa-solid fa-chevron-down"></i></summary>
+                <div class="more-menu-list"><a href="#">MalwareBazaar</a><a href="#">MWDB</a></div></details></span></div></section>
+    <section><div class="ui-section-head">Key figures <code>.ui-stats</code>, meter <code>.ui-meter</code>, key / value <code>.ui-kv</code></div>
+        <div class="ui-stats"><div class="ui-stat"><b>48</b><span>Members</span></div><div class="ui-stat ok"><b>0.82</b><span>Cohesion</span></div><div class="ui-stat"><b>142</b><span>Avg features</span></div><div class="ui-stat"><b>dvrHelper.arm7</b><span>Main file</span></div></div>
+        <div class="demo" style="margin-top:8px"><span class="ui-meter" style="width:140px" title="core 42% · partial 38% · unique 20%"><i style="--c:var(--ok);width:42%"></i><i style="--c:var(--warning);width:38%"></i><i style="--c:var(--accent);width:20%"></i></span>
+            <dl class="ui-kv"><dt>MD5</dt><dd>3f2a9c0d…e91c</dd><dt>Format</dt><dd>ELF</dd></dl></div></section>
+    <section><div class="ui-section-head">Side pane <code>.ui-split</code> + <code>.ui-pane</code> + <code>.ui-tree</code></div>
+        <div class="ui-split" style="--pane:200px">
+            <aside class="ui-pane"><div class="ui-pane-head"><span class="ui-section-head">Hierarchy</span><span class="end"><button class="ui-button sm icon ghost ui-pane-toggle" onclick="this.closest('.ui-split').classList.toggle('closed')"><i class="fa-solid fa-table-columns"></i></button></span></div>
+                <ul class="ui-tree"><li aria-current="true"><span class="t">Whole cluster</span><span class="n">48</span></li><li><span class="sw" style="--c:var(--ok)"></span><span class="t">arm7 builds</span><span class="n">21</span></li></ul></aside>
+            <div class="ui-panel">Table</div></div>
+        <p class="ui-muted">From JS: <code>UI.Pane.cls(key)</code> on the split, <code>UI.Pane.toggleBtn(key)</code> in the head.</p></section>
+    <section><div class="ui-section-head">Live settings <code>.ui-dialog.dock</code> (<code>show()</code>, not <code>showModal()</code>)</div>
+        <div class="demo" style="position:relative; min-height:60px"><button class="ui-button icon" onclick="const d=document.getElementById('demo-dock'); d.open ? d.close() : d.show()" title="Settings"><i class="fa-solid fa-sliders"></i></button>
+            <dialog id="demo-dock" class="ui-dialog dock"><form method="dialog"><div class="ui-dialog-head"><b>Matching</b><button class="ui-button sm icon ghost end" title="Close"><i class="fa-solid fa-xmark"></i></button></div>
+                <label class="ui-field">Min edge 0.80<input type="range" value="80"></label></form></dialog></div></section>
 </body>
 
 </html>

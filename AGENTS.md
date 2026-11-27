@@ -601,6 +601,25 @@ new or touched views follow it.
   meta, then actions right (one `.primary` at most, the rest in a ... `.more-menu`). The name
   appears once; no second `<code>` copy of it. Entity pages hide the collection tabs and put
   their details in an Overview tab of their own `.bsim-tabbar`.
+- **Entity pages** (file, cluster, N-way, decided 2026-11-27, page "Entity views proposal"):
+  - Four rows before data: top bar, page head, tab bar with tools, column heads. No hero, card
+    band or toolbar row between the tab bar and the data. Table header bands (N-way lane bands,
+    dendrogram) belong to the table.
+  - A control that changes one tab's data sits at the right of that tab's `.bsim-tabbar`
+    (`.ui-tools`) and shows only on that tab: axis / scope / group-by as `.ui-seg.sm`, the
+    filter box (`UI.FilterBox.bind`), the count, export. A tab registers the top-bar box with
+    `SearchPalette.setList({label, q, apply})`; it has no search input of its own.
+  - Key figures appear once, in a `.ui-stats` strip at the top of the Overview tab; the head
+    carries at most three dim facts.
+  - A tree beside a table is a `.ui-split` + `.ui-pane` (`UI.Pane`), never a hand-made sidebar,
+    with no search input.
+  - Two views of one thing (Table / Lineage, Cluster / Lineage) are a `.ui-seg` at the right of
+    the head. A tab never navigates away.
+  - Settings that apply live (sliders, presets) open a `<dialog class="ui-dialog dock">` with
+    `show()`; anything with a submit uses `showModal()`.
+  - One actionable notice (`.ui-notice`, closable) may sit under the head; more than one fold
+    into an "N notes" button. Rename is a dialog from the ... menu, never `prompt()`.
+  - A main action with variants (Open on VirusTotal, MalwareBazaar, MWDB) is a `.ui-splitbtn`.
 - **Global menu** lists global places only and never changes with the scope (Jobs = all jobs;
   a collection's jobs are its Jobs tab). No "search this collection" cards: the top-bar box
   does that.

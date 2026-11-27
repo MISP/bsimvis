@@ -701,8 +701,10 @@ window.FileView = {
         const types = window.BinSimScoreTypes || {};
         const btns = Object.entries(types).filter(([key]) => !(tab === 'functions' && key === 'score_content')).map(([key, meta]) => {
             const axis = key === "score" ? "overall" : key.replace(/^score_/, "");
-            const count = tab === 'neighbors' ? ` <span id="nbr-count-score-${key}" class="ui-muted">${(this.nbrAxisCounts || {})[key] || ''}</span>` : '';
-            return `<button type="button" style="--c:${meta.color};" aria-pressed="${this.fvScoreAxes.has(axis)}" title="${escapeAttr(meta.label)}" onclick="FileView.toggleScoreAxis(${escapeAttr(jsString(axis))})">${escapeHtml(meta.label)}${count}</button>`;
+            // Similar: the per-axis count lives in the title, so the tools fit beside the tabs.
+            const n = tab === 'neighbors' ? (this.nbrAxisCounts || {})[key] : null;
+            const title = n != null && n !== '' ? `${meta.label}: ${n} similar files` : meta.label;
+            return `<button type="button" style="--c:${meta.color};" aria-pressed="${this.fvScoreAxes.has(axis)}" data-axis-key="${escapeAttr(key)}" title="${escapeAttr(title)}" onclick="FileView.toggleScoreAxis(${escapeAttr(jsString(axis))})">${escapeHtml(meta.label)}</button>`;
         }).join("");
         const title = tab === 'neighbors' ? 'Score used to sort similar files' : tab === 'functions' ? 'Scoring axis' : 'Score axes (one or more)';
         return btns ? `<span class="ui-seg sm" title="${title}">${btns}</span>` : '';
@@ -1161,10 +1163,10 @@ window.FileView = {
                 const res = await fetch(`/api/bin_sim/search?${u.toString()}`);
                 if (!res.ok) return;
                 const data = await res.json();
-                const el = document.getElementById(`nbr-count-score-${v}`);
                 if (data.total === undefined) return;
-                (this.nbrAxisCounts = this.nbrAxisCounts || {})[v] = `(${data.total.toLocaleString()})`;
-                if (el) el.innerText = this.nbrAxisCounts[v];
+                (this.nbrAxisCounts = this.nbrAxisCounts || {})[v] = data.total.toLocaleString();
+                const el = document.querySelector(`#fv-tools [data-axis-key="${v}"]`);
+                if (el && this.activeTab === 'neighbors') el.title = `${types[v].label}: ${this.nbrAxisCounts[v]} similar files`;
             } catch (e) {}
         });
     },

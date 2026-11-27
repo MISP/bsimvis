@@ -311,7 +311,6 @@ function renderFilterBox() {
 window.renderFilterBox = renderFilterBox;
 
 // The tabs-row count, from the same total the footer shows.
-const LIST_NOUN = { 'features-global': 'features', 'bin-clusters': 'clusters', clusters: 'clusters', 'binary-similarity': 'pairs', 'function-similarity': 'pairs', 'file-strings': 'strings', jobs: 'jobs' };
 // Primary actions of lists that have no page head: they sit first in the tools row.
 function setListActions(viewKey) {
     const el = document.getElementById('list-actions');
@@ -364,13 +363,6 @@ function setSearchList(viewKey, params) {
         q: params.get('q') || '',
         apply: () => window[fn](),
     });
-}
-
-function setListCount(viewKey, total) {
-    const el = document.getElementById('list-count');
-    if (!el) return;
-    const route = routes[viewKey];
-    el.textContent = total == null || !route ? '' : `${Number(total).toLocaleString()} ${LIST_NOUN[viewKey] || route.title.toLowerCase()}`;
 }
 
 // Views whose pool-scoped results can span several collections.
@@ -1170,7 +1162,6 @@ async function refreshData(appendArg = false, force = false, skipHeader = false)
         // Extract the list of items based on the API response structure
         const items = (Array.isArray(data.clusters) && data.clusters) || data.pools || data.items || data.results || data.files || data.functions || data.features || data.pairs || data.collections || data.batches || data.strings || (Array.isArray(data) ? data : []);
         const total = clusterMode ? (data.roots_total || 0) : data.total !== undefined ? data.total : (data.total_estimated !== undefined ? data.total_estimated : (Array.isArray(data) ? data.length : (items.length || 0)));
-        setListCount(viewKey, total);
 
         const totalEl = document.getElementById('view-total');
         const poolIcon = document.getElementById('pool-warn-icon');

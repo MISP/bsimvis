@@ -52,36 +52,22 @@ window.FunctionView = {
 
         // Build initial layout
         this.container.innerHTML = `
-            <style>
-                .bsim-tabbar { display:flex; gap:4px; margin:0 0 10px 0; border-bottom:2px solid var(--border); flex-shrink:0; }
-                .bsim-tab {
-                    background:none; border:none; border-bottom:3px solid transparent;
-                    margin-bottom:-2px; padding:10px 20px; cursor:pointer;
-                    color:var(--subtle); font-size:0.9rem; font-weight:600; letter-spacing:0.01em;
-                    transition:color 0.15s, border-color 0.15s, background 0.15s;
-                }
-                .bsim-tab:hover { color:var(--text); background:rgba(255,255,255,0.04); }
-                .bsim-tab.active { color:var(--accent); border-bottom-color:var(--accent); }
-
-                .file-func-table { width:100%; border-collapse:collapse; font-size:0.8rem; }
-                .file-func-table th { text-align:left; padding:10px; border-bottom:1px solid var(--border); color:var(--subtle); text-transform:uppercase; font-size:0.75rem; letter-spacing:0.05em; }
-                .file-func-table td { padding:10px; border-bottom:1px solid rgba(255,255,255,0.04); vertical-align:middle; }
-                .file-func-table tr:hover { background: rgba(255,255,255,0.02); }
-            </style>
             <div style="display:flex; flex-direction:column; flex:1; overflow:hidden; height:100%;">
                 <div id="function-loader" style="text-align:center; padding:50px; color:var(--dim); font-size:1.2rem;">
                     <i class="fa-solid fa-spinner fa-spin"></i> Loading Function Code...
                 </div>
                 <div id="function-content" style="display:none; flex:1; flex-direction:column; overflow:hidden; height:100%;">
-                    <div id="meta-container"></div>
+                    <div class="ui-page-head one-row" style="margin-bottom:10px;"><i class="fa-solid fa-code"></i><h2 id="function-page-name">Function</h2><span id="function-page-address" class="ui-muted mono"></span></div>
                     <div class="bsim-tabbar" id="function-view-tabs">
                         <button class="bsim-tab active" id="function-tab-btn-code" onclick="FunctionView.switchTab('code')">Code</button>
+                        <button class="bsim-tab" id="function-tab-btn-overview" onclick="FunctionView.switchTab('overview')">Overview</button>
                         <button class="bsim-tab" id="function-tab-btn-neighbors" onclick="FunctionView.switchTab('neighbors')">Similar<span id="fn-nbr-count-wrap" style="display:none;"> (<span id="fn-nbr-count">0</span>)</span></button>
                         <button class="bsim-tab" id="function-tab-btn-callgraph" onclick="FunctionView.switchTab('callgraph')">Call Graph</button>
                         <button class="bsim-tab" id="function-tab-btn-cfg" onclick="FunctionView.switchTab('cfg')">CFG</button>
                         <button class="bsim-tab" id="function-tab-btn-strings" onclick="FunctionView.switchTab('strings')">Strings<span id="fn-str-count-wrap" style="display:none;"> (<span id="fn-str-count">0</span>)</span></button>
                     </div>
 
+                    <div id="function-panel-overview" class="function-view-panel" style="display:none; flex:1; overflow:auto;"><div id="meta-container"></div></div>
                     <div id="function-panel-code" class="function-view-panel" style="display:flex; flex-direction:column; flex:1; overflow:hidden;">
                         <div id="code-scroll" style="flex: 1; position: relative; overflow-y: auto; background: var(--card-bg);">
                             <div id="v-height" style="position: absolute; width: 1px; top: 0; left: 0; z-index: -1;"></div>
@@ -258,6 +244,8 @@ window.FunctionView = {
             Breadcrumbs.setFilename(file_md5, data.meta?.file_name || 'File');
             Breadcrumbs.setFuncName(collection, file_md5, address, window.currentFuncName);
             Breadcrumbs.refresh();
+            document.getElementById('function-page-name').textContent = window.currentFuncName;
+            document.getElementById('function-page-address').textContent = `@ ${address}`;
 
             const loader = document.getElementById('function-loader');
             const content = document.getElementById('function-content');

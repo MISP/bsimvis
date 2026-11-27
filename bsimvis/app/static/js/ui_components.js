@@ -118,6 +118,10 @@ window.UI = {
             this.tlpKey = key;
             this.load(key, id, !!pool);
             this.renderTlp();
+            if (['file', 'file-strings', 'function', 'call_graph', 'function_features', 'feature', 'diff', 'bin_sim', 'cluster-detail', 'bin-cluster-detail', 'search-detail', 'scan-detail'].includes(viewKey)) {
+                el.innerHTML = '';
+                return;
+            }
             const base = `/${pool ? 'pools' : 'collections'}/${encodeURIComponent(id)}`;
             const c = this.counts[key] || {};
             const link = t => {
@@ -221,17 +225,15 @@ window.UI = {
                 if (view === 'home') return '/';
                 if (view === 'collections') return '/collections';
                 if (view === 'pools') return '/pools';
+                if (view === 'jobs') return '/jobs';
                 if (!collection && !pool && view === 'searches') return '/searches';
-                if (!collection && !pool && !['jobs', 'nway', 'scan'].includes(view)) return '/collections';
+                if (!collection && !pool && !['nway', 'scan'].includes(view)) return '/collections';
                 if (view === 'nway' || view === 'scan') {
                     const k = pool ? `pool=${encodeURIComponent(pool)}` : collection ? `collection=${encodeURIComponent(collection)}` : '';
                     return `${view === 'nway' ? '/diff/nway' : '/scans'}${k ? `?${k}` : ''}`;
                 }
 
                 if (pool) {
-                    if (view === 'jobs') {
-                        return collection ? `/pools/${encodeURIComponent(pool)}/collections/${encodeURIComponent(collection)}/jobs` : `/pools/${encodeURIComponent(pool)}/jobs`;
-                    }
                     if (view === 'upload') return `/pools/${encodeURIComponent(pool)}/upload`;
                     if (view === 'batches') return `/pools/${encodeURIComponent(pool)}/batches`;
                     if (view === 'files') return `/pools/${encodeURIComponent(pool)}/files`;
@@ -244,9 +246,6 @@ window.UI = {
                     return `/pools/${encodeURIComponent(pool)}/${view}`;
                 }
 
-                if (view === 'jobs') {
-                    return collection ? `/collections/${encodeURIComponent(collection)}/jobs` : `/jobs`;
-                }
                 if (view === 'upload') return `/collections/${encodeURIComponent(collection)}/upload`;
                 if (view === 'batches') return `/collections/${encodeURIComponent(collection)}/batches`;
                 if (view === 'files') return `/collections/${encodeURIComponent(collection)}/files`;

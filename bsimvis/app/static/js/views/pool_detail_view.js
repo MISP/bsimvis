@@ -189,49 +189,23 @@ window.PoolDetailView = {
         return `
         <div style="flex:1; overflow-y:auto; padding:25px 30px; display:flex; flex-direction:column; gap:22px;">
 
-            <!-- HEADER -->
-            <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:20px; flex-wrap:wrap;">
-                <div>
-                    <div style="display:flex; align-items:center; gap:12px; margin-bottom:8px; flex-wrap:wrap;">
-                        <i class="fa-solid fa-diagram-project" style="font-size:1.4rem; color:var(--accent);"></i>
-                        <h1 style="margin:0; font-size:1.5rem; color:var(--text); display:inline-flex; align-items:center; gap:8px;">
-                            <span id="pool-detail-name-text">${name}</span>
-                            <button class="btn-action" title="Rename" onclick="window.poolDetailRename(${escapeAttr(jsString(poolId))})" style="background:transparent; border:none; padding:4px; font-size:1rem;"><i class="fa-solid fa-pen"></i></button>
-                        </h1>
-                        ${crossOnly ? `<span style="background:rgba(245,158,11,0.15); border:1px solid rgba(245,158,11,0.3); color:#f59e0b; padding:3px 10px; border-radius:20px; font-size:0.72rem; font-weight:700; display:inline-flex; align-items:center; gap:5px;"><i class="fa-solid fa-arrow-right-arrow-left"></i> Cross-Only</span>` : ''}
-                    </div>
-                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                        <code style="font-size:0.8rem; color:var(--dim); background: var(--hover); padding:3px 10px; border-radius:4px; border:1px solid var(--border);">${poolId}</code>
-                        <button onclick="copyToClipboard(${escapeAttr(jsString(poolId))}, this)" class="btn-copy" title="Copy Pool ID" style="padding:4px 8px; font-size:0.75rem;">
-                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
-                        </button>
-                    </div>
-                </div>
-                <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <div class="ui-page-head one-row">
+                <span class="ui-ico"><i class="fa-solid fa-diagram-project"></i></span>
+                <h2 id="pool-detail-name-text" title="${escapeAttr(name)}">${escapeHtml(name)}</h2>
+                ${crossOnly ? '<span class="ui-chip"><i class="fa-solid fa-arrow-right-arrow-left"></i> Cross only</span>' : ''}
+                <span class="ui-muted">Created ${escapeHtml(createdAt)} · Built ${escapeHtml(lastBuilt)} · ${escapeHtml(status)}</span>
+                <span class="end">
                     ${buildBtnHtml}
                     ${UI.MoreMenu.render([
+                        { label: 'Copy ID', icon: 'fa-solid fa-copy', onClick: `copyToClipboard(${jsString(poolId)}, this)` },
+                        { label: 'Rename', icon: 'fa-solid fa-pen', onClick: `window.poolDetailRename(${jsString(poolId)})` },
                         { label: 'Maintenance…', icon: 'fa-solid fa-screwdriver-wrench', onClick: `window.openPoolMaintenanceWindow(${jsString(poolId)})` },
                         { label: 'Cluster', icon: 'fa-solid fa-circle-nodes', onClick: `window.poolDetailCluster(${jsString(poolId)}, this)` },
                         { label: 'Rebuild', icon: 'fa-solid fa-rotate-right', onClick: `window.poolDetailRebuild(${jsString(poolId)}, this)` },
                         '-',
                         { label: 'Delete pool', icon: 'fa-solid fa-trash-can', danger: true, onClick: `window.poolDetailDelete(${jsString(poolId)}, this)` },
                     ])}
-                </div>
-            </div>
-
-            <!-- META ROW -->
-            <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:center;">
-                <div style="background:var(--card-bg); border:1px solid var(--border); border-radius:8px; padding:12px 18px; font-size:0.8rem; display:flex; align-items:center; gap:8px;">
-                    <i class="fa-solid fa-calendar-plus" style="color:var(--dim);"></i>
-                    <span style="color:var(--dim);">Created</span>
-                    <span style="color:var(--text); font-weight:600;">${createdAt}</span>
-                </div>
-                <div style="background:var(--card-bg); border:1px solid var(--border); border-radius:8px; padding:12px 18px; font-size:0.8rem; display:flex; align-items:center; gap:8px;">
-                    <i class="fa-solid fa-clock-rotate-left" style="color:var(--dim);"></i>
-                    <span style="color:var(--dim);">Last Built</span>
-                    <span style="color:var(--text); font-weight:600;">${lastBuilt}</span>
-                </div>
-                ${this._statusBadge(status)}
+                </span>
             </div>
 
             <!-- MAIN GRID: left = pool metadata + collections, right = similarity params -->

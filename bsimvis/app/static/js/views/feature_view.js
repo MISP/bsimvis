@@ -193,11 +193,9 @@ window.FeatureView = {
             </style>
 
             <div style="display:flex; flex-direction:column; flex:1; overflow:hidden; height:100%; padding: 0 0 20px 0;">
-                <div class="header" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px; border-bottom:1px solid var(--border); padding-bottom:15px; flex-shrink:0;">
-                    <div>
-                        <h1 id="feat-title-text" style="color:var(--accent); margin:0; font-size:1.4rem;">Global Feature Analysis</h1>
-                        <div id="feat-meta-info" style="margin-top:8px; font-size:0.85rem;"></div>
-                    </div>
+                <div class="ui-page-head one-row" style="margin-bottom:15px; flex-shrink:0;">
+                    <i class="fa-solid fa-fingerprint"></i><h2 id="feat-title-text">Global Feature Analysis</h2>
+                    <span id="feat-meta-info" class="ui-muted"></span>
                 </div>
 
                 <div class="feature-table-container">

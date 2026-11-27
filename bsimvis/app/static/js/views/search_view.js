@@ -168,17 +168,15 @@ window.SearchView = {
     _renderDetailShell(meta) {
         return `
         <div style="flex:1; overflow-y:auto; padding:25px 30px; display:flex; flex-direction:column; gap:20px;">
-            <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:20px; flex-wrap:wrap;">
-                <div>
-                    <h1 style="margin:0 0 6px 0; font-size:1.3rem; color:var(--text);"><i class="fa-solid fa-magnifying-glass" style="color:var(--accent); margin-right:8px;"></i>${escapeHtml(meta.query || meta.name || '')}</h1>
-                    <div style="color:var(--dim); font-size:0.82rem; display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
+            <div class="ui-page-head one-row">
+                <i class="fa-solid fa-magnifying-glass"></i><h2>${escapeHtml(meta.query || meta.name || '')}</h2>
+                    <span class="ui-muted" style="display:flex; align-items:center; gap:14px;">
                         <span>Scope: <code>${escapeHtml((meta.scope && meta.scope.type) || '?')}</code></span>
                         <span>Collection: <code>${escapeHtml(meta.collection || '')}</code></span>
                         <span id="search-detail-status">${searchStatusBadge(meta.status)}</span>
                         <span id="search-detail-duration" title="time the classification job took"><i class="fa-regular fa-clock"></i> ${window.formatDuration ? window.formatDuration(Number(meta.created_at), Number(meta.updated_at), meta.status) : ''}</span>
-                    </div>
-                </div>
-                <button onclick="window.searchViewDelete(${escapeAttr(jsString(meta.id))}, this, true)" class="ui-button hdr-btn danger"><i class="fa-solid fa-trash-can"></i> Delete</button>
+                    </span>
+                <span class="end">${UI.MoreMenu.render([{ label: 'Delete search', icon: 'fa-solid fa-trash-can', danger: true, onClick: `window.searchViewDelete(${jsString(meta.id)}, this, true)` }])}</span>
             </div>
 
             <div id="search-progress-container"></div>

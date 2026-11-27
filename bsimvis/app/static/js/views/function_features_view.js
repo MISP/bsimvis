@@ -124,14 +124,12 @@ window.FunctionFeaturesView = {
             </style>
 
             <div style="display:flex; flex-direction:column; flex:1; overflow:hidden; height:100%; padding: 0 0 20px 0;">
-                <div class="header" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px; border-bottom:1px solid var(--border); padding-bottom:15px; flex-shrink:0;">
-                    <div>
-                        <h1 style="color:var(--accent); margin:0; font-size:1.2rem;">Function Features Browser</h1>
-                        <div style="margin-top:8px; font-size:0.85rem;">
+                <div class="ui-page-head one-row" style="margin-bottom:15px; flex-shrink:0;">
+                    <i class="fa-solid fa-fingerprint"></i><h2>Function Features Browser</h2>
+                        <span class="ui-muted">
                             <span class="dim">Function:</span> <span id="ff-func-id" style="font-family:monospace; color:var(--meta-text-muted);">---</span> 
                             | <span id="ff-feature-count" class="badge" style="background:color-mix(in srgb, var(--token-register) 10%, transparent); color:var(--accent); margin-left:10px;">0 features</span>
-                        </div>
-                    </div>
+                        </span>
                 </div>
 
                 <div class="feat-table-container">

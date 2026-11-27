@@ -115,6 +115,14 @@ body[data-tlp=red]::before { content: ''; position: fixed; inset: 0 0 auto; heig
 .ui-page-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .ui-page-head > h2 { margin: 0; font-size: 1.1rem; }
 .ui-page-head > .end { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+.ui-page-head.one-row { min-height: 36px; flex-wrap: nowrap; min-width: 0; }
+.ui-page-head.one-row > h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-page-head.one-row > .ui-muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-page-head.one-row > .end { flex: none; }
+@media (max-width: 800px) {
+    .ui-page-head.one-row { flex-wrap: wrap; }
+    .ui-page-head.one-row > .ui-muted { flex-basis: 100%; order: 2; }
+}
 .ui-muted { color: var(--dim); font-size: 0.8rem; }
 
 /* ── Table: resets the global table/th/td/tr rules in dashboard.css ── */

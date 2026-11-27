@@ -6,7 +6,7 @@
  },
  "js/binary_similarity.js": {
   "legacy_button": 2,
-  "inline_card": 9,
+  "inline_card": 8,
   "inline_hex": 2
  },
  "js/call_graph.js": {
@@ -90,8 +90,8 @@
   "inline_hex": 8
  },
  "js/views/collection_detail_view.js": {
-  "legacy_button": 8,
-  "inline_card": 12,
+  "legacy_button": 7,
+  "inline_card": 9,
   "inline_hex": 6
  },
  "js/views/diff_view.js": {
@@ -118,7 +118,7 @@
  },
  "js/views/home_view.js": {
   "legacy_button": 4,
-  "inline_card": 3,
+  "inline_card": 1,
   "inline_hex": 2
  },
  "js/views/nway_view.js": {
@@ -126,16 +126,16 @@
  },
  "js/views/pool_detail_view.js": {
   "legacy_button": 6,
-  "inline_card": 13,
-  "inline_hex": 11
+  "inline_card": 11,
+  "inline_hex": 10
  },
  "js/views/scan_view.js": {
-  "legacy_button": 6,
+  "legacy_button": 5,
   "inline_card": 17,
   "inline_hex": 12
  },
  "js/views/search_view.js": {
-  "legacy_button": 8,
+  "legacy_button": 7,
   "inline_card": 14,
   "inline_hex": 6
  },

@@ -87,6 +87,7 @@ button.ui-chip[aria-pressed=true] { color: var(--c); border-color: var(--c); bac
 .ui-tlp[data-tlp=green] { --c: var(--ok); }
 .ui-tlp[data-tlp=amber] { --c: var(--warning); }
 .ui-tlp[data-tlp=red] { --c: var(--danger); }
+body[data-tlp=red]::before { content: ''; position: fixed; inset: 0 0 auto; height: 3px; background: var(--danger); z-index: 10000; pointer-events: none; }
 
 /* ── Avatar initial ── */
 .ui-avatar {

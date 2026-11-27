@@ -110,10 +110,14 @@ window.UI = {
             document.body.classList.remove('has-entity-tabs');
             if (!id || !this.tabs.some(t => t.key === active)) {
                 el.innerHTML = '';
+                this.tlpKey = null;
+                this.renderTlp();
                 return;
             }
             const key = (pool ? 'pool:' : 'coll:') + id;
+            this.tlpKey = key;
             this.load(key, id, !!pool);
+            this.renderTlp();
             const base = `/${pool ? 'pools' : 'collections'}/${encodeURIComponent(id)}`;
             const c = this.counts[key] || {};
             const link = t => {
@@ -147,6 +151,24 @@ window.UI = {
             else Nav.openPath(a.href, e);
         },
 
+        renderTlp: function() {
+            const el = document.getElementById('topbar-tlp');
+            if (!el) return;
+            const key = this.tlpKey;
+            el.hidden = true;
+            document.body.removeAttribute('data-tlp');
+            if (!key || !window.authMe) return;
+            authMe().then(me => {
+                if (this.tlpKey !== key) return;
+                const c = this.counts[key] || {};
+                const tlp = me?.auth && ['amber', 'red'].includes(c.tlp) ? c.tlp : '';
+                el.hidden = !tlp;
+                el.innerHTML = tlp ? tlpChip(tlp) : '';
+                el.title = tlp && c.tlp_sources?.length ? `Set by ${c.tlp_sources.join(', ')}` : '';
+                if (tlp) document.body.dataset.tlp = tlp;
+            });
+        },
+
         // Counts are cheap cardinality reads; refetch at most every 15s and repaint.
         load: function(key, id, isPool) {
             const old = this.counts[key];
@@ -155,11 +177,19 @@ window.UI = {
             const q = encodeURIComponent(id);
             const get = (url, pick) => fetch(url).then(r => r.ok ? r.json() : {}).then(pick).catch(() => ({}));
             const fetched = isPool
-                ? get(`/api/pool/${q}`, d => ({
+                ? get(`/api/pool/${q}`, async d => {
+                    const names = d.collections || [];
+                    const rows = names.length ? await get('/api/collection/search?limit=10000', x => x.collections || []) : [];
+                    const members = rows.filter(x => names.includes(x.name));
+                    const levels = ['clear', 'green', 'amber', 'red'];
+                    const tlp = members.reduce((v, x) => levels.indexOf(x.tlp) > levels.indexOf(v) ? x.tlp : v, 'clear');
+                    return {
                     total_files: d.total_files, total_functions: d.total_functions,
                     function_sims: d.total_func_similarities, file_sims: d.total_file_similarities,
                     function_clusters: d.total_func_clusters, file_clusters: d.total_file_clusters,
-                }))
+                    tlp, tlp_sources: members.filter(x => x.tlp === tlp).map(x => x.name),
+                    };
+                })
                 : Promise.all([
                     get(`/api/collection/search?q=${q}`, d => (d.collections || []).find(x => x.name === id) || {}),
                     get(`/api/collection/counts?collection=${q}`, d => d),

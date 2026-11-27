@@ -97,6 +97,22 @@ def create_app():
     # Server-Timing header splitting db from python time on every response.
     timing_on = os.environ.get("BSIMVIS_TIMING") == "1"
 
+    if os.environ.get("BSIMVIS_READONLY") == "1":
+        # These POSTs write only to the local queue/cache or compute a response.
+        read_posts = {
+            "/api/scan",
+            "/api/yara/test",
+            "/api/bin_sim/nway/column_axes",
+            "/api/bin_sim/nway/columns",
+            "/api/nway/function/set",
+        }
+
+        @app.before_request
+        def reject_writes():
+            if request.path.startswith("/api/") and request.method not in ("GET", "HEAD", "OPTIONS"):
+                if request.method != "POST" or request.path not in read_posts:
+                    return {"detail": "This attached instance is read-only."}, 403
+
     @app.before_request
     def start_timer():
         g.start_time = time.time()

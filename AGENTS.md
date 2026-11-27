@@ -652,6 +652,15 @@ Use `wt-setup.sh` directly when you want a live stack to poke at by hand, and
 `wt-teardown.sh` when done — the dashboard URL is printed as a clickable link at the
 end of launch. Ports come from the worktree name, so two worktrees can run at once.
 
+For UI checks against existing data, use `./scripts/wt-attach.sh --main` or
+`./scripts/wt-attach.sh --remote HOST[:PORT]` in a linked worktree, then
+`./scripts/wt-attach.sh --down`. Attach uses a separate app port and no datastore
+shutdown. Remote mode uses a private local Redis and rejects API writes by default;
+workers are off unless explicitly requested with `--workers N` (add `--scan-only`
+to restrict them to scan jobs). Main mode shares the real job queue and allows
+UI writes, so use `--workers` there only when branch code should process real jobs.
+Use `wt-setup.sh --seed-main` when you need an isolated writable copy of main data.
+
 Test files live at the repo root: `test_api_endpoints.py` (the broad suite — endpoints,
 pools, filtering and sorting sweeps; the old `test_pools.py` was absorbed into it),
 `test_bin_sim_file_tags.py`, `test_chunk_job_priority.py`, `test_origin_collection.py`.

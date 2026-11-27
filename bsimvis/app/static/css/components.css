@@ -223,3 +223,81 @@ button.ui-chip[aria-pressed=true] { color: var(--c); border-color: var(--c); bac
 
 /* ── Tabs: .bsim-tab (dashboard.css) is canonical; aria-selected marks the current one ── */
 .bsim-tab[aria-selected=true] { color: var(--accent); border-bottom-color: var(--accent); }
+
+/* ── Search: the one box, in the top bar. Icon left, scope chip, optional
+   field:value chips, input, clear x, kbd hint; results drop down under it ── */
+.ui-search {
+    position: relative; display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 6px 0 9px;
+    flex: 0 1 400px; min-width: 160px; box-sizing: border-box;
+    background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); color: var(--dim);
+}
+.ui-search:focus-within { border-color: var(--accent); }
+.ui-search > i { font-size: 0.75rem; flex: none; }
+.ui-search > .scope { flex: none; max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+.ui-search > .chips { display: contents; }
+.ui-search .ui-chip { height: 20px; flex: none; max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+.ui-search > input {
+    flex: 1; min-width: 60px; height: 100%; padding: 0 2px; border: 0; outline: none; border-radius: 0;
+    background: none; color: var(--text); font-size: 0.8rem;
+}
+.ui-search > .clear { flex: none; border: 0; background: none; color: var(--dim); cursor: pointer; padding: 0 2px; font-size: 0.9rem; line-height: 1; }
+.ui-search > .clear:hover { color: var(--text); }
+.ui-search > input:placeholder-shown ~ .clear { display: none; }
+.ui-search > kbd {
+    flex: none; font: 600 0.62rem/1 'JetBrains Mono', Consolas, monospace; color: var(--dim);
+    border: 1px solid var(--border); border-radius: 3px; padding: 2px 4px;
+}
+.ui-search:focus-within > kbd { display: none; }
+.ui-search-drop {
+    position: absolute; z-index: 20000; top: calc(100% + 4px); right: 0; width: min(560px, calc(100vw - 32px));
+    max-height: 70vh; overflow-y: auto; background: var(--card-bg); border: 1px solid var(--border);
+    border-radius: var(--radius-lg); box-shadow: var(--pop); color: var(--text);
+}
+.ui-search-drop .drop-label { padding: 8px 12px 3px; font-size: 0.66rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--c, var(--dim)); display: flex; gap: 8px; align-items: baseline; }
+.ui-search-drop .drop-label > .end { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 400; }
+.ui-search-drop .drop-label a { color: var(--dim); }
+.ui-search-drop .drop-row { display: flex; align-items: center; gap: 10px; padding: 6px 12px; cursor: pointer; border-left: 2px solid transparent; }
+.ui-search-drop .drop-row.on { background: var(--hover); border-left-color: var(--accent); }
+.ui-search-drop .drop-row > i { width: 16px; text-align: center; color: var(--c, var(--accent)); }
+.ui-search-drop .drop-row > div { min-width: 0; flex: 1; }
+.ui-search-drop .drop-row .t { font-size: 0.82rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ui-search-drop .drop-row .s { font-size: 0.7rem; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ui-search-drop .drop-note { padding: 10px 12px; font-size: 0.78rem; color: var(--dim); }
+.ui-search-drop .drop-note code { cursor: pointer; padding: 2px 7px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--hover); }
+.ui-search-drop .drop-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px; padding: 4px 8px 8px; }
+.ui-search-drop .drop-fields > button { display: flex; justify-content: space-between; gap: 8px; border: 0; background: none; color: var(--text); padding: 5px 6px; border-radius: var(--radius-sm); font-size: 0.78rem; cursor: pointer; text-align: left; }
+.ui-search-drop .drop-fields > button:hover { background: var(--hover); }
+.ui-search-drop .drop-fields code { color: var(--dim); font-size: 0.7rem; }
+.ui-search-drop .drop-foot { padding: 6px 12px; border-top: 1px solid var(--border); font-size: 0.68rem; color: var(--dim); display: flex; gap: 14px; }
+
+/* ── Tabs row: the collection tabs, list tools on the right (filter box, count, export).
+   Lists without tabs (Collections, Pools, Jobs, Tags) get the same row with tools only. ── */
+.ui-tabsrow { display: flex; align-items: center; gap: 10px; min-height: 37px; border-bottom: 1px solid var(--border); flex-shrink: 0; margin: -5px 0 0; }
+.ui-tabsrow:not(:has(.entity-tab, .ui-tools:not([hidden]))) { display: none; }
+.ui-tabsrow > .entity-tabs { border-bottom: 0; margin: 0; flex: 1 1 auto; min-width: 0; align-self: stretch; }
+.ui-tools { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none; }
+.ui-tools > .ui-muted { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ui-tools .ui-button, .ui-tools .ui-seg { height: 28px; }
+.ui-tools .ui-button.icon { width: 28px; }
+
+/* ── Filter box: active filters as chips, then the chevron that opens the filter row ── */
+.ui-filterbox {
+    display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 2px 0 4px; max-width: 40vw; box-sizing: border-box;
+    border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg);
+}
+.ui-filterbox > .chips { display: flex; gap: 4px; overflow: hidden; min-width: 0; }
+.ui-filterbox .ui-chip { height: 20px; flex: none; max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
+.ui-filterbox > .toggle {
+    display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 6px; flex: none; border: 0; border-radius: var(--radius-sm);
+    background: transparent; color: var(--text); font-family: inherit; font-weight: 600; font-size: 0.75rem; line-height: 1; cursor: pointer;
+}
+.ui-filterbox > .toggle:hover { background: var(--hover); }
+.ui-filterbox > .toggle .cnt { font: 600 0.7rem/1 'JetBrains Mono', Consolas, monospace; color: var(--accent); }
+.ui-filterbox > .toggle > .fa-chevron-down { font-size: 0.6rem; transition: transform .15s; }
+.ui-filterbox.open { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--bg)); }
+.ui-filterbox.open > .toggle > .fa-chevron-down { transform: rotate(180deg); }
+.ui-filterbox > .more-menu > summary { height: 22px; width: 18px; padding: 0; border: 0; display: grid; place-items: center; color: var(--dim); cursor: pointer; list-style: none; }
+.ui-filterbox > .more-menu > .more-menu-list { top: 26px; }
+.ui-filterbox > .more-menu > summary::-webkit-details-marker { display: none; }
+th.filtered { color: var(--accent) !important; }
+@media (prefers-reduced-motion: reduce) { .ui-filterbox > .toggle > .fa-chevron-down { transition: none; } }

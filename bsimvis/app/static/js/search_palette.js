@@ -1,12 +1,19 @@
 /**
  * search_palette.js
- * Ctrl+K unified search across batches, files, functions, clusters, tags,
- * features, collections and pools. Fans out server-side via
- * /api/search/unified/stream — no client-side index.
+ * The one search box, in the top bar (#top-search). Unified search across
+ * batches, files, functions, clusters, tags, features, collections and pools
+ * drops down under it; fans out server-side via /api/search/unified/stream —
+ * no client-side index.
+ *
+ * Scopes (Tab or the scope chip cycles them):
+ *  - list: the list view on screen registered itself with setList(); Enter
+ *    filters it (its own `q` / apply function), the dropdown still shows
+ *    results from everywhere below the "Filter <list>" row.
+ *  - collection: the collection in the URL.
+ *  - all: the whole instance.
  *
  * Results paint as they arrive: the endpoint emits NDJSON, one group per line,
- * cheap entity types first, so the first hits show up without waiting on the
- * per-collection scans behind them.
+ * cheap entity types first.
  */
 
 window.SearchPalette = (function () {
@@ -25,56 +32,106 @@ window.SearchPalette = (function () {
     };
 
     const LIMIT = 5;    // first page per group; "See more" fetches LIMIT more of one kind
-    let flat = [];      // flattened results, in render order ({more: groupIdx} = See more row)
+    let flat = [];      // rows in render order: result item, {more: groupIdx} or {apply: true}
     let groups = [];    // painted groups: {kind, items, more, loading}
     let lastQ = '';
     let cursor = 0;
     let seq = 0;        // request sequence, guards out-of-order responses
     let debounce = null;
     let inflight = null; // AbortController for the running stream
-    let ctxColl = null;  // collection the palette can scope to (page context)
-    let scopeColl = null; // active scope; null = whole instance
+    let list = null;    // {label, q, apply(text), onKey(e, input), hint} from the list view on screen
+    let scope = 'all';  // 'list' | 'coll' | 'all'
+    let status = '';    // '', 'loading', 'empty', 'error:<msg>'
+    let syntaxOpen = false;
 
-    function ensureDom() {
-        if (document.getElementById('search-palette')) return;
-        const el = document.createElement('div');
-        el.id = 'search-palette';
-        el.style.cssText = 'display:none; position:fixed; inset:0; z-index:20000; background:rgba(0,0,0,0.55); backdrop-filter:blur(2px);';
-        el.innerHTML = `
-            <div id="palette-box" style="max-width:720px; margin:8vh auto 0; background:var(--card-bg); border:1px solid var(--border); border-radius:10px; overflow:hidden; box-shadow:0 20px 60px rgba(0,0,0,0.5);">
-                <div style="display:flex; align-items:center; gap:10px; padding:14px 16px; border-bottom:1px solid var(--border);">
-                    <i class="fa-solid fa-magnifying-glass" style="color:var(--accent);"></i>
-                    <span id="palette-scope" style="display:none; border:1px solid var(--border); border-radius:6px; overflow:hidden; font-size:0.72rem; white-space:nowrap;" title="Tab switches scope"></span>
-                    <input id="palette-input" type="text" autocomplete="off" spellcheck="false"
-                        placeholder="Search batches, files, functions, clusters, tags, features, collections, pools…"
-                        style="flex:1; background:none; border:none; outline:none; color:var(--text); font-size:1rem;">
-                    <span style="font-size:0.7rem; color:var(--dim); border:1px solid var(--border); border-radius:4px; padding:2px 6px;">ESC</span>
-                </div>
-                <div id="palette-results" style="max-height:60vh; overflow-y:auto;"></div>
-                <div style="padding:8px 16px; border-top:1px solid var(--border); font-size:0.7rem; color:var(--dim); display:flex; gap:16px;">
-                    <span><b>↑↓</b> navigate</span><span><b>Enter</b> open</span><span><b>Ctrl+Enter</b> new tab</span>
-                </div>
-            </div>`;
-        document.body.appendChild(el);
+    const $ = id => document.getElementById(id);
 
-        el.addEventListener('mousedown', (e) => { if (e.target === el) close(); });
-        const input = el.querySelector('#palette-input');
-        input.addEventListener('input', () => schedule(input.value));
-        input.addEventListener('keydown', onKey);
-        el.querySelector('#palette-results').addEventListener('mousedown', (e) => {
-            const ex = e.target.closest('.palette-ex'), sx = e.target.closest('.palette-syntax');
-            if (!ex && !sx) return;
-            e.preventDefault(); // keep focus in the input
-            if (sx) { syntaxOpen = !syntaxOpen; e.currentTarget.innerHTML = hint(); return; }
-            input.value = ex.dataset.q;
-            run(input.value);
-        });
-        el.querySelector('#palette-scope').addEventListener('mousedown', (e) => {
-            const b = e.target.closest('button[data-scope]');
-            if (!b) return;
-            e.preventDefault();
-            setScope(b.dataset.scope === 'coll' ? ctxColl : null);
-        });
+    function ctxColl() {
+        const m = location.pathname.match(/^\/collections\/([^/]+)/);
+        return m ? decodeURIComponent(m[1]) : null;
+    }
+
+    function scopes() {
+        return [list && 'list', ctxColl() && 'coll', 'all'].filter(Boolean);
+    }
+
+    function scopeLabel(s) {
+        return s === 'list' ? list.label : s === 'coll' ? ctxColl() : 'All';
+    }
+
+    /** Server-side scope of the unified results: a list's results come from everywhere. */
+    function scopeArg() {
+        return scope === 'coll' && ctxColl() ? `&collection=${encodeURIComponent(ctxColl())}` : '';
+    }
+
+    function renderScope() {
+        const chip = $('top-search-scope'), input = $('top-search-input');
+        if (!chip) return;
+        if (!scopes().includes(scope)) scope = scopes()[0];
+        chip.hidden = false;
+        chip.textContent = scopeLabel(scope);
+        chip.title = `${scope === 'list' ? 'Enter filters this list' : scope === 'coll' ? 'Searching this collection' : 'Searching everything'}. Tab switches scope.`;
+        input.placeholder = scope === 'list' ? `Filter ${list.label.toLowerCase()}`
+            : scope === 'coll' ? 'Search this collection' : 'Search everything';
+        const chips = $('top-search-chips');
+        if (chips) chips.innerHTML = scope === 'list' && list.chips ? list.chips : '';
+    }
+
+    function setScope(s) {
+        scope = s;
+        renderScope();
+        const input = $('top-search-input');
+        input.focus();
+        run(input.value);
+    }
+
+    function cycleScope() {
+        const all = scopes();
+        setScope(all[(all.indexOf(scope) + 1) % all.length]);
+    }
+
+    /**
+     * Called by a list view on every render (dashboard refreshData), null on
+     * pages that list nothing. The box then defaults to that list.
+     */
+    function setList(opts) {
+        const was = list && list.label;
+        list = opts;
+        if (opts && (opts.label !== was || scope !== 'list')) scope = 'list';
+        if (!opts && scope === 'list') scope = ctxColl() ? 'coll' : 'all';
+        if (!opts && !scopes().includes(scope)) scope = scopes()[0];
+        const input = $('top-search-input');
+        if (input && scope === 'list' && document.activeElement !== input) input.value = opts.q || '';
+        if (input && !opts && was && document.activeElement !== input) input.value = '';
+        renderScope();
+    }
+
+    /** The list's chips (file filters) change without a re-render of the list. */
+    function setChips(html) {
+        if (list) list.chips = html;
+        renderScope();
+    }
+
+    function listValue() {
+        const input = $('top-search-input');
+        return scope === 'list' && input ? input.value : (list && list.q) || '';
+    }
+
+    function openDrop() {
+        const d = $('top-search-drop');
+        if (d) d.hidden = false;
+    }
+
+    function close() {
+        const d = $('top-search-drop');
+        if (d) d.hidden = true;
+        if (inflight) inflight.abort();
+        inflight = null;
+    }
+
+    function isOpen() {
+        const d = $('top-search-drop');
+        return !!d && !d.hidden;
     }
 
     function schedule(q) {
@@ -83,21 +140,18 @@ window.SearchPalette = (function () {
     }
 
     async function run(q) {
-        const box = document.getElementById('palette-results');
         q = (q || '').trim();
         if (inflight) inflight.abort();     // a stale stream costs server work
         inflight = null;
-        if (!q) { flat = []; box.innerHTML = hint(); return; }
-
-        const mine = ++seq;
-        flat = [];
         groups = [];
         lastQ = q;
         cursor = 0;
-        box.innerHTML = `<div id="palette-groups"></div>
-            <div id="palette-status" style="padding:14px 16px; color:var(--dim); font-size:0.8rem;">
-                <i class="fa-solid fa-spinner fa-spin"></i> Searching…</div>`;
+        openDrop();
+        if (!q) { status = ''; render(); return; }
 
+        const mine = ++seq;
+        status = 'loading';
+        render();
         const ctl = new AbortController();
         inflight = ctl;
         try {
@@ -120,33 +174,20 @@ window.SearchPalette = (function () {
                     let msg;
                     try { msg = JSON.parse(line); } catch (_) { continue; }
                     // collections / pools are not scoped server-side
-                    if (msg.type === 'group' && !(scopeColl && (msg.kind === 'collections' || msg.kind === 'pools'))) appendGroup(msg);
+                    if (msg.type === 'group' && !(scope === 'coll' && (msg.kind === 'collections' || msg.kind === 'pools'))) appendGroup(msg);
                 }
             }
         } catch (e) {
             if (e.name === 'AbortError' || mine !== seq) return;
-            document.getElementById('palette-status').innerHTML =
-                `<span style="color:#f92672;">Search failed: ${escapeHtml(e.message)}</span>`;
+            status = 'error:' + e.message;
+            render();
             return;
         } finally {
             if (inflight === ctl) inflight = null;
         }
         if (mine !== seq) return;
-        finish(q);
-    }
-
-    function finish(q) {
-        const status = document.getElementById('palette-status');
-        if (!status) return;
-        if (!flat.length) {
-            status.innerHTML = `<div style="padding:10px 0; color:var(--dim);">No results for “${escapeHtml(q)}”.</div>`;
-        } else {
-            status.remove();
-        }
-    }
-
-    function scopeArg() {
-        return scopeColl ? `&collection=${encodeURIComponent(scopeColl)}` : '';
+        status = groups.length ? '' : 'empty';
+        render();
     }
 
     const ORDER = ['binary_clusters', 'files', 'functions', 'function_clusters', 'tags', 'strings',
@@ -162,24 +203,41 @@ window.SearchPalette = (function () {
         render();
     }
 
-    /** Repaints every group from `groups`; indices shift when a group grows. */
+    /** Repaints the dropdown from the current state; indices shift when a group grows. */
     function render() {
-        const box = document.getElementById('palette-groups');
+        const box = $('top-search-drop');
         if (!box) return;
         flat = [];
-        box.innerHTML = groups.map((g, gi) => {
-            const meta = KIND_META[g.kind] || { label: g.kind, icon: 'fa-circle', color: 'var(--accent)' };
-            let html = `<div style="padding:8px 16px 4px; font-size:0.7rem; text-transform:uppercase; letter-spacing:0.05em; color:${meta.color}; display:flex; gap:8px; align-items:baseline;">
-                <span>${escapeHtml(meta.label)}</span>${viewLinks(g, meta)}</div>`;
-            html += g.items.map(it => { flat.push(it); return rowHtml(it, flat.length - 1, meta); }).join('');
-            if (g.more) {
-                flat.push({ more: gi });
-                html += `<div class="palette-row" data-idx="${flat.length - 1}" onmousedown="event.preventDefault()" onclick="SearchPalette.open(${flat.length - 1}, event)"
-                    style="padding:5px 16px 5px 44px; cursor:pointer; font-size:0.75rem; color:var(--dim); border-left:2px solid transparent;">
-                    ${g.loading ? '<i class="fa-solid fa-spinner fa-spin"></i> Loading…' : `<i class="fa-solid fa-angle-down"></i> See more ${escapeHtml(meta.label.toLowerCase())}`}</div>`;
-            }
-            return html;
-        }).join('');
+        let html = '';
+        if (scope === 'list') {
+            flat.push({ apply: true });
+            html += `<div class="drop-label">Enter filters this list</div>
+                <div class="drop-row" data-idx="0"><i class="fa-solid fa-filter"></i><div><div class="t">${lastQ
+                    ? `Filter <b>${escapeHtml(list.label)}</b> for “${escapeHtml(lastQ)}”`
+                    : `Show all <b>${escapeHtml(list.label)}</b>`}</div></div></div>`;
+        }
+        if (!lastQ) {
+            html += (scope === 'list' && list.hint) || hint();
+        } else {
+            if (groups.length) html += `<div class="drop-label">${scope === 'coll' ? escapeHtml(ctxColl()) : 'Everywhere'}${scope === 'list' ? ' <span class="end">Tab: scope</span>' : ''}</div>`;
+            html += groups.map((g, gi) => {
+                const meta = KIND_META[g.kind] || { label: g.kind, icon: 'fa-circle', color: 'var(--accent)' };
+                let h = `<div class="drop-label" style="--c:${meta.color}"><span>${escapeHtml(meta.label)}</span>${viewLinks(g, meta)}</div>`;
+                h += g.items.map(it => { flat.push(it); return rowHtml(it, flat.length - 1, meta); }).join('');
+                if (g.more) {
+                    flat.push({ more: gi });
+                    h += `<div class="drop-row" data-idx="${flat.length - 1}"><i class="fa-solid fa-angle-down"></i><div><div class="s">${g.loading
+                        ? 'Loading…' : `See more ${escapeHtml(meta.label.toLowerCase())}`}</div></div></div>`;
+                }
+                return h;
+            }).join('');
+            if (status === 'loading') html += `<div class="drop-note"><i class="fa-solid fa-spinner fa-spin"></i> Searching…</div>`;
+            else if (status === 'empty') html += `<div class="drop-note">No results for “${escapeHtml(lastQ)}”.</div>`;
+            else if (status.startsWith('error:')) html += `<div class="drop-note">Search failed: ${escapeHtml(status.slice(6))}</div>`;
+        }
+        html += `<div class="drop-foot"><span><b>↑↓</b> move</span><span><b>Enter</b> open</span><span><b>Ctrl+Enter</b> new tab</span><span><b>Tab</b> scope</span></div>`;
+        box.innerHTML = html;
+        if (cursor >= flat.length) cursor = 0;
         highlight();
     }
 
@@ -213,27 +271,24 @@ window.SearchPalette = (function () {
         // Only same-origin collection paths; anything else from the server is dropped.
         const ok = g.views.filter(v => typeof v.url === 'string' && v.url.startsWith('/collections/'));
         if (!ok.length) return '';
-        const links = ok.map(v => `<a href="${escapeHtml(v.url)}" onmousedown="event.preventDefault()" onclick="SearchPalette.go(event, this)"
-            style="color:var(--dim); text-decoration:underline; text-transform:none;" title="Open the ${escapeHtml(meta.label.toLowerCase())} view">${escapeHtml(v.collection)}</a>`);
-        return `<span style="margin-left:auto; text-transform:none; letter-spacing:0; color:var(--dim);">${escapeHtml(meta.label)} in ${links.join(' · ')} →</span>`;
+        const links = ok.map(v => `<a href="${escapeHtml(v.url)}" onclick="SearchPalette.go(event, this)"
+            title="Open the ${escapeHtml(meta.label.toLowerCase())} view">${escapeHtml(v.collection)}</a>`);
+        return `<span class="end">in ${links.join(' · ')} →</span>`;
     }
 
     function go(e, a) {
         if (e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1) return; // browser opens a new tab
         e.preventDefault();
         close();
+        $('top-search-input')?.blur();
         const url = a.getAttribute('href');
         if (window.Nav) Nav.openPath(url, null); else window.location.href = url;
     }
 
     function rowHtml(it, idx, meta) {
-        return `<div class="palette-row" data-idx="${idx}" onclick="SearchPalette.open(${idx}, event)"
-            style="display:flex; align-items:center; gap:12px; padding:8px 16px; cursor:pointer; border-left:2px solid transparent;">
-            <i class="fa-solid ${meta.icon}" style="color:${meta.color}; width:16px; text-align:center;"></i>
-            <div style="min-width:0; flex:1;">
-                <div style="font-size:0.85rem; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(it.title || '')}</div>
-                <div style="font-size:0.72rem; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(it.subtitle || '')}</div>
-            </div>
+        return `<div class="drop-row" data-idx="${idx}" style="--c:${meta.color}">
+            <i class="fa-solid ${meta.icon}"></i>
+            <div><div class="t">${escapeHtml(it.title || '')}</div><div class="s">${escapeHtml(it.subtitle || '')}</div></div>
         </div>`;
     }
 
@@ -252,39 +307,14 @@ window.SearchPalette = (function () {
         ['"a b"', 'Literal phrase'],
         ['"a \\"b\\""', 'Quote inside a phrase'],
     ];
-    let syntaxOpen = false;
 
     function hint() {
-        const chip = (q) => `<code class="palette-ex" data-q="${escapeHtml(q)}" style="cursor:pointer; padding:2px 7px; border:1px solid var(--border); border-radius:4px; background:var(--hover);">${escapeHtml(q)}</code>`;
-        const rows = SYNTAX.map(([k, v]) => `<tr><td style="padding:3px 24px 3px 0; border:none;"><code>${escapeHtml(k)}</code></td><td style="color:var(--dim); border:none; padding:3px 0;">${escapeHtml(v)}</td></tr>`).join('');
-        return `<div style="padding:18px 16px; font-size:0.8rem;">
-            <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">${EXAMPLES.map(chip).join('')}
-                <button type="button" class="palette-syntax" aria-expanded="${syntaxOpen}" style="margin-left:auto; background:none; border:none; color:var(--accent); cursor:pointer; font-size:0.75rem;">
-                    <i class="fa-solid fa-circle-question"></i> Syntax</button></div>
-            ${syntaxOpen ? `<table style="margin-top:12px; width:auto; border-collapse:collapse; font-size:0.78rem;">${rows}</table>` : ''}
+        const chip = (q) => `<code class="palette-ex" data-q="${escapeHtml(q)}">${escapeHtml(q)}</code>`;
+        const rows = SYNTAX.map(([k, v]) => `<tr><td><code>${escapeHtml(k)}</code></td><td class="dim">${escapeHtml(v)}</td></tr>`).join('');
+        return `<div class="drop-note"><div class="ui-row" style="gap:6px; align-items:center;">${EXAMPLES.map(chip).join('')}
+                <button type="button" class="ui-button sm ghost palette-syntax end" aria-expanded="${syntaxOpen}"><i class="fa-solid fa-circle-question"></i> Syntax</button></div>
+            ${syntaxOpen ? `<table class="ui-table compact" style="margin-top:8px; width:auto;">${rows}</table>` : ''}
         </div>`;
-    }
-
-    function renderScope() {
-        const pill = document.getElementById('palette-scope');
-        const input = document.getElementById('palette-input');
-        pill.style.display = ctxColl ? 'inline-flex' : 'none';
-        input.placeholder = scopeColl
-            ? `Search in ${scopeColl}…`
-            : 'Search batches, files, functions, clusters, tags, features, collections, pools…';
-        if (!ctxColl) { pill.innerHTML = ''; return; }
-        const btn = (label, on, val) => `<button type="button" aria-pressed="${on}" data-scope="${val}"
-            style="border:none; padding:3px 9px; cursor:pointer; max-width:180px; overflow:hidden; text-overflow:ellipsis;
-            background:${on ? 'var(--accent)' : 'transparent'}; color:${on ? '#000' : 'var(--dim)'};">${escapeHtml(label)}</button>`;
-        pill.innerHTML = btn(ctxColl, !!scopeColl, 'coll') + btn('All', !scopeColl, 'all');
-    }
-
-    function setScope(coll) {
-        scopeColl = coll;
-        renderScope();
-        const input = document.getElementById('palette-input');
-        input.focus();
-        run(input.value);
     }
 
     function escapeHtml(s) {
@@ -292,77 +322,94 @@ window.SearchPalette = (function () {
     }
 
     function highlight() {
-        document.querySelectorAll('#search-palette .palette-row').forEach(row => {
+        document.querySelectorAll('#top-search-drop .drop-row').forEach(row => {
             const on = Number(row.dataset.idx) === cursor;
-            row.style.background = on ? 'rgba(255,171,46,0.10)' : 'transparent';
-            row.style.borderLeftColor = on ? 'var(--accent)' : 'transparent';
+            row.classList.toggle('on', on);
             if (on) row.scrollIntoView({ block: 'nearest' });
         });
     }
 
     function onKey(e) {
-        // Keys the palette handles must not reach the page behind it. The table
-        // selection layer listens on window and, seeing an INPUT focused, blurs
-        // it and takes the arrow key for itself -- which left the palette input
-        // blurred after the first ArrowDown, so every key after that (Enter
-        // included) drove the table instead of the palette.
-        //
-        // Only the handled keys are stopped: stopping everything would take
-        // Ctrl+K too, and the palette is closed with the same shortcut.
+        const input = e.currentTarget;
+        // Keys the box handles must not reach the page behind it: the table
+        // selection layer listens on window and would take arrow keys.
         const handled = () => { e.preventDefault(); e.stopPropagation(); };
-
-        if (e.key === 'Escape') { handled(); close(); return; }
-        if (e.key === 'Tab' && ctxColl) { handled(); setScope(scopeColl ? null : ctxColl); return; }
-        if (e.key === 'ArrowDown') { handled(); if (flat.length) { cursor = (cursor + 1) % flat.length; highlight(); } }
+        if (scope === 'list' && list.onKey && (!isOpen() || cursor === 0) && list.onKey(e, input)) { handled(); return; }
+        if (e.key === 'Escape') { handled(); close(); input.blur(); return; }
+        if (e.key === 'Tab' && !e.shiftKey && scopes().length > 1) { handled(); cycleScope(); return; }
+        if (e.key === 'ArrowDown') { handled(); if (!isOpen()) run(input.value); else if (flat.length) { cursor = (cursor + 1) % flat.length; highlight(); } }
         else if (e.key === 'ArrowUp') { handled(); if (flat.length) { cursor = (cursor - 1 + flat.length) % flat.length; highlight(); } }
-        else if (e.key === 'Enter') { handled(); open(cursor, e); }
+        else if (e.key === 'Enter') { handled(); open(isOpen() ? cursor : 0, e); }
     }
 
     function open(idx, event) {
         const it = flat[idx];
+        if (scope === 'list' && (!it || it.apply)) {
+            close();
+            list.apply($('top-search-input').value);
+            return;
+        }
         if (!it) return;
         if (it.more !== undefined) { loadMore(it.more); return; }
         close();
+        $('top-search-input').blur();
         if (event && (event.ctrlKey || event.metaKey)) { window.open(it.url, '_blank'); return; }
         if (window.Nav) Nav.openPath(it.url, null);
         else window.location.href = it.url;
     }
 
-    /** opts.collection scopes to that collection; otherwise the page's collection is offered, global by default. */
+    /** Focuses the box. opts.collection picks the collection scope. */
     function show(initial, opts) {
-        ensureDom();
-        if (opts && opts.collection) { ctxColl = scopeColl = opts.collection; }
-        else {
-            const m = location.pathname.match(/^\/collections\/([^/]+)/);
-            ctxColl = m ? decodeURIComponent(m[1]) : null;
-            scopeColl = null;
-        }
+        const input = $('top-search-input');
+        if (!input) return;
+        if (opts && opts.collection && scopes().includes('coll')) scope = 'coll';
         renderScope();
-        const el = document.getElementById('search-palette');
-        el.style.display = 'block';
-        const input = el.querySelector('#palette-input');
         if (initial !== undefined) input.value = initial;
         input.focus();
         input.select();
-        if (input.value) run(input.value); else document.getElementById('palette-results').innerHTML = hint();
+        run(input.value);
     }
 
-    function close() {
-        const el = document.getElementById('search-palette');
-        if (el) el.style.display = 'none';
+    function init() {
+        const input = $('top-search-input');
+        if (!input || input.dataset.ready) return;
+        input.dataset.ready = '1';
+        input.addEventListener('input', () => schedule(input.value));
+        input.addEventListener('keydown', onKey);
+        input.addEventListener('focus', () => run(input.value));
+        input.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== input) close(); }, 150));
+        $('top-search-scope').addEventListener('mousedown', e => { e.preventDefault(); cycleScope(); });
+        $('top-search-clear').addEventListener('mousedown', e => {
+            e.preventDefault();
+            const had = scope === 'list' && (list.q || '');
+            input.value = '';
+            if (had) { close(); list.apply(''); return; }
+            input.focus();
+            run('');
+        });
+        const drop = $('top-search-drop');
+        // mousedown keeps focus in the input, so blur does not close the drop first.
+        drop.addEventListener('mousedown', e => {
+            if (e.target.closest('a')) return;
+            e.preventDefault();
+            const ex = e.target.closest('.palette-ex'), sx = e.target.closest('.palette-syntax'), fx = e.target.closest('[data-field]');
+            if (sx) { syntaxOpen = !syntaxOpen; render(); return; }
+            if (ex) { input.value = ex.dataset.q; run(input.value); return; }
+            if (fx && list && list.onField) { list.onField(fx.dataset.field, input); return; }
+            const row = e.target.closest('.drop-row');
+            if (row) open(Number(row.dataset.idx), e);
+        });
+        renderScope();
     }
 
-    function isOpen() {
-        const el = document.getElementById('search-palette');
-        return !!el && el.style.display === 'block';
-    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 
     document.addEventListener('keydown', (e) => {
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
             e.preventDefault();
-            isOpen() ? close() : show();
+            show();
         }
     });
 
-    return { show, close, open, isOpen, go };
+    return { show, close, open, isOpen, go, setList, setChips, listValue };
 })();

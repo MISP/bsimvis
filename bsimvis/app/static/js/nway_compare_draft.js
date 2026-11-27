@@ -66,14 +66,16 @@
 
     window.NwayCompareDraft = {
         // Files filter bar: send the current filters to group A or B.
-        buttons() {
-            const b = (slot, mode, text, tip) => `<button type="button" class="nway-chip" onclick="NwayCompareDraft.send('${slot}', '${mode}')" title="${escapeAttr(tip)}">${text}</button>`;
-            return `<span class="nway-cmp-send"><i class="fa-solid fa-code-compare dim" title="Compare the files these filters find in the N-way diff"></i>`
+        // Tabs-row menu on the files list: send the current filters to group A or B.
+        menu() {
+            const b = (slot, mode, text, tip) => `<button type="button" onclick="NwayCompareDraft.send('${slot}', '${mode}')" title="${escapeAttr(tip)}">${text}</button>`;
+            return `<details class="more-menu"><summary class="ui-button" title="Compare the files these filters find in the N-way diff"><i class="fa-solid fa-code-compare"></i> Compare</summary>`
+                + `<div class="more-menu-list" onclick="this.closest('details').removeAttribute('open')">`
                 + b('A', 'set', 'Set as A', 'Group A becomes these filters')
                 + b('A', 'add', 'Add to A', 'Group A also takes the files these filters find')
                 + b('B', 'set', 'Set as B', 'Group B becomes these filters')
                 + b('B', 'add', 'Add to B', 'Group B also takes the files these filters find')
-                + `</span>`;
+                + `</div></details>`;
         },
         send(slot, mode) {
             const { collection, pool, params } = getRoutingState();

@@ -199,33 +199,178 @@ let simSearchRequested = false; // Set to true when user explicitly triggers a s
 let currentFocusId = null;
 let preservedSelection = { start: 0, end: 0 };
 
-function toggleHeader() {
-    const body = document.body;
-    const isCollapsed = body.classList.toggle('header-collapsed');
-    localStorage.setItem('headerCollapsed', isCollapsed);
+// Column filters (filter row + card band) are hidden by default; open or
+// closed is remembered per view in localStorage, never in the URL.
+function filtersOpen(view) {
+    try { return localStorage.getItem(`ui.filters.${view}`) === '1'; } catch (e) { return false; }
+}
 
-    const btn = document.getElementById('collapse-header-btn');
-    if (btn) {
-        if (isCollapsed) btn.classList.remove('active');
-        else btn.classList.add('active');
-    }
-
-
-
-    // Trigger window resize for plots
-    setTimeout(() => window.dispatchEvent(new Event('resize')), 400);
+function applyFiltersState(view) {
+    document.body.classList.toggle('filters-collapsed', !filtersOpen(view));
 }
 
 function toggleFilters() {
-    const body = document.body;
-    const isCollapsed = body.classList.toggle('filters-collapsed');
-    localStorage.setItem('filtersCollapsed', isCollapsed);
-    const btn = document.getElementById('toggle-filters-btn');
-    if (btn) {
-        if (isCollapsed) btn.classList.remove('active');
-        else btn.classList.add('active');
-    }
+    const { viewKey } = getRoutingState();
+    const open = !filtersOpen(viewKey);
+    try { localStorage.setItem(`ui.filters.${viewKey}`, open ? '1' : '0'); } catch (e) { /* storage blocked */ }
+    applyFiltersState(viewKey);
+    renderFilterBox();
     setTimeout(() => window.dispatchEvent(new Event('resize')), 200);
+}
+
+// Params that are layout, paging or the search box, never a filter chip.
+const FILTER_CHIP_SKIP = new Set(['q', 'sort_order', 'cluster_sort', 'algo']);
+
+// Values the view puts in the URL by itself (refreshData defaults): not a filter the user set.
+function isDefaultFilter(viewKey, k, v) {
+    if (k === 'min_cohesion') return v === '0.5' || ((viewKey === 'clusters' || viewKey === 'bin-clusters') && v === '0.95');
+    if (viewKey === 'functions' && k === 'score_axis') return v === 'code';
+    if (viewKey === 'bin-clusters' && k === 'axis') return v === window.BINSIM_DEFAULT_AXIS;
+    if (viewKey === 'function-similarity') return (k === 'min_score' && v === String(defaultMinScore())) || (k === 'max_score' && Number(v) === 1);
+    return false;
+}
+
+function filterLabel(k) {
+    const f = (window.FunctionFilters?.commonFields || []).find(x => x.param === k)
+        || (window.FileTree?.FIELDS || []).find(x => x.param === k);
+    return f ? f.label : k.replace(/_/g, ' ');
+}
+
+function activeFilterChips(viewKey, params) {
+    // Files show their field:value filters as chips in the search box already.
+    const inSearch = viewKey === 'files' && window.FileTree ? new Set(FileTree.FIELDS.map(f => f.param)) : new Set();
+    const pathParams = viewKey === 'file-strings' ? ['md5', 'file_md5', 'md5_a'] : [];
+    const out = [];
+    for (const [k, v] of params.entries()) {
+        if (!v || FOOTER_META_SKIP.has(k) || FILTER_CHIP_SKIP.has(k) || inSearch.has(k) || pathParams.includes(k)) continue;
+        if (isDefaultFilter(viewKey, k, v)) continue;
+        out.push({ k, v, label: filterLabel(k) });
+    }
+    return out;
+}
+
+function removeListFilter(k, v) {
+    const { viewKey, params } = getRoutingState();
+    const keep = params.getAll(k).filter(x => x !== v);
+    params.delete(k);
+    keep.forEach(x => params.append(k, x));
+    currentOffset = 0;
+    isEndOfResults = false;
+    navigate(viewKey, params);
+}
+window.removeListFilter = removeListFilter;
+
+// A filter-row cell holds an active filter: a tag card, or a control off its default.
+function filterCellActive(th) {
+    if (th.querySelector('.tag-filter-card')) return true;
+    return [...th.querySelectorAll('input:not(.tag-filter-add):not([type=checkbox]):not([type=hidden]), select')].some(el => {
+        const v = (el.value || '').trim();
+        if (!v) return false;
+        if (el.tagName === 'SELECT') return v !== (el.options[0]?.value ?? '');
+        if (el.type !== 'number') return true;
+        if (el.dataset.default !== undefined) return v !== el.dataset.default;
+        // ponytail: number defaults guessed by id; give the input a data-default if one more turns up
+        const n = Number(v);
+        if (n === 0) return false;
+        if (/cohesion/.test(el.id) && (n === 0.5 || n === 0.95)) return false;
+        if (/max-score/.test(el.id) && n === 1) return false;
+        if (/min-score/.test(el.id) && n === Number(defaultMinScore())) return false;
+        return true;
+    });
+}
+
+function markFilteredHeads() {
+    const row = document.querySelector('#table-head tr.filter-row');
+    const heads = document.querySelector('#table-head tr:not(.filter-row)');
+    if (!heads) return;
+    [...heads.cells].forEach((th, i) => th.classList.toggle('filtered', !!(row && row.cells[i] && filterCellActive(row.cells[i]))));
+}
+
+/** The filter box on the tabs row: active filters as chips, the chevron opens the filter row and card band. */
+function renderFilterBox() {
+    const box = document.getElementById('list-filterbox');
+    if (!box) return;
+    const { viewKey, params } = getRoutingState();
+    const hasFilters = viewKey === 'files' || !!document.querySelector('#table-head tr.filter-row, #grid-header > .fold-band');
+    box.hidden = !hasFilters;
+    if (!hasFilters) return;
+    const chips = activeFilterChips(viewKey, params);
+    const open = filtersOpen(viewKey);
+    const hasTags = !!document.querySelector('[id^="tag-container-"]');
+    box.classList.toggle('open', open);
+    box.onclick = e => { if (e.target === box) toggleFilters(); };
+    box.innerHTML = `<span class="chips">${chips.map(c => `<span class="ui-chip" title="${escapeAttr(c.label + ': ' + c.v)}">${escapeHtml(c.label)}: ${escapeHtml(c.v)}<button class="x" title="Remove" onclick="removeListFilter(${escapeAttr(jsString(c.k))}, ${escapeAttr(jsString(c.v))})">&times;</button></span>`).join('')}</span>
+        <button type="button" class="toggle" aria-expanded="${open}" onclick="toggleFilters()" title="${open ? 'Hide' : 'Show'} column filters">${chips.length ? `<span class="cnt">${chips.length}</span>` : 'Filters'}<i class="fa-solid fa-chevron-down"></i></button>
+        <details class="more-menu"><summary title="Filter actions"><i class="fa-solid fa-ellipsis-vertical"></i></summary>
+            <div class="more-menu-list" onclick="this.closest('details').removeAttribute('open')">
+                <button onclick="clearFilters()"><i class="fa-solid fa-trash-can"></i> Clear all</button>
+                ${hasTags ? '<button onclick="addNotIgnoreFilters()"><i class="fa-solid fa-ban"></i> NOT ignore</button>' : ''}
+            </div></details>`;
+    markFilteredHeads();
+}
+window.renderFilterBox = renderFilterBox;
+
+// The tabs-row count, from the same total the footer shows.
+const LIST_NOUN = { 'features-global': 'features', 'bin-clusters': 'clusters', clusters: 'clusters', 'binary-similarity': 'pairs', 'function-similarity': 'pairs', 'file-strings': 'strings', jobs: 'jobs' };
+// Primary actions of lists that have no page head: they sit first in the tools row.
+function setListActions(viewKey) {
+    const el = document.getElementById('list-actions');
+    if (!el) return;
+    el.innerHTML = viewKey === 'collections'
+        ? `<a href="/upload" onclick="Nav.openPath(this.href, event)" class="ui-button primary"><i class="fa-solid fa-cloud-arrow-up"></i> Upload</a>`
+        : viewKey === 'pools' ? `<button class="ui-button primary" onclick="openListDialog('New pool', renderPoolCreationForm)"><i class="fa-solid fa-plus"></i> New pool</button>`
+        : viewKey === 'tags' ? `<button class="ui-button primary" onclick="openListDialog('New tag', renderTagCreationForm)"><i class="fa-solid fa-plus"></i> New tag</button>`
+        : '';
+}
+
+/** One shared <dialog> for the create forms of the registry lists (pools, tags). */
+function openListDialog(title, render) {
+    let dlg = document.getElementById('list-dialog');
+    if (!dlg) {
+        dlg = document.createElement('dialog');
+        dlg.id = 'list-dialog';
+        dlg.className = 'ui-dialog';
+        document.body.appendChild(dlg);
+    }
+    dlg.innerHTML = `<form method="dialog" onsubmit="return false"><div class="ui-dialog-head"><b>${escapeHtml(title)}</b>
+        <button type="button" class="ui-button sm icon ghost end" title="Close" onclick="this.closest('dialog').close()"><i class="fa-solid fa-xmark"></i></button></div>
+        <div id="list-dialog-body"></div></form>`;
+    dlg.showModal();
+    render();
+}
+window.openListDialog = openListDialog;
+
+function listDialogBody() {
+    return document.getElementById('list-dialog-body');
+}
+window.listDialogBody = listDialogBody;
+
+// Apply function of each list view, by name: the top-bar box calls it on Enter.
+const LIST_APPLY = {
+    'function-similarity': 'applySimSearch', functions: 'applyAdvancedFuncSearch', files: 'applyAdvancedFileSearch',
+    strings: 'applyStringsSearch', 'file-strings': 'applyStringsSearch', 'features-global': 'applyAdvancedFeatureSearch',
+    'binary-similarity': 'applyBinSimSearch', 'bin-clusters': 'applyBinClusterSearch', clusters: 'applyClusterSearch',
+    collections: 'applyCollectionSearch', pools: 'applyPoolSearch',
+};
+
+/** Hands the list on screen to the top-bar search box (search_palette.js); null when it has no `q`. */
+function setSearchList(viewKey, params) {
+    if (!window.SearchPalette) return;
+    if (viewKey === 'files' && window.FileTree) return SearchPalette.setList(FileTree.searchList(params));
+    const fn = LIST_APPLY[viewKey];
+    if (!fn) return SearchPalette.setList(null);
+    SearchPalette.setList({
+        label: (UI.EntityTabs.tabs.find(t => t.key === viewKey) || {}).label || routes[viewKey].title,
+        q: params.get('q') || '',
+        apply: () => window[fn](),
+    });
+}
+
+function setListCount(viewKey, total) {
+    const el = document.getElementById('list-count');
+    if (!el) return;
+    const route = routes[viewKey];
+    el.textContent = total == null || !route ? '' : `${Number(total).toLocaleString()} ${LIST_NOUN[viewKey] || route.title.toLowerCase()}`;
 }
 
 // Views whose pool-scoped results can span several collections.
@@ -588,58 +733,21 @@ window.ModuleLoader = {
     }
 };
 
+// Module views (file, function, overview...) list nothing: no list tools, no footer.
 function hideDashboardActions() {
-    const toHide = [
-        document.getElementById('search-settings-container'),
-        document.getElementById('header-clear-btn'), // filter-actions-container
-        document.getElementById('collapse-header-btn'),
-        document.getElementById('table-footer'),
-    ];
-    toHide.forEach(el => {
-        if (el) el.style.display = 'none';
-    });
+    const tools = document.getElementById('list-tools');
+    if (tools) tools.hidden = true;
+    const footer = document.getElementById('table-footer');
+    if (footer) footer.style.display = 'none';
     const settingsMenu = document.getElementById('header-settings-btn');
     if (settingsMenu) settingsMenu.open = false;
-}
-
-function showDashboardActions() {
-    const toShow = [
-        document.getElementById('header-clear-btn'), // filter-actions-container
-        document.getElementById('collapse-header-btn'),
-        document.getElementById('header-settings-btn')
-    ];
-    toShow.forEach(el => {
-        if (el) el.style.display = '';
-    });
-}
-
-function toggleFilterActionsDropdown(event) {
-    event.stopPropagation();
-    const dd = document.getElementById('filter-actions-dropdown');
-    if (!dd) return;
-    const isOpen = dd.style.display !== 'none';
-    if (isOpen) {
-        dd.style.display = 'none';
-    } else {
-        dd.style.display = 'block';
-        // Close on outside click
-        const close = (e) => {
-            if (!dd.contains(e.target) && e.target !== event.currentTarget) {
-                dd.style.display = 'none';
-                document.removeEventListener('click', close);
-            }
-        };
-        setTimeout(() => document.addEventListener('click', close), 0);
-    }
-}
-
-function closeFilterActionsDropdown() {
-    const dd = document.getElementById('filter-actions-dropdown');
-    if (dd) dd.style.display = 'none';
+    if (window.SearchPalette) SearchPalette.setList(null);
 }
 
 // Add a NOT exclude tag card for 'ignore' to all visible tag filter containers
 function addNotIgnoreFilters() {
+    // The tag cells live in the filter row: open it so they are visible.
+    if (!filtersOpen(getRoutingState().viewKey)) toggleFilters();
     const tagContainerIds = ["sim", "func", "file", "bin-sim", "cluster", "bin-cluster"];
     const typeMap = { "sim": "sim_tag", "func": "func_tag", "file": "file_tag", "bin-sim": "file_tag", "cluster": "cluster_tag", "bin-cluster": "cluster_tag" };
     let added = 0;
@@ -659,24 +767,7 @@ function addNotIgnoreFilters() {
     if (added > 0) triggerTagSearch();
 }
 
-// The search box joins the filter-card row when the view has one, so it does
-// not cost a line of its own. refreshData parks it back in the header first,
-// because the card row is rebuilt with innerHTML.
-function placeSearchArea(parkOnly) {
-    const sa = document.getElementById('search-area');
-    if (!sa) return;
-    const home = document.querySelector('.header-top');
-    if (home && sa.parentElement !== home) home.appendChild(sa);
-    if (parkOnly) return;
-    const row = document.querySelector('#grid-header .home-card')?.parentElement;
-    if (row) {
-        row.classList.add('has-search-slot');
-        row.appendChild(sa);
-    }
-}
-
 async function refreshData(appendArg = false, force = false, skipHeader = false) {
-    placeSearchArea(true);
     const myGen = ++_refreshGeneration;
     if (window.updateJobStatusIcon) window.updateJobStatusIcon();
     const append = (appendArg === true);
@@ -780,7 +871,6 @@ async function refreshData(appendArg = false, force = false, skipHeader = false)
         }
     }
 
-    updateNavVisibility(collection);
 
     const currentUrlPath = window.location.pathname + window.location.search;
     const isSilent = (currentUrlPath === lastPathName && !force && !append);
@@ -802,73 +892,18 @@ async function refreshData(appendArg = false, force = false, skipHeader = false)
         }
     }
     lastPathName = currentUrlPath;
-    if (viewKey === 'pools') {
-        if (!skipHeader) renderPoolCreationForm();
-    } else if (viewKey === 'tags') {
-        if (!skipHeader) renderTagCreationForm();
+    if (viewKey === 'pools' || viewKey === 'tags') {
+        const gridHeader = document.getElementById('grid-header');
+        if (gridHeader) gridHeader.innerHTML = '';
     } else if (viewKey === 'jobs') {
         const gridHeader = document.getElementById('grid-header');
-        if (gridHeader) {
-            const hasPool = !!(pool || localStorage.getItem('lastPoolContext'));
-            const hasCol = !!(collection || localStorage.getItem('lastCollectionContext'));
-            const showContextBtn = hasPool || hasCol;
-
-            // Determine if we are currently filtered by context
-            const isContextFiltered = !!(pool || collection);
-
-            let buttonText = "Context Jobs";
-            if (pool) {
-                buttonText = "Pool Jobs";
-            } else if (collection) {
-                buttonText = "Collection Jobs";
-            } else {
-                const lastPool = localStorage.getItem('lastPoolContext');
-                const lastCol = localStorage.getItem('lastCollectionContext');
-                if (lastPool) {
-                    buttonText = "Pool Jobs";
-                } else if (lastCol) {
-                    buttonText = "Collection Jobs";
-                }
-            }
-
-            gridHeader.innerHTML = `
-                <div style="padding: 10px 15px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; background: var(--hover);">
-                    <div style="display: flex; gap: 10px; align-items: center;">
-                        ${showContextBtn ? `
-                            <button class="top-action-btn ${isContextFiltered ? 'active' : ''}" onclick="window.goToContextJobs()" style="${isContextFiltered ? 'background: var(--accent); color: var(--bg);' : ''}">
-                                <i class="fa-solid fa-filter"></i> ${buttonText}
-                            </button>
-                        ` : ''}
-                        <button class="top-action-btn ${!isContextFiltered ? 'active' : ''}" onclick="window.goToAllJobs()" style="${!isContextFiltered ? 'background: var(--accent); color: var(--bg);' : ''}">
-                            <i class="fa-solid fa-globe"></i> All Jobs
-                        </button>
-                    </div>
-                    <div style="display: flex; gap: 8px; align-items: center;">
-                        <span style="font-size: 0.8rem; color: var(--dim);">
-                            ${isContextFiltered ? `Viewing jobs for <b>${pool ? 'Pool: ' + pool : 'Collection: ' + collection}</b>` : 'Viewing all jobs in all collections'}
-                        </span>
-                        <button class="top-action-btn" onclick="window.expandAllPipelines()" title="Expand all pipelines" style="font-size: 0.75rem; padding: 3px 8px;">
-                            <i class="fa-solid fa-expand"></i> Expand All
-                        </button>
-                        <button class="top-action-btn" onclick="window.collapseAllPipelines()" title="Collapse all pipelines" style="font-size: 0.75rem; padding: 3px 8px;">
-                            <i class="fa-solid fa-compress"></i> Collapse All
-                        </button>
-                    </div>
-                </div>
-            `;
-        }
+        if (gridHeader) gridHeader.innerHTML = '';
     } else if (viewKey === 'binary-similarity') {
         const gridHeader = document.getElementById('grid-header');
         if (gridHeader) {
             const p = new URLSearchParams(params);
             gridHeader.innerHTML = `
-                <div style="padding: 24px; border-bottom: 1px solid var(--border); background: var(--bg); display: flex; flex-direction: column;">
-                    <div id="bsim-hero-text" style="transition: max-height 0.3s ease, opacity 0.3s ease; overflow: hidden; max-height: 200px; opacity: 1;">
-                        <p style="margin: 0 0 20px 0; font-size: 0.95rem; color: var(--subtle); max-width: 800px; line-height: 1.5;">
-                            Search and compare similarities between binaries and containers based on shared code, libraries, and content. 
-                            Use the filters below to refine your view by scoring methodology and artifact type.
-                        </p>
-                    </div>
+                <div class="fold-band" style="padding: 24px; border-bottom: 1px solid var(--border); background: var(--bg); display: flex; flex-direction: column;">
                     <div style="display: flex; gap: 24px; flex-wrap: wrap;">
                         ${binSimScoreMetricCardHtml(binSimScoreTypeTagsHtml(p))}
                         <div class="home-card" style="padding: 16px; min-width: 300px;">
@@ -947,25 +982,6 @@ async function refreshData(appendArg = false, force = false, skipHeader = false)
                 })();
             }, 50);
             
-            // Collapse hero text on table scroll
-            const tableBodyWrap = document.getElementById('table-body-wrap');
-            if (tableBodyWrap) {
-                if (window.bsimHeroScrollListener) {
-                    tableBodyWrap.removeEventListener('scroll', window.bsimHeroScrollListener);
-                }
-                window.bsimHeroScrollListener = function() {
-                    const heroText = document.getElementById('bsim-hero-text');
-                    if (!heroText) return;
-                    if (tableBodyWrap.scrollTop > 30) {
-                        heroText.style.maxHeight = '0';
-                        heroText.style.opacity = '0';
-                    } else {
-                        heroText.style.maxHeight = '200px';
-                        heroText.style.opacity = '1';
-                    }
-                };
-                tableBodyWrap.addEventListener('scroll', window.bsimHeroScrollListener, { passive: true });
-            }
         }
     } else if (viewKey === 'functions') {
         const gridHeader = document.getElementById('grid-header');
@@ -979,7 +995,7 @@ async function refreshData(appendArg = false, force = false, skipHeader = false)
                 return `<span class="bsim-tag-pill" style="${binSimPillStyle(active, meta.color)}" title="${escapeAttr(meta.label)}" onclick="setFunctionScoreAxis(${escapeAttr(jsString(axis))})"><i class="${meta.icon}"></i>${meta.label}</span>`;
             }).join('');
             const content = `<div class="dim" style="font-size:0.72rem; margin:-4px 0 10px;">Filter functions by scoring axis. Content has no function-level score.</div><div style="display:flex; flex-wrap:wrap; gap:8px;">${pills}</div>`;
-            gridHeader.innerHTML = `<div style="padding:24px; border-bottom:1px solid var(--border); background:var(--bg); display:flex; flex-direction:column;"><div style="display:flex; gap:24px; flex-wrap:wrap;">${binSimScoreMetricCardHtml(content)}</div></div>`;
+            gridHeader.innerHTML = `<div class="fold-band" style="padding:24px; border-bottom:1px solid var(--border); background:var(--bg); display:flex; flex-direction:column;"><div style="display:flex; gap:24px; flex-wrap:wrap;">${binSimScoreMetricCardHtml(content)}</div></div>`;
         }
     } else if (viewKey === 'strings' || viewKey === 'file-strings') {
         const gridHeader = document.getElementById('grid-header');
@@ -989,18 +1005,14 @@ async function refreshData(appendArg = false, force = false, skipHeader = false)
         if (gridHeader) {
             const p = new URLSearchParams(params);
             gridHeader.innerHTML = `
-                <div style="padding: 24px; border-bottom: 1px solid var(--border); background: var(--bg); display: flex; flex-direction: column;">
+                <div class="fold-band" style="padding: 24px; border-bottom: 1px solid var(--border); background: var(--bg); display: flex; flex-direction: column;">
                     ${simFilterPillsHtml(p)}
                 </div>`;
         }
     } else if (viewKey === 'collections') {
         const gridHeader = document.getElementById('grid-header');
         if (gridHeader) {
-            renderHeroHeader(gridHeader, 'collections-hero-text',
-                'Collections group uploaded binaries and their analysis results. Upload new files to create or extend a collection, or open one below to explore its files, functions, and similarities.',
-                `<a href="/upload" onclick="Nav.openPath(this.href, event)" class="top-action-btn" style="background:var(--accent); color:var(--bg); padding:10px 20px; font-size:0.95rem; display:inline-flex; align-items:center; gap:8px; border-radius:8px; text-decoration:none; font-weight:600; width:fit-content;">
-                    <i class="fa-solid fa-cloud-arrow-up"></i> Upload Binaries
-                </a>`);
+            gridHeader.innerHTML = '';
         }
     } else if (viewKey === 'bin-clusters') {
         const gridHeader = document.getElementById('grid-header');
@@ -1010,7 +1022,7 @@ async function refreshData(appendArg = false, force = false, skipHeader = false)
             if (viewMode === 'table') {
                 const nodeType = p.get('node_type') || 'file';
                 gridHeader.innerHTML = `
-                    <div style="padding: 24px; border-bottom: 1px solid var(--border); background: var(--bg); display: flex; flex-direction: column;">
+                    <div class="fold-band" style="padding: 24px; border-bottom: 1px solid var(--border); background: var(--bg); display: flex; flex-direction: column;">
                         <div style="display: flex; gap: 24px; flex-wrap: wrap;">
                             ${binSimScoreMetricCardHtml(binSimScoreTypeTagsHtml(p))}
                             <div class="home-card" style="padding: 16px; min-width: 300px;">
@@ -1031,7 +1043,6 @@ async function refreshData(appendArg = false, force = false, skipHeader = false)
         const gridHeader = document.getElementById('grid-header');
         if (gridHeader) gridHeader.innerHTML = '';
     }
-    placeSearchArea();
 
     if (viewKey === 'clusters' || viewKey === 'bin-clusters') {
         const viewMode = params.get('view') || 'table';
@@ -1414,35 +1425,6 @@ function updateNavbarLinks(col) {
 }
 window.updateNavbarLinks = updateNavbarLinks;
 
-// Generic collapsible orientation header for views that otherwise drop the
-// user straight into an empty grid: one-line explainer + optional action
-// button(s), same collapse-on-scroll behavior as the bin-sim hero text.
-function renderHeroHeader(gridHeader, heroId, text, actionsHtml) {
-    gridHeader.innerHTML = `
-        <div style="padding: 24px; border-bottom: 1px solid var(--border); background: var(--bg); display: flex; flex-direction: column; gap: 16px;">
-            <div id="${heroId}" style="transition: max-height 0.3s ease, opacity 0.3s ease; overflow: hidden; max-height: 200px; opacity: 1;">
-                <p style="margin: 0; font-size: 0.95rem; color: var(--subtle); max-width: 800px; line-height: 1.5;">${text}</p>
-            </div>
-            ${actionsHtml || ''}
-        </div>
-    `;
-    const tableBodyWrap = document.getElementById('table-body-wrap');
-    if (!tableBodyWrap) return;
-    const listenerKey = heroId + 'ScrollListener';
-    if (window[listenerKey]) tableBodyWrap.removeEventListener('scroll', window[listenerKey]);
-    window[listenerKey] = function() {
-        const heroText = document.getElementById(heroId);
-        if (!heroText) return;
-        if (tableBodyWrap.scrollTop > 30) {
-            heroText.style.maxHeight = '0';
-            heroText.style.opacity = '0';
-        } else {
-            heroText.style.maxHeight = '200px';
-            heroText.style.opacity = '1';
-        }
-    };
-    tableBodyWrap.addEventListener('scroll', window[listenerKey], { passive: true });
-}
 
 // Bin-sim search filters: score type (Overall/Code/Library/Content) and node
 // type (File/Container) render as clickable tag pills -- same visual language
@@ -1649,7 +1631,9 @@ function syncSimFilterPills(p) {
 }
 
 function updateUI(viewKey, collection, params, route, force = false) {
-    showDashboardActions();
+    const listTools = document.getElementById('list-tools');
+    if (listTools) listTools.hidden = false;
+    applyFiltersState(viewKey);
     const routingState = getRoutingState();
     if (window.Breadcrumbs) {
         const segments = window.Breadcrumbs.generate(routingState, route);
@@ -1670,8 +1654,8 @@ function updateUI(viewKey, collection, params, route, force = false) {
     const chordView = document.getElementById('chord-view-container');
     const tableWrap = document.getElementById('table-wrap');
     const tableBodyWrap = document.getElementById('table-body-wrap');
-    const searchArea = document.getElementById('search-area');
     if (window.FileTree) FileTree.mount(viewKey === 'files');
+    setSearchList(viewKey, params);
 
     // Reset all special view containers and stop active processes
     if (gview) gview.style.display = 'none';
@@ -1682,7 +1666,6 @@ function updateUI(viewKey, collection, params, route, force = false) {
     if (document.getElementById('binary-similarity-container')) document.getElementById('binary-similarity-container').style.display = 'none';
     if (chordView) chordView.style.display = 'none';
     if (document.getElementById('binary-density-view-container')) document.getElementById('binary-density-view-container').style.display = 'none';
-    if (searchArea) searchArea.style.display = 'flex'; // Default to visible, specific views might hide it
 
     // Clear all autocomplete dropdowns to prevent leftovers from previous navigation
     document.querySelectorAll('.tag-autocomplete-dropdown').forEach(el => el.remove());
@@ -1729,8 +1712,6 @@ function updateUI(viewKey, collection, params, route, force = false) {
 
     if (navLink) navLink.classList.add('active');
 
-    // Titles
-    document.getElementById('view-title').innerText = route.title;
 
     // Side Collections Info
     const viewHistoryBtnContainer = document.querySelector('.view-history-container');
@@ -1741,13 +1722,10 @@ function updateUI(viewKey, collection, params, route, force = false) {
     // Toggle download buttons visibility
     const exportContainer = document.getElementById('export-dropdown-container');
     if (exportContainer) {
-        if (route.api) {
-            exportContainer.style.display = 'inline-block';
-        } else {
-            exportContainer.style.display = 'none';
-            if (typeof closeExportDropdown === 'function') closeExportDropdown();
-        }
+        exportContainer.hidden = !route.api;
+        exportContainer.open = false;
     }
+    setListActions(viewKey);
 
     const pool = window.getRoutingState ? window.getRoutingState().pool : null;
     if (col || pool) {
@@ -1850,44 +1828,34 @@ function updateUI(viewKey, collection, params, route, force = false) {
         let limitHtml = '';
 
         if (path === 'jobs') {
+            // Scope (this collection / all), pipelines open or shut, refresh, fleet pause.
+            const { pool } = getRoutingState();
+            const scoped = !!(pool || col);
+            const ctx = scoped || localStorage.getItem('lastPoolContext') || localStorage.getItem('lastCollectionContext');
+            const ctxLabel = (pool || localStorage.getItem('lastPoolContext')) ? 'Pool' : 'Collection';
             settingsHtml += `
-                    <div style="display:flex; align-items:center; gap:8px;">
-                        <input type="checkbox" id="job-auto-refresh" ${localStorage.getItem('jobAutoRefresh') !== 'false' ? 'checked' : ''} onchange="localStorage.setItem('jobAutoRefresh', this.checked)" style="cursor:pointer; vertical-align:middle;">
-                        <label for="job-auto-refresh" style="font-size:0.75rem; color:var(--text); cursor:pointer; font-weight:bold;">Auto-Refresh</label>
-                    </div>
-                    <button id="job-pause-toggle" class="view-btn" onclick="toggleJobPause()" title="Pause/resume all workers (fleet-wide)">…</button>`;
+                    ${ctx ? `<span class="ui-seg"><button aria-pressed="${scoped}" onclick="window.goToContextJobs()">${ctxLabel}</button><button aria-pressed="${!scoped}" onclick="window.goToAllJobs()">All</button></span>` : ''}
+                    <button class="ui-button icon" onclick="window.expandAllPipelines()" title="Expand all pipelines"><i class="fa-solid fa-expand"></i></button>
+                    <button class="ui-button icon" onclick="window.collapseAllPipelines()" title="Collapse all pipelines"><i class="fa-solid fa-compress"></i></button>
+                    <label class="ui-check" title="Refresh the list every few seconds"><input type="checkbox" class="ui-switch" id="job-auto-refresh" ${localStorage.getItem('jobAutoRefresh') !== 'false' ? 'checked' : ''} onchange="localStorage.setItem('jobAutoRefresh', this.checked)"> Auto</label>
+                    <button id="job-pause-toggle" class="ui-button" onclick="toggleJobPause()" title="Pause/resume all workers (fleet-wide)">…</button>`;
         } else {
             const viewMode = params.get('view') || 'table';
             const countLimit = params.get('limit') || (viewMode === 'graph' ? DEFAULT_GRAPH_LIMIT : DEFAULT_PAGE_LIMIT);
+            const seg = (fn, opts) => `<span class="ui-seg">${opts.map(([v, label]) =>
+                `<button class="view-btn" aria-pressed="${viewMode === v}" onclick="${fn}('${v}')">${label}</button>`).join('')}</span>`;
 
             if (path === 'function-similarity') {
-                settingsHtml += `
-                        <div class="view-toggle">
-                            <button class="view-btn ${viewMode === 'table' ? 'active' : ''}" onclick="switchSimView('table')">Table</button>
-                            <button class="view-btn ${viewMode === 'graph' ? 'active' : ''}" onclick="switchSimView('graph')">Graph</button>
-                        </div>`;
+                settingsHtml += seg('switchSimView', [['table', 'Table'], ['graph', 'Graph']]);
             } else if (path === 'binary-similarity') {
-                settingsHtml += `
-                        <div class="view-toggle">
-                            <button class="view-btn ${viewMode === 'table' ? 'active' : ''}" onclick="switchBinSimView('table')">Table</button>
-                            <button class="view-btn ${viewMode === 'graph' ? 'active' : ''}" onclick="switchBinSimView('graph')">Graph</button>
-                        </div>`;
+                settingsHtml += seg('switchBinSimView', [['table', 'Table'], ['graph', 'Graph']]);
             } else if (path === 'clusters') {
-                settingsHtml += `
-                        <div class="view-toggle">
-                            <button class="view-btn ${viewMode === 'table' ? 'active' : ''}" onclick="switchClusterView('table')">Table</button>
-                            <button class="view-btn ${viewMode === 'hierarchy' ? 'active' : ''}" onclick="switchClusterView('hierarchy')">Graph</button>
-                            <button class="view-btn ${viewMode === 'packing' ? 'active' : ''}" onclick="switchClusterView('packing')">Packing</button>
-                        </div>`;
+                settingsHtml += seg('switchClusterView', [['table', 'Table'], ['hierarchy', 'Graph'], ['packing', 'Packing']]);
             } else if (path === 'files' && window.FileTree) {
                 settingsHtml += FileTree.toolbarHtml(params);
+                if (window.NwayCompareDraft) settingsHtml += NwayCompareDraft.menu();
             } else if (path === 'bin-clusters') {
-                settingsHtml += `
-                        <div class="view-toggle">
-                            <button class="view-btn ${viewMode === 'table' ? 'active' : ''}" onclick="switchBinClusterView('table')">Table</button>
-                            <button class="view-btn ${viewMode === 'hierarchy' ? 'active' : ''}" onclick="switchBinClusterView('hierarchy')">Graph</button>
-                            <button class="view-btn ${viewMode === 'packing' ? 'active' : ''}" onclick="switchBinClusterView('packing')">Packing</button>
-                        </div>`;
+                settingsHtml += seg('switchBinClusterView', [['table', 'Table'], ['hierarchy', 'Graph'], ['packing', 'Packing']]);
             }
 
             // The limit reads as a fact about the result set, so it lives in the
@@ -2184,32 +2152,6 @@ ${showExtraFileCols() ? `                        <th><input type="text" id="flt-
                 if (pview) pview.style.display = 'none';
             }
 
-            // Search Bar building
-            if (searchArea) {
-                if (path === 'files') {
-                    searchArea.innerHTML = `<div class="filter-bar">${window.FileTree ? FileTree.queryBarHtml(p) : ''}${window.NwayCompareDraft ? NwayCompareDraft.buttons() : ''}</div>`;
-                } else if (path === 'functions') {
-                    const fileMd5 = p.get('file_md5');
-                    const callGraphBtn = fileMd5 ? `<a class="btn-action" onclick="Nav.openPath('/collections/${encodeURIComponent(p.get('collection'))}/files/${encodeURIComponent(fileMd5)}/functions', event, { title: 'Call Graph: ${fileMd5}', type: 'call_graph' })" style="color:var(--accent); margin-left:10px; padding: 6px 12px; border:1px solid var(--accent); border-radius:4px; font-size:0.8rem; cursor:pointer;">View File Call Graph 🕸️</a>` : '';
-                    searchArea.innerHTML = `<div class="filter-bar" style="gap:20px"><div style="display:flex; gap:10px; align-items:center;"><div class="search-input-wrapper"><input type="text" id="func-search-input" placeholder="Search by keywords..." autofocus value="${escapeAttr(p.get('q') || '')}" onchange="debouncedSearch(applyAdvancedFuncSearch)" onkeydown="handleFilterKey(event, applyAdvancedFuncSearch)"><i class="fa-solid fa-magnifying-glass search-icon-btn" onclick="applyAdvancedFuncSearch()" title="Search"></i></div>${callGraphBtn}</div></div>`;
-                } else if (path === 'features-global') {
-                    searchArea.innerHTML = `<div class="filter-bar" style="gap:20px"><div style="display:flex; gap:10px; align-items:center;"><div class="search-input-wrapper"><input type="text" id="feature-search-input" placeholder="Search by keywords..." autofocus value="${escapeAttr(p.get('q') || '')}" onchange="debouncedSearch(applyAdvancedFeatureSearch)" onkeydown="handleFilterKey(event, applyAdvancedFeatureSearch)"><i class="fa-solid fa-magnifying-glass search-icon-btn" onclick="applyAdvancedFeatureSearch()" title="Search"></i></div></div></div>`;
-                } else if (path === 'strings' || path === 'file-strings') {
-                    searchArea.innerHTML = `<div class="filter-bar"><div class="search-input-wrapper"><input type="text" id="strings-search-input" placeholder="Search strings (use * for glob)..." autofocus value="${escapeAttr(p.get('q') || '')}" onchange="debouncedSearch(applyStringsSearch)" onkeydown="handleFilterKey(event, applyStringsSearch)"><i class="fa-solid fa-magnifying-glass search-icon-btn" onclick="applyStringsSearch()" title="Search"></i></div></div>`;
-                } else if (path === 'function-similarity') {
-                    searchArea.innerHTML = `<div class="filter-bar" style="gap:20px"><div style="display:flex; gap:10px; align-items:center;"><div class="search-input-wrapper"><input type="text" id="sim-search-input" placeholder="Search by keywords..." autofocus value="${escapeAttr(p.get('q') || '')}" onchange="debouncedSearch(applySimSearch)" onkeydown="handleFilterKey(event, applySimSearch)"><i class="fa-solid fa-magnifying-glass search-icon-btn" onclick="applySimSearch()" title="Search"></i></div></div></div>`;
-                } else if (path === 'clusters') {
-                    searchArea.innerHTML = `<div class="filter-bar"><div class="search-input-wrapper"><input type="text" id="cluster-search-input" placeholder="Search by keywords..." autofocus value="${escapeAttr(p.get('q') || '')}" onchange="debouncedSearch(applyClusterSearch)" onkeydown="handleFilterKey(event, applyClusterSearch)"><i class="fa-solid fa-magnifying-glass search-icon-btn" onclick="applyClusterSearch()" title="Search"></i></div></div>`;
-                } else if (path === 'bin-clusters') {
-                    searchArea.innerHTML = `<div class="filter-bar"><div class="search-input-wrapper"><input type="text" id="bin-cluster-search-input" placeholder="Search by keywords..." autofocus value="${escapeAttr(p.get('q') || '')}" onchange="debouncedSearch(applyBinClusterSearch)" onkeydown="handleFilterKey(event, applyBinClusterSearch)"><i class="fa-solid fa-magnifying-glass search-icon-btn" onclick="applyBinClusterSearch()" title="Search"></i></div></div>`;
-                } else if (path === 'binary-similarity') {
-                    searchArea.innerHTML = `<div class="filter-bar" style="gap:20px"><div style="display:flex; gap:10px; align-items:center;"><div class="search-input-wrapper"><input type="text" id="bsim-search-input" placeholder="Search similarities by keywords..." autofocus value="${escapeAttr(p.get('q') || '')}" onchange="debouncedSearch(applyBinSimSearch)" onkeydown="handleFilterKey(event, applyBinSimSearch)"><i class="fa-solid fa-magnifying-glass search-icon-btn" onclick="applyBinSimSearch()" title="Search"></i></div></div></div>`;
-                } else if (path === 'collections') {
-                    searchArea.innerHTML = `<div class="filter-bar"><div class="search-input-wrapper"><input type="text" id="collection-search-input" placeholder="Search collections by name..." autofocus value="${escapeAttr(p.get('q') || '')}" onchange="debouncedSearch(applyCollectionSearch)" onkeydown="handleFilterKey(event, applyCollectionSearch)"><i class="fa-solid fa-magnifying-glass search-icon-btn" onclick="applyCollectionSearch()" title="Search"></i></div></div>`;
-                } else if (path === 'pools') {
-                    searchArea.innerHTML = `<div class="filter-bar"><div class="search-input-wrapper"><input type="text" id="pool-search-input" placeholder="Search pools by name, id, collection..." autofocus value="${escapeAttr(p.get('q') || '')}" onchange="debouncedSearch(applyPoolSearch)" onkeydown="handleFilterKey(event, applyPoolSearch)"><i class="fa-solid fa-magnifying-glass search-icon-btn" onclick="applyPoolSearch()" title="Search"></i></div></div>`;
-                } else { searchArea.innerHTML = ''; }
-            }
         } else {
             if (settingsEl) settingsEl.style.display = 'none';
         }
@@ -2219,18 +2161,6 @@ ${showExtraFileCols() ? `                        <th><input type="text" id="flt-
         const syncInput = (id, paramName) => { const el = document.getElementById(id); if (el) el.value = p.get(paramName) || ''; };
         const syncSelect = (id, paramName, defaultVal = '') => { const el = document.getElementById(id); if (el) el.value = p.get(paramName) || defaultVal; };
  
-        // Sync main search bars
-        syncInput('file-search-input', 'q');
-        syncInput('func-search-input', 'q');
-        syncInput('feature-search-input', 'q');
-        syncInput('strings-search-input', 'q');
-        syncInput('sim-search-input', 'q');
-        syncInput('cluster-search-input', 'q');
-        syncInput('bin-cluster-search-input', 'q');
-        syncInput('bsim-search-input', 'q');
-        syncInput('collection-search-input', 'q');
-        syncInput('pool-search-input', 'q');
-
         // Sync view settings
         const limitEl = document.getElementById('sim-limit');
         if (limitEl) limitEl.value = p.get('limit') || (p.get('view') === 'graph' ? DEFAULT_GRAPH_LIMIT : DEFAULT_PAGE_LIMIT);
@@ -2294,7 +2224,8 @@ ${showExtraFileCols() ? `                        <th><input type="text" id="flt-
             const btnModeMatch = onclickStr.match(/switch.*View\('([^']+)'\)/);
             if (btnModeMatch) {
                 const btnMode = btnModeMatch[1];
-                btn.classList.toggle('active', btnMode === viewMode);
+                if (btn.hasAttribute('aria-pressed')) btn.setAttribute('aria-pressed', String(btnMode === viewMode));
+                else btn.classList.toggle('active', btnMode === viewMode);
             }
         });
 
@@ -2399,17 +2330,8 @@ ${showExtraFileCols() ? `                        <th><input type="text" id="flt-
         });
     }
 
-    // Automatically focus the active search input ONLY when switching views
-    const searchInput = searchArea.querySelector('input[type="text"]');
-    if (pathChanged && searchInput) {
-        searchInput.focus();
-        // Move cursor to end if there's text
-        const val = searchInput.value;
-        if (val) {
-            searchInput.value = '';
-            searchInput.value = val;
-        }
-    } else if (currentFocusId) {
+    renderFilterBox();
+    if (currentFocusId) {
         // Restore focus and selection after re-render if it was the search bar
         const focusedEl = document.getElementById(currentFocusId);
         if (focusedEl) {
@@ -2484,7 +2406,7 @@ function applyAdvancedFuncSearch() {
     if (filterDebounceTimer) clearTimeout(filterDebounceTimer);
     const { viewKey, params } = getRoutingState();
 
-    const globalQ = document.getElementById('func-search-input')?.value;
+    const globalQ = SearchPalette.listValue();
     if (globalQ?.trim()) params.set('q', globalQ.trim()); else params.delete('q');
 
     const nameFlt = document.getElementById('flt-func-name')?.value;
@@ -2589,7 +2511,7 @@ function applySimSearch() {
     const minFeatures = document.getElementById('flt-func-min-features')?.value;
     const crossBinary = document.getElementById('sim-cross-binary')?.value;
     const matchMode = document.getElementById('sim-match-mode')?.value;
-    const globalQ = document.getElementById('sim-search-input')?.value;
+    const globalQ = SearchPalette.listValue();
     const lang = document.getElementById('flt-func-language')?.value;
     const countLimit = document.getElementById('sim-limit')?.value;
 
@@ -2666,7 +2588,7 @@ function applyAdvancedFileSearch() {
     if (filterDebounceTimer) clearTimeout(filterDebounceTimer);
     const { viewKey, params } = getRoutingState();
 
-    const globalQ = document.getElementById('file-search-input')?.value;
+    const globalQ = SearchPalette.listValue();
     if (globalQ?.trim()) params.set('q', globalQ.trim()); else params.delete('q');
 
     const nameFlt = document.getElementById('flt-file-name')?.value;
@@ -2817,7 +2739,7 @@ function applyStringsSearch() {
     if (filterDebounceTimer) clearTimeout(filterDebounceTimer);
     const { viewKey, params } = getRoutingState();
     const set = (name, val) => { if (val && String(val).trim()) params.set(name, String(val).trim()); else params.delete(name); };
-    set('q', document.getElementById('strings-search-input')?.value);
+    set('q', SearchPalette.listValue());
     set('section', document.getElementById('flt-str-section')?.value);
     set('min_length', document.getElementById('flt-str-minlen')?.value);
     set('tag', document.getElementById('flt-str-tag')?.value);
@@ -2852,7 +2774,7 @@ function stringsBandHtml(p) {
             <div style="display:flex; flex-wrap:wrap; gap:8px;">${pills}</div>
         </div>`;
     }).join('');
-    return `<div style="padding:24px; border-bottom:1px solid var(--border); background:var(--bg); display:flex; flex-direction:column;"><div style="display:flex; gap:24px; flex-wrap:wrap;">${cards}</div></div>`;
+    return `<div class="fold-band" style="padding:24px; border-bottom:1px solid var(--border); background:var(--bg); display:flex; flex-direction:column;"><div style="display:flex; gap:24px; flex-wrap:wrap;">${cards}</div></div>`;
 }
 
 function setStringsPill(param, value) {
@@ -2868,7 +2790,7 @@ function applyAdvancedFeatureSearch() {
     if (filterDebounceTimer) clearTimeout(filterDebounceTimer);
     const { viewKey, params } = getRoutingState();
 
-    const globalQ = document.getElementById('feature-search-input')?.value;
+    const globalQ = SearchPalette.listValue();
     if (globalQ?.trim()) params.set('q', globalQ.trim()); else params.delete('q');
 
     const hashFlt = document.getElementById('flt-feat-hash')?.value;
@@ -3635,7 +3557,6 @@ function refreshClusterCards() {
 window.addEventListener('load', () => {
 
     const { collection, viewKey, pool } = getRoutingState();
-    updateNavVisibility(collection);
 
     if (window.location.hash && (window.location.pathname === '/' || window.location.pathname === '')) {
         // Migration for users with bookmarks
@@ -3966,15 +3887,6 @@ window.addEventListener('load', () => {
     }, 3000);
 });
 
-function updateNavVisibility(collection) {
-    const { pool } = getRoutingState();
-    const navItems = ['nav-batches', 'nav-files', 'nav-functions', 'nav-features-global', 'nav-function-similarity', 'nav-clusters', 'nav-bin-clusters', 'nav-binary-similarity', 'nav-chord-map'];
-    navItems.forEach(id => {
-        const el = document.getElementById(id);
-        if (el) el.style.display = (collection || pool) ? 'flex' : 'none';
-    });
-}
-
 function renderClusters(items) {
     const { collection } = getRoutingState();
     return items.map(c => {
@@ -4061,7 +3973,7 @@ function applyClusterSearch() {
     if (filterDebounceTimer) clearTimeout(filterDebounceTimer);
     const { viewKey, params } = getRoutingState();
 
-    const globalQ = document.getElementById('cluster-search-input')?.value;
+    const globalQ = SearchPalette.listValue();
     if (globalQ?.trim()) params.set('q', globalQ.trim()); else params.delete('q');
 
     const cid = document.getElementById('flt-cluster-id')?.value;
@@ -4120,7 +4032,7 @@ function applyCollectionSearch() {
     if (filterDebounceTimer) clearTimeout(filterDebounceTimer);
     const { viewKey, params } = getRoutingState();
 
-    _setOrDel(params, 'q', document.getElementById('collection-search-input')?.value);
+    _setOrDel(params, 'q', SearchPalette.listValue());
     _setOrDel(params, 'name', document.getElementById('flt-coll-name')?.value);
     _setOrDel(params, 'min_batches', document.getElementById('flt-coll-min-batches')?.value);
     _setOrDel(params, 'max_batches', document.getElementById('flt-coll-max-batches')?.value);
@@ -4143,7 +4055,7 @@ function applyPoolSearch() {
     if (filterDebounceTimer) clearTimeout(filterDebounceTimer);
     const { viewKey, params } = getRoutingState();
 
-    _setOrDel(params, 'q', document.getElementById('pool-search-input')?.value);
+    _setOrDel(params, 'q', SearchPalette.listValue());
     _setOrDel(params, 'id', document.getElementById('flt-pool-id')?.value);
     _setOrDel(params, 'name', document.getElementById('flt-pool-name')?.value);
     _setOrDel(params, 'sync_status', document.getElementById('flt-pool-status')?.value);
@@ -4281,7 +4193,7 @@ function applyBinClusterSearch() {
     if (filterDebounceTimer) clearTimeout(filterDebounceTimer);
     const { viewKey, params } = getRoutingState();
 
-    const globalQ = document.getElementById('bin-cluster-search-input')?.value;
+    const globalQ = SearchPalette.listValue();
     if (globalQ?.trim()) params.set('q', globalQ.trim()); else params.delete('q');
     
     const scoreType = document.getElementById('bsim-score-type')?.value;
@@ -4688,15 +4600,12 @@ window.renameBinCluster = renameBinCluster;
 window.refreshData = refreshData;
 window.clearFilters = clearFilters;
 window.resetColumnWidths = resetColumnWidths;
-window.toggleFilterActionsDropdown = toggleFilterActionsDropdown;
-window.closeFilterActionsDropdown = closeFilterActionsDropdown;
 window.addNotIgnoreFilters = addNotIgnoreFilters;
 window.toggleSort = toggleSort;
 window.applySearch = applySearch;
 window.switchSimView = switchSimView;
 window.debouncedSearch = debouncedSearch;
 window.handleFilterKey = handleFilterKey;
-window.toggleHeader = toggleHeader;
 window.toggleFilters = toggleFilters;
 window.seeSimilarFromCode = seeSimilarFromCode;
 
@@ -5239,9 +5148,6 @@ document.addEventListener('click', (e) => {
     if (!e.target.closest('.history-dropdown-container') && !e.target.closest('.view-history-container') && !e.target.closest('#history-flyout')) {
         closeAllHistoryDropdowns();
     }
-    if (!e.target.closest('.export-dropdown-container')) {
-        closeExportDropdown();
-    }
 });
 
 // --- Graph Settings Sync ---
@@ -5321,24 +5227,6 @@ function downloadSearchResults(format) {
     document.body.removeChild(link);
 }
 window.downloadSearchResults = downloadSearchResults;
-
-function toggleExportDropdown(e) {
-    if (e) e.stopPropagation();
-    const dropdown = document.getElementById('export-dropdown');
-    if (!dropdown) return;
-    if (dropdown.style.display === 'none' || !dropdown.style.display) {
-        dropdown.style.display = 'block';
-    } else {
-        dropdown.style.display = 'none';
-    }
-}
-window.toggleExportDropdown = toggleExportDropdown;
-
-function closeExportDropdown() {
-    const dropdown = document.getElementById('export-dropdown');
-    if (dropdown) dropdown.style.display = 'none';
-}
-window.closeExportDropdown = closeExportDropdown;
 
 async function refreshFunctionRow(funcId) {
     const row = document.querySelector(`.sim-row[data-id="${funcId}"]`);

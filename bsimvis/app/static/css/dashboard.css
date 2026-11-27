@@ -1362,40 +1362,11 @@ body.sidebar-collapsed .nav-collection-container {
     justify-content: center;
 }
 
-#search-area {
-    display: flex;
-    transition: max-height 0.4s cubic-bezier(0.4, 0, 0.2, 1), margin 0.4s ease, opacity 0.3s ease, padding 0.4s ease;
-    max-height: 500px;
-    max-width: 50%;
-}
-
-#search-area .filter-bar {
-    margin: 0;
-    padding: 0;
-    flex: 1;
-}
-
-#search-area .filter-bar > div {
-    flex: 1;
-}
-
-#search-area .search-input-wrapper {
-    flex: 1;
-}
-
-body.header-collapsed .header {
-    max-height: 0 !important;
-    margin-bottom: 0 !important;
-    padding-top: 0 !important;
-    padding-bottom: 0 !important;
-    opacity: 0;
-    pointer-events: none;
-    overflow: hidden;
-}
-
 body.filters-collapsed .filter-row {
     display: none !important;
 }
+/* Card bands (bin-sim, clusters, func-sim, strings) fold behind the same filter box. */
+body.filters-collapsed #grid-header > .fold-band { display: none; }
 
 /* Sidebar Toggle Button */
 #sidebar-toggle {
@@ -3374,8 +3345,13 @@ html.light-theme .nway-num { background: hsl(var(--h, 195) 62% var(--ll, 44%)); 
 .more-menu-list .ui-button.danger { color: #f87171; }
 .ui-button.hdr-btn.danger { color: #f87171; border-color: rgba(248, 113, 113, 0.45); }
 .ui-button.hdr-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-body.has-entity-tabs .header-top > div:has(> #view-title) { display: none !important; }
 
+/* Top bar: menu + crumbs left; search, Refresh, gear right. One row at every width. */
+#breadcrumbs-container { display: flex; align-items: center; gap: 12px; padding: 8px 15px; margin-bottom: 12px; min-height: 48px; box-sizing: border-box; background: rgba(255,255,255,0.02); border-bottom: 1px solid var(--border); border-radius: 6px; }
+.topbar-left { display: flex; align-items: center; gap: 12px; flex: 1 1 auto; min-width: 0; }
+.topbar-left > #breadcrumbs-list { min-width: 0; overflow: hidden; }
+.topbar-left .breadcrumb { flex-wrap: nowrap; }
+.topbar-right { display: flex; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 0; justify-content: flex-end; }
 /* Global menu: the logo button in the breadcrumb row */
 .global-menu > summary { gap: 8px; height: 32px; padding: 0 10px; }
 .global-menu > summary img { height: 20px; width: 20px; }
@@ -3392,15 +3368,6 @@ body.has-entity-tabs .header-top > div:has(> #view-title) { display: none !impor
 /* The clearable wrapper JS adds around the input must fill the bar, so the icon sits at the right edge */
 .search-input-wrapper > .filter-clearable { flex: 1; display: flex; min-width: 0; }
 
-/* Search box shares the filter-card band: fixed to its top-right corner, cards wrap in the space left of it */
-#grid-header .has-search-slot { position: relative; padding-right: 336px; flex-wrap: nowrap !important; gap: 12px !important; }
-#grid-header .has-search-slot > .home-card { flex: 0 1 auto; }
-#grid-header .has-search-slot > #search-area { position: absolute; top: 0; right: 0; width: 320px; max-width: none; margin: 0 !important; }
-.header:not(:has(#search-area)) { display: none; }
-@media (max-width: 1100px) {
-    #grid-header .has-search-slot { padding-right: 0; flex-wrap: wrap !important; }
-    #grid-header .has-search-slot > #search-area { position: static; width: 100%; flex-basis: 100%; }
-}
 
 /* ---- N-way function view (nway_function.js) ---- */
 .nway-fnlink { float: left; margin: 1px 8px 0 0; padding: 0 8px; border: 1px solid var(--border); border-radius: 5px; color: var(--accent); font-size: 0.74rem; text-decoration: none; }

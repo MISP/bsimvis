@@ -113,13 +113,6 @@ html.light-theme {
 }
 
 /* ── Breadcrumb ───────────────────────────────────────────── */
-#breadcrumbs-container {
-    background: transparent;
-    border-bottom: none;
-    padding: 0 0 8px 0;
-    margin: 0;
-}
-
 .breadcrumb {
     display: flex;
     align-items: center;

@@ -1155,7 +1155,7 @@ async function refreshData(appendArg = false, force = false, skipHeader = false)
         if (myGen !== _refreshGeneration) return;
         if (clusterMode && data.has_clusters === false) {
             // Nothing is clustered here: show the archive view instead.
-            FileTree.noClusters(collection);
+            FileTree.noClusters(collection, params);
             return refreshData(appendArg, force, skipHeader);
         }
 

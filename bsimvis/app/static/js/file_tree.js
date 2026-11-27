@@ -294,15 +294,26 @@ window.FileTree = {
 
     /** 'cluster' (default) or 'archive'; pools and cluster-less collections are archive. */
     mode(params) {
-        const pool = window.getRoutingState ? getRoutingState().pool : null;
-        // _collection is only set once clusters render, so a never-clustered page needs the route's.
-        const coll = params.get('collection') || (window.getRoutingState && getRoutingState().collection) || this._collection;
-        if (params.get('group') === 'archive' || pool || this._noClusters.has(coll)) return 'archive';
-        return 'cluster';
+        if (!this.wantsClusters(params)) return 'archive';
+        return this._noClusters.has(this._noKey(params)) ? 'archive' : 'cluster';
     },
 
-    noClusters(collection) {
-        this._noClusters.add(collection);
+    /** Cluster grouping was asked for (it may still fall back to archives). */
+    wantsClusters(params) {
+        const pool = window.getRoutingState ? getRoutingState().pool : null;
+        return params.get('group') !== 'archive' && !pool;
+    },
+
+    // One fallback per axis and node type: a collection without code-axis or
+    // archive clusters can still have overall file clusters.
+    _noKey(params, collection) {
+        // _collection is only set once clusters render, so a never-clustered page needs the route's.
+        const coll = collection || params.get('collection') || (window.getRoutingState && getRoutingState().collection) || this._collection;
+        return `${coll}|${params.get('group_axis') || 'code'}|${params.get('group_nodes') || 'file'}`;
+    },
+
+    noClusters(collection, params) {
+        this._noClusters.add(this._noKey(params, collection));
     },
 
     /** Query for /api/file/search/by_cluster from the page's params. */
@@ -329,56 +340,57 @@ window.FileTree = {
 
     _toolbarInner(params) {
         const mode = this.mode(params);
+        const want = this.wantsClusters(params);
         const axis = params.get('group_axis') || 'code';
         const nodes = params.get('group_nodes') || 'file';
         const layout = this.layout();
         const types = window.BinSimScoreTypes || {};
-        const seg = items => `<div class="ft-seg">${items.join('')}</div>`;
-        const btn = (on, onclick, icon, label, title, style = '') =>
-            `<button class="ft-seg-btn${on ? ' active' : ''}" onclick="${onclick}" title="${escapeAttr(title)}"${style ? ` style="${style}"` : ''}>
-                <i class="${icon}"></i>${label ? `<span>${label}</span>` : ''}</button>`;
+        const btn = (on, onclick, icon, title) =>
+            `<button class="ft-seg-btn${on ? ' active' : ''}" onclick="${onclick}" title="${escapeAttr(title)}"><i class="${icon}"></i></button>`;
+        const layouts = `<div class="ft-seg">${this.LAYOUTS.map(([k, icon, title]) => btn(layout === k, `FileTree.setLayout('${k}')`, icon, title)).join('')}</div>`;
 
-        const layouts = seg(this.LAYOUTS.map(([k, icon, title]) => btn(layout === k, `FileTree.setLayout('${k}')`, icon, '', title)));
-        const group = seg([
-            btn(mode === 'archive', "FileTree.setParam('group', 'archive')", 'fa-solid fa-box-archive', 'Archives',
-                'Nest every result under the archives and packed binaries it came out of'),
-            btn(mode === 'cluster', "FileTree.setParam('group', '')", 'fa-solid fa-circle-nodes', 'Clusters',
-                'Show the most relevant clusters first, with the sub-clusters and files inside'),
-        ]);
-        let modeControls;
-        if (mode === 'cluster') {
-            modeControls = seg(this.AXES.map(a => {
-                const meta = types[a === 'overall' ? 'score' : `score_${a}`] || {};
-                return btn(axis === a, `FileTree.setParam('group_axis', '${a}')`, meta.icon || 'fa-solid fa-layer-group', '',
-                    `Group by ${meta.label || a} clusters`, `--ft-axis:${meta.color || 'var(--accent)'}`);
-            })) + seg([
-                btn(nodes === 'file', "FileTree.setParam('group_nodes', '')", 'fa-regular fa-file', '', 'Group files by their file clusters'),
-                btn(nodes === 'container', "FileTree.setParam('group_nodes', 'container')", 'fa-solid fa-box-archive', '', 'Group archives by their archive clusters'),
-            ]);
-        } else {
-            modeControls = seg([
-                btn(false, 'FileTree.setAllOpen(true)', 'fa-solid fa-angles-down', '', 'Expand every archive'),
-                btn(false, 'FileTree.setAllOpen(false)', 'fa-solid fa-angles-up', '', 'Collapse every archive'),
-            ]);
+        // Everything else sits behind one menu so the tabs row keeps its room.
+        const row = (on, onclick, icon, label, title = '') =>
+            `<button class="menu-row" aria-pressed="${!!on}" onclick="${onclick}"${title ? ` title="${escapeAttr(title)}"` : ''}>
+                <i class="${icon}"></i>${escapeHtml(label)}${on ? '<i class="fa-solid fa-check end"></i>' : ''}</button>`;
+        const set = (k, v) => `FileTree.setParam('${k}', '${v}')`;
+        const axisMeta = a => types[a === 'overall' ? 'score' : `score_${a}`] || {};
+        const axisLabel = a => axisMeta(a).label || a;
+        const parts = ['<div class="menu-label">Group</div>',
+            row(!want, set('group', 'archive'), 'fa-solid fa-box-archive', 'Archives', 'Nest every result under the archives and packed binaries it came out of'),
+            row(want, set('group', ''), 'fa-solid fa-circle-nodes', 'Clusters', 'Show the most relevant clusters first, with the sub-clusters and files inside')];
+        if (want) {
+            parts.push('<div class="menu-label">Axis</div>', ...this.AXES.map(a => row(axis === a, set('group_axis', a),
+                axisMeta(a).icon || 'fa-solid fa-layer-group', axisLabel(a), `Group by ${axisLabel(a)} clusters`)));
+            parts.push('<div class="menu-label">Cluster</div>',
+                row(nodes === 'file', set('group_nodes', ''), 'fa-regular fa-file', 'Files', 'Group files by their file clusters'),
+                row(nodes === 'container', set('group_nodes', 'container'), 'fa-solid fa-box-archive', 'Archives', 'Group archives by their archive clusters'));
         }
-        const sortBy = params.get('sort_by') || 'file_name';
-        const order = params.get('sort_order') || 'asc';
-        const csort = params.get('cluster_sort') || 'relevance';
-        const sort = mode === 'cluster' ? `<div class="ft-seg ft-sort" title="Order of the clusters">
-            <select onchange="FileTree.setParam('cluster_sort', this.value === 'relevance' ? '' : this.value)">
-                ${[['relevance', 'Relevance'], ['size', 'Size'], ['cohesion', 'Cohesion']].map(([v, l]) =>
-                    `<option value="${v}"${v === csort ? ' selected' : ''}>${l}</option>`).join('')}
-            </select></div>` : `<div class="ft-seg ft-sort" title="Sort">
-            <select onchange="FileTree.setParam('sort_by', this.value)">
-                ${[['file_name', 'Name'], ['function_count', 'Functions'], ['entry_date', 'Added']].map(([v, l]) =>
-                    `<option value="${v}"${v === sortBy ? ' selected' : ''}>${l}</option>`).join('')}
-            </select>
-            ${btn(false, `FileTree.setParam('sort_order', '${order === 'asc' ? 'desc' : 'asc'}')`,
-                `fa-solid fa-arrow-${order === 'asc' ? 'up-short-wide' : 'down-wide-short'}`, '', order === 'asc' ? 'Ascending' : 'Descending')}
-        </div>`;
-        const extra = layout === 'table' ? seg([btn(this.extraCols(), `FileTree.setExtraCols(${!this.extraCols()})`, 'fa-solid fa-hashtag', 'MD5',
-            this.extraCols() ? 'Hide the MD5 and batch columns' : 'Show the MD5 and batch columns')]) : '';
-        return `${layouts}${group}${modeControls}${sort}${extra}`;
+        if (mode === 'cluster') {
+            const csort = params.get('cluster_sort') || 'relevance';
+            parts.push('<div class="menu-label">Order</div>', ...[['relevance', 'Relevance'], ['size', 'Size'], ['cohesion', 'Cohesion']]
+                .map(([v, l]) => row(v === csort, set('cluster_sort', v === 'relevance' ? '' : v), 'fa-solid fa-arrow-down-wide-short', l)));
+        } else {
+            const sortBy = params.get('sort_by') || 'file_name';
+            const order = params.get('sort_order') || 'asc';
+            parts.push('<div class="menu-label">Sort</div>', ...[['file_name', 'Name'], ['function_count', 'Functions'], ['entry_date', 'Added']]
+                .map(([v, l]) => row(v === sortBy, set('sort_by', v), 'fa-solid fa-arrow-down-wide-short', l)),
+                row(false, set('sort_order', order === 'asc' ? 'desc' : 'asc'), `fa-solid fa-arrow-${order === 'asc' ? 'up-short-wide' : 'down-wide-short'}`,
+                    order === 'asc' ? 'Ascending' : 'Descending', 'Flip the order'),
+                '<hr>', row(false, 'FileTree.setAllOpen(true)', 'fa-solid fa-angles-down', 'Expand all'),
+                row(false, 'FileTree.setAllOpen(false)', 'fa-solid fa-angles-up', 'Collapse all'));
+        }
+        if (layout === 'table') parts.push('<hr>', row(this.extraCols(), `FileTree.setExtraCols(${!this.extraCols()})`, 'fa-solid fa-hashtag', 'MD5 columns', 'Show the MD5 and batch columns'));
+
+        // A cluster pick with no such clusters shows archives; say so on the button.
+        const fell = want && mode === 'archive';
+        const label = want ? `${axisLabel(axis)}${nodes === 'container' ? ' archive' : ''} clusters` : 'Archives';
+        const tip = fell ? `No ${label.toLowerCase()} here: showing archives. Pick another axis or build clusters.` : 'Grouping and order';
+        const menu = `<details class="more-menu"><summary class="ui-button" title="${escapeAttr(tip)}">
+                <i class="fa-solid ${want ? 'fa-circle-nodes' : 'fa-box-archive'}"></i>${escapeHtml(label)}${fell ? ' <i class="fa-solid fa-triangle-exclamation"></i>' : ''}
+                <i class="fa-solid fa-chevron-down"></i></summary>
+            <div class="more-menu-list" onclick="if (event.target.closest('button')) this.closest('details').removeAttribute('open')">${parts.join('')}</div></details>`;
+        return `${layouts}${menu}`;
     },
 
     /** Open or close every archive band / cluster group at once. Folds stay as they are. */

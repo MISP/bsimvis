@@ -2426,10 +2426,6 @@ body.filters-collapsed #fb-panel { display: none; }
 .ft-seg-btn:hover { color:var(--text); background:var(--hover); }
 .ft-seg-btn.active { color:var(--ft-axis); background:color-mix(in srgb, var(--ft-axis) 15%, transparent); }
 .ft-seg-btn:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
-.ft-sort select {
-    background:none; border:none; border-right:1px solid var(--border); color:var(--text);
-    font-size:0.75rem; padding:0 8px; outline:none; cursor:pointer;
-}
 
 .fb-chip {
     display:inline-flex; align-items:center; gap:5px; max-width:320px; white-space:nowrap;

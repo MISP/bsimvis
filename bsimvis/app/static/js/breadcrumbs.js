@@ -44,6 +44,7 @@ window.Breadcrumbs = {
             if (!r.ok) return;
             const d = await r.json();
             this.setPoolName(id, d.name || id);
+            this.refresh();
         } catch(e) {}
         delete this.poolNameCache.__loading[id];
     },
@@ -58,7 +59,6 @@ window.Breadcrumbs = {
         if (viewKey !== 'collections' && viewKey !== 'pools' && viewKey !== 'pool-detail' && viewKey !== 'collection-detail' && (collection || routingState.pool)) {
             const pool = routingState.pool;
             const rawCollection = stripPoolPrefix(collection);
-            const prefix = window.location.pathname.startsWith('/pool/') ? 'pool' : 'pools';
             if (pool) {
                 segments.push({
                     label: 'Pools',
@@ -68,13 +68,13 @@ window.Breadcrumbs = {
                 this.ensurePoolName(pool);
                 segments.push({
                     label: this.getPoolLabel(pool),
-                    url: `/${prefix}/${encodeURIComponent(pool)}`,
+                    url: `/pools/${encodeURIComponent(pool)}`,
                     icon: 'fa-solid fa-diagram-project'
                 });
                 if (rawCollection) {
                     segments.push({
                         label: rawCollection,
-                        url: `/${prefix}/${encodeURIComponent(pool)}/collections/${encodeURIComponent(rawCollection)}`,
+                        url: `/pools/${encodeURIComponent(pool)}/collections/${encodeURIComponent(rawCollection)}`,
                         icon: 'fa-solid fa-layer-group'
                     });
                 }
@@ -93,6 +93,9 @@ window.Breadcrumbs = {
         }
 
         switch (viewKey) {
+            case 'home':
+                segments.push({ label: 'Home', url: '/', icon: 'fa-solid fa-house' });
+                break;
             case 'collections':
                 segments.push({
                     label: 'Collections',
@@ -221,18 +224,23 @@ window.Breadcrumbs = {
                 }
                 break;
             case 'collection-detail':
-                segments.push({
-                    label: 'Collections',
-                    url: '/collections',
-                    icon: 'fa-solid fa-layer-group'
-                });
+                if (routingState.pool) {
+                    segments.push({ label: 'Pools', url: '/pools', icon: 'fa-solid fa-diagram-project' });
+                    this.ensurePoolName(routingState.pool);
+                    segments.push({ label: this.getPoolLabel(routingState.pool), url: `/pools/${encodeURIComponent(routingState.pool)}`, icon: 'fa-solid fa-diagram-project' });
+                } else {
+                    segments.push({ label: 'Collections', url: '/collections', icon: 'fa-solid fa-layer-group' });
+                }
                 if (collection) {
                     segments.push({
                         label: stripPoolPrefix(collection),
-                        url: `/collections/${encodeURIComponent(collection)}`,
+                        url: routingState.pool ? `/pools/${encodeURIComponent(routingState.pool)}/collections/${encodeURIComponent(stripPoolPrefix(collection))}` : `/collections/${encodeURIComponent(collection)}`,
                         icon: 'fa-solid fa-layer-group'
                     });
                 }
+                break;
+            case 'tags':
+                segments.push({ label: 'Tags', url: window.location.pathname + window.location.search, icon: 'fa-solid fa-tags' });
                 break;
             case 'jobs':
                 segments.push({
@@ -507,6 +515,7 @@ window.Breadcrumbs = {
                         icon: 'fa-solid fa-right-left'
                     });
                 }
+                if (!sourceMd5) segments.push({ label: 'Diff', url: window.location.pathname + window.location.search, icon: 'fa-solid fa-right-left' });
                 break;
             case 'call_graph':
                 segments.push({
@@ -527,6 +536,7 @@ window.Breadcrumbs = {
                         icon: 'fa-solid fa-code'
                     });
                 }
+                segments.push({ label: 'Call graph', url: window.location.pathname + window.location.search, icon: 'fa-solid fa-diagram-project' });
                 break;
             case 'feature':
                 segments.push({
@@ -574,10 +584,6 @@ window.Breadcrumbs = {
         const container = document.getElementById('breadcrumbs-list');
         if (!container) return;
 
-        // The tab strip already links to its own sections; keep the scope root and any detail leaf.
-        const stripPaths = (window.UI && UI.EntityTabs && UI.EntityTabs.paths) || [];
-        if (stripPaths.length) segments = segments.filter(sg => !stripPaths.includes(String(sg.url || '').split('?')[0]));
-
         if (segments.length === 0) {
             container.innerHTML = '';
             return;
@@ -590,9 +596,9 @@ window.Breadcrumbs = {
             }
             const iconHtml = segment.icon ? `<i class="${escapeAttr(segment.icon)}"></i>` : '';
             if (index === segments.length - 1) {
-                html += `<span class="breadcrumb-item current">${iconHtml}<span>${escapeHtml(segment.label)}</span></span>`;
+                html += `<span class="breadcrumb-item current" title="${escapeAttr(segment.label)}">${iconHtml}<span>${escapeHtml(segment.label)}</span></span>`;
             } else {
-                html += `<a href="${escapeAttr(segment.url)}" class="breadcrumb-item" onclick="Nav.openPath(${escapeAttr(jsString(segment.url))}, event)">${iconHtml}<span>${escapeHtml(segment.label)}</span></a>`;
+                html += `<a href="${escapeAttr(segment.url)}" class="breadcrumb-item" title="${escapeAttr(segment.label)}" onclick="Nav.openPath(${escapeAttr(jsString(segment.url))}, event)">${iconHtml}<span>${escapeHtml(segment.label)}</span></a>`;
             }
         });
         html += '</nav>';

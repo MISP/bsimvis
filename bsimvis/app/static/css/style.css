@@ -144,6 +144,7 @@ html.light-theme {
     color: var(--subtle);
     transition: color 0.15s ease;
 }
+.breadcrumb-item span { overflow: hidden; text-overflow: ellipsis; }
 
 a.breadcrumb-item:hover {
     color: var(--accent);
@@ -175,6 +176,12 @@ a.breadcrumb-item:hover i {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+}
+@media (max-width: 800px) {
+    .breadcrumb > :not(:first-child):not(.current):not(:has(+ .current)) { display: none; }
+    .breadcrumb > :first-child:not(.current) { padding-inline: 3px; }
+    .breadcrumb > :first-child:not(.current) span { display: none; }
+    .breadcrumb > .breadcrumb-sep { padding: 0 2px; }
 }
 /* ── End Breadcrumb ──────────────────────────────────────── */
 

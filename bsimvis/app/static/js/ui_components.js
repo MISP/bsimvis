@@ -228,21 +228,20 @@ window.UI = {
                     return `${view === 'nway' ? '/diff/nway' : '/scans'}${k ? `?${k}` : ''}`;
                 }
 
-                const prefix = window.location.pathname.startsWith('/pool/') ? 'pool' : 'pools';
                 if (pool) {
                     if (view === 'jobs') {
-                        return collection ? `/${prefix}/${encodeURIComponent(pool)}/collections/${encodeURIComponent(collection)}/jobs` : `/${prefix}/${encodeURIComponent(pool)}/jobs`;
+                        return collection ? `/pools/${encodeURIComponent(pool)}/collections/${encodeURIComponent(collection)}/jobs` : `/pools/${encodeURIComponent(pool)}/jobs`;
                     }
-                    if (view === 'upload') return `/${prefix}/${encodeURIComponent(pool)}/upload`;
-                    if (view === 'batches') return `/${prefix}/${encodeURIComponent(pool)}/batches`;
-                    if (view === 'files') return `/${prefix}/${encodeURIComponent(pool)}/files`;
-                    if (view === 'functions') return `/${prefix}/${encodeURIComponent(pool)}/functions`;
-                    if (view === 'features-global') return `/${prefix}/${encodeURIComponent(pool)}/features`;
-                    if (view === 'function-similarity') return `/${prefix}/${encodeURIComponent(pool)}/functions/similarities`;
-                    if (view === 'binary-similarity') return `/${prefix}/${encodeURIComponent(pool)}/files/similarities`;
-                    if (view === 'clusters') return `/${prefix}/${encodeURIComponent(pool)}/functions/clusters`;
-                    if (view === 'bin-clusters') return `/${prefix}/${encodeURIComponent(pool)}/files/clusters`;
-                    return `/${prefix}/${encodeURIComponent(pool)}/${view}`;
+                    if (view === 'upload') return `/pools/${encodeURIComponent(pool)}/upload`;
+                    if (view === 'batches') return `/pools/${encodeURIComponent(pool)}/batches`;
+                    if (view === 'files') return `/pools/${encodeURIComponent(pool)}/files`;
+                    if (view === 'functions') return `/pools/${encodeURIComponent(pool)}/functions`;
+                    if (view === 'features-global') return `/pools/${encodeURIComponent(pool)}/features`;
+                    if (view === 'function-similarity') return `/pools/${encodeURIComponent(pool)}/functions/similarities`;
+                    if (view === 'binary-similarity') return `/pools/${encodeURIComponent(pool)}/files/similarities`;
+                    if (view === 'clusters') return `/pools/${encodeURIComponent(pool)}/functions/clusters`;
+                    if (view === 'bin-clusters') return `/pools/${encodeURIComponent(pool)}/files/clusters`;
+                    return `/pools/${encodeURIComponent(pool)}/${view}`;
                 }
 
                 if (view === 'jobs') {
@@ -314,28 +313,6 @@ window.UI = {
         updateActiveState: function() {
             const container = document.getElementById('sidebar-container');
             if (container) container.innerHTML = this.render();
-        }
-    },
-
-    /**
-     * Breadcrumb Component
-     * @param {Array<{label: string, icon?: string, href?: string, onClick?: string}>} items
-     * Last item is treated as the current (non-clickable) page.
-     */
-    Breadcrumb: {
-        render: function(items = []) {
-            if (!items.length) return '';
-            const crumbs = items.map((item, i) => {
-                const isLast = i === items.length - 1;
-                const icon = item.icon ? `<i class="${escapeAttr(item.icon)}"></i>` : '';
-                if (isLast) {
-                    return `<span class="breadcrumb-item current">${icon}${escapeHtml(item.label)}</span>`;
-                }
-                const clickAttr = item.onClick ? `onclick="${escapeAttr(item.onClick)}"` : '';
-                const hrefAttr = item.href ? `href="${escapeAttr(item.href)}"` : 'href="#"';
-                return `<a class="breadcrumb-item" ${hrefAttr} ${clickAttr}>${icon}${escapeHtml(item.label)}</a>`;
-            }).join('<span class="breadcrumb-sep"><i class="fa-solid fa-chevron-right"></i></span>');
-            return `<nav class="breadcrumb" aria-label="breadcrumb">${crumbs}</nav>`;
         }
     }
 };

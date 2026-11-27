@@ -109,8 +109,7 @@ function buildDiffUrl(id1, id2) {
 
     const pool = window.getRoutingState ? window.getRoutingState().pool : null;
     if (pool) {
-        const prefix = window.location.pathname.startsWith('/pool/') ? 'pool' : 'pools';
-        return `/${prefix}/${encodeURIComponent(pool)}/collections/${encodeURIComponent(collA)}/files/${encodeURIComponent(f1.md5_a)}/functions/${encodeURIComponent(f1.addr_a)}/vs/${encodeURIComponent(collB)}/${encodeURIComponent(f2.md5_b || f2.md5_a)}/${encodeURIComponent(f2.addr_b || f2.addr_a)}${matchCarryQuery()}`;
+        return `/pools/${encodeURIComponent(pool)}/collections/${encodeURIComponent(collA)}/files/${encodeURIComponent(f1.md5_a)}/functions/${encodeURIComponent(f1.addr_a)}/vs/${encodeURIComponent(collB)}/${encodeURIComponent(f2.md5_b || f2.md5_a)}/${encodeURIComponent(f2.addr_b || f2.addr_a)}${matchCarryQuery()}`;
     }
 
     return `/collections/${encodeURIComponent(collA)}/files/${encodeURIComponent(f1.md5_a)}/functions/${encodeURIComponent(f1.addr_a)}/vs/${encodeURIComponent(collB)}/${encodeURIComponent(f2.md5_b || f2.md5_a)}/${encodeURIComponent(f2.addr_b || f2.addr_a)}${matchCarryQuery()}`;
@@ -118,7 +117,7 @@ function buildDiffUrl(id1, id2) {
 
 function buildFileDiffUrl(collA, md5A, collB, md5B) {
     const pool = window.getRoutingState ? window.getRoutingState().pool : null;
-    const prefix = pool ? `/${window.location.pathname.startsWith('/pool/') ? 'pool' : 'pools'}/${encodeURIComponent(pool)}` : '';
+    const prefix = pool ? `/pools/${encodeURIComponent(pool)}` : '';
     let url = `${prefix}/collections/${encodeURIComponent(collA)}/files/${encodeURIComponent(md5A)}/vs/${encodeURIComponent(collB)}/${encodeURIComponent(md5B)}`;
     const current = new URLSearchParams(window.location.search);
     const q = current.get('compare_q');

@@ -233,6 +233,7 @@ body[data-tlp=red]::before { content: ''; position: fixed; inset: 0 0 auto; heig
     flex: 0 1 400px; min-width: 160px; box-sizing: border-box;
     background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); color: var(--dim);
 }
+@media (max-width: 800px) { .ui-search { flex-basis: 250px; } }
 .ui-search:focus-within { border-color: var(--accent); }
 .ui-search > i { font-size: 0.75rem; flex: none; }
 .ui-search > .scope { flex: none; max-width: 140px; overflow: hidden; text-overflow: ellipsis; }

@@ -53,8 +53,7 @@ function getJobTargetLink(job) {
         const activePool = ctx.pool || (window.getRoutingState ? window.getRoutingState().pool : null);
         
         if (activePool) {
-            const prefix = window.location.pathname.startsWith('/pool/') ? 'pool' : 'pools';
-            const url = `/${prefix}/${encodeURIComponent(activePool)}/collections/${encodeURIComponent(ctx.collection)}/files/${encodeURIComponent(rawTarget)}`;
+            const url = `/pools/${encodeURIComponent(activePool)}/collections/${encodeURIComponent(ctx.collection)}/files/${encodeURIComponent(rawTarget)}`;
             return `<a onclick="window.Nav && window.Nav.openPath(${escapeAttr(jsString(url))});" class="job-target-link" title="View File in Pool ${escapeAttr(activePool)}"><i class="fa-solid fa-file-code"></i> <code class="job-target-text" style="max-width: 150px; display: inline-block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle;">${escapeHtml(rawTarget)}</code></a>`;
         } else if (ctx.collection) {
             const url = `/collections/${encodeURIComponent(ctx.collection)}/files/${encodeURIComponent(rawTarget)}`;

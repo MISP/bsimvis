@@ -597,8 +597,8 @@ function hideDashboardActions() {
     toHide.forEach(el => {
         if (el) el.style.display = 'none';
     });
-    const settingsPanel = document.getElementById('ui-settings-panel');
-    if (settingsPanel) settingsPanel.style.display = 'none';
+    const settingsMenu = document.getElementById('header-settings-btn');
+    if (settingsMenu) settingsMenu.open = false;
 }
 
 function showDashboardActions() {
@@ -3597,37 +3597,16 @@ if (UIParams.lightTheme) {
     document.documentElement.classList.add('light-theme');
 }
 
-function toggleUISettings() {
-    const panel = document.getElementById('ui-settings-panel');
-    panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
-}
-
-function updateUIParams() {
+// One setter for every UI setting; settings_menu.js renders the controls.
+function setUIParam(id, value) {
     const prevColorByTag = UIParams.colorByTag;
+    UIParams[id] = value;
+    try { localStorage.setItem(id, value); } catch (e) { }
 
-    UIParams.colorByTag = document.getElementById('param-color-tags').checked;
-    UIParams.includeHeaders = document.getElementById('param-include-headers').checked;
-    UIParams.useFloatingWindows = document.getElementById('param-use-floating-windows').checked;
-    UIParams.lightTheme = document.getElementById('param-light-theme').checked;
-
-    localStorage.setItem('colorByTag', UIParams.colorByTag);
-    localStorage.setItem('includeHeaders', UIParams.includeHeaders);
-    localStorage.setItem('useFloatingWindows', UIParams.useFloatingWindows);
-    localStorage.setItem('lightTheme', UIParams.lightTheme);
-    UIParams.pagingMode = document.getElementById('param-paging-mode').value;
-    localStorage.setItem('pagingMode', UIParams.pagingMode);
-
-    // ponytail: light theme toggle action
-    if (UIParams.lightTheme) {
-        document.documentElement.classList.add('light-theme');
-    } else {
-        document.documentElement.classList.remove('light-theme');
-    }
-
+    document.documentElement.classList.toggle('light-theme', !!UIParams.lightTheme);
     // Sync with sim-color-by-tag for tags.js compatibility
-    localStorage.setItem('sim-color-by-tag', UIParams.colorByTag);
+    try { localStorage.setItem('sim-color-by-tag', UIParams.colorByTag); } catch (e) { }
 
-    // Real-time updates
     if (UIParams.colorByTag !== prevColorByTag) {
         if (typeof refreshAllRowColors === 'function') {
             refreshAllRowColors();
@@ -3637,6 +3616,7 @@ function updateUIParams() {
         }
     }
 }
+window.setUIParam = setUIParam;
 
 function refreshClusterCards() {
     document.querySelectorAll('.cluster-cards-cell').forEach(cell => {
@@ -3650,21 +3630,7 @@ function refreshClusterCards() {
     });
 }
 
-function loadUIParams() {
-    const elColorTags = document.getElementById('param-color-tags');
-    const elIncludeHeaders = document.getElementById('param-include-headers');
-    const elFloatingWindows = document.getElementById('param-use-floating-windows');
-    const elLightTheme = document.getElementById('param-light-theme');
-    if (elColorTags) elColorTags.checked = UIParams.colorByTag;
-    if (elIncludeHeaders) elIncludeHeaders.checked = UIParams.includeHeaders;
-    if (elFloatingWindows) elFloatingWindows.checked = UIParams.useFloatingWindows;
-    if (elLightTheme) elLightTheme.checked = UIParams.lightTheme;
-    const elPaging = document.getElementById('param-paging-mode');
-    if (elPaging) elPaging.value = UIParams.pagingMode;
-}
-
 window.addEventListener('load', () => {
-    loadUIParams();
 
     const { collection, viewKey, pool } = getRoutingState();
     updateNavVisibility(collection);

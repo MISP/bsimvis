@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="/css/style.css?v=fb16">
     <link rel="stylesheet" href="/css/logo.css">
     <link rel="stylesheet" href="/css/yara.css?v=3">
-    <script src="/js/auth.js?v=1"></script>
+    <script src="/js/auth.js?v=2"></script>
     <script src="/js/navigation.js?v=7"></script>
     <script src="/js/ui_components.js?v=23"></script>
     <script src="/js/tag_color.js?v=3"></script>
@@ -20,17 +20,18 @@
     <script src="/vendor/marked/marked.min.js"></script>
     <script src="/vendor/iro/iro.min.js"></script>
     <script src="/js/diff_queue.js?v=9"></script>
-    <script src="/js/previews.js?v=8"></script>
+    <script src="/js/previews.js?v=9"></script>
     <script src="/vendor/d3/d3.v7.min.js"></script>
     <script src="/js/d3_layouts.js?v=3"></script>
     <script src="/vendor/d3-sankey/d3-sankey.min.js"></script>
-    <link rel="stylesheet" href="/css/dashboard.css?v=77">
-    <script src="/js/utils.js?v=15"></script>
+    <link rel="stylesheet" href="/css/dashboard.css?v=78">
+    <link rel="stylesheet" href="/css/components.css?v=2">
+    <script src="/js/utils.js?v=16"></script>
     <script src="/js/entity_renderer.js?v=6"></script>
     <script src="/js/code_renderer.js?v=3"></script>
     <script src="/js/metadata.js?v=6"></script>
     <script src="/js/lineage.js?v=3"></script>
-    <script src="/js/table_renderers.js?v=13"></script>
+    <script src="/js/table_renderers.js?v=14"></script>
     <script src="/js/file_tree.js?v=16"></script>
     <script src="/js/tag_manager.js?v=4"></script>
     <script src="/js/similarity_graph.js?v=3"></script>
@@ -46,8 +47,8 @@
     <script src="/js/window_manager.js?v=3"></script>
     <script src="/js/upload.js?v=4"></script>
     <script src="/js/context_menu.js?v=18"></script>
-    <script src="/js/dashboard.js?v=35"></script>
-    <script src="/js/breadcrumbs.js?v=11"></script>
+    <script src="/js/dashboard.js?v=36"></script>
+    <script src="/js/breadcrumbs.js?v=12"></script>
     <script src="/js/jobs.js?v=5"></script>
     <script src="/js/table_selection.js?v=8"></script>
     
@@ -62,14 +63,15 @@
     <script src="/js/views/function_features_view.js?v=3"></script>
     <script src="/js/search_palette.js?v=3"></script>
     <script src="/js/views/home_view.js?v=3"></script>
-    <script src="/js/views/collection_detail_view.js?v=22"></script>
+    <script src="/js/views/collection_detail_view.js?v=23"></script>
     <script src="/js/views/pool_detail_view.js?v=12"></script>
     <script src="/js/views/cluster_detail_view.js?v=20"></script>
     <script src="/js/cluster_overview.js?v=14"></script>
     <script src="/js/views/search_view.js?v=8"></script>
     <script src="/js/views/scan_view.js?v=4"></script>
     <script src="/js/views/yara_view.js?v=3"></script>
-    <script src="/js/views/users_view.js?v=1"></script>
+    <script src="/js/views/users_view.js?v=3"></script>
+    <script src="/js/settings_menu.js?v=1"></script>
     <script src="/js/paging.js?v=5"></script>
     <script src="/js/function_rename.js?v=2"></script>
     <script src="/js/nway_compare.js?v=1"></script>
@@ -99,13 +101,13 @@
                 <div id="header-top-actions" style="display:flex; gap:10px; align-items:center;">
 
 
-                    <button onclick="refreshData(false, true)" class="top-action-btn" title="Refresh Data">
+                    <button onclick="refreshData(false, true)" class="ui-button" title="Refresh data">
                         <i class="fa-solid fa-arrows-rotate" style="color:var(--accent);"></i> Refresh
                     </button>
 
                     <div class="export-dropdown-container" id="export-dropdown-container"
                         style="position:relative; display:none;">
-                        <button id="export-btn" class="top-action-btn" title="Export Results"
+                        <button id="export-btn" class="ui-button icon" title="Export results"
                             onclick="toggleExportDropdown(event)">
                             <i class="fa-solid fa-download" style="color:var(--accent);"></i>
                         </button>
@@ -130,11 +132,11 @@
                     </div>
                     <!-- Filter toggle with inline actions dropdown -->
                     <div id="header-clear-btn" class="filter-actions-container">
-                        <button id="toggle-filters-btn" class="toggle-btn active" onclick="toggleFilters()"
+                        <button id="toggle-filters-btn" class="ui-button active" onclick="toggleFilters()"
                             title="Toggle Filters">
                             <i class="fa-solid fa-filter"></i> Filters
                         </button>
-                        <button class="filter-actions-chevron" onclick="toggleFilterActionsDropdown(event)" title="Filter Actions">
+                        <button class="ui-button filter-actions-chevron" onclick="toggleFilterActionsDropdown(event)" title="Filter Actions">
                             <i class="fa-solid fa-chevron-down" style="font-size:0.6rem;"></i>
                         </button>
                         <div id="filter-actions-dropdown" class="history-dropdown view-history-dropdown"
@@ -148,69 +150,19 @@
                             </a>
                         </div>
                     </div>
-                    <button id="collapse-header-btn" class="toggle-btn active" onclick="toggleHeader()"
+                    <button id="collapse-header-btn" class="ui-button active" onclick="toggleHeader()"
                         title="Toggle Search Area">
                         <i class="fa-solid fa-magnifying-glass"></i> Search
                     </button>
-                    <button id="header-settings-btn" onclick="toggleUISettings()" class="top-action-btn" title="UI Settings">
-                        <i class="fa-solid fa-gear"></i>
-                    </button>
+                    <details id="header-settings-btn" class="more-menu settings-menu">
+                        <summary class="ui-button" title="Settings and account"><span id="settings-avatar"></span><i class="fa-solid fa-gear"></i></summary>
+                        <div class="more-menu-list" id="settings-menu-list"></div>
+                    </details>
                 </div>
             </div>
         </div>
 
         <nav id="entity-tabs" class="entity-tabs" aria-label="Collection sections"></nav>
-
-        <!-- UI Settings Panel -->
-        <div id="ui-settings-panel"
-            style="display:none; position:fixed; right:20px; top:60px; z-index:10000; width:300px; background:var(--card-bg); border:1px solid var(--border); border-radius:8px; padding:20px; ">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
-                <h3 style="margin:0; font-size:1rem; color:var(--accent);">UI Settings</h3>
-                <button onclick="toggleUISettings()"
-                    style="background:none; border:none; color:var(--dim); cursor:pointer;"><i
-                        class="fa-solid fa-times"></i></button>
-            </div>
-            <label style="display:flex; align-items:center; gap:10px; margin-bottom: 15px; cursor:pointer; padding: 4px 0;">
-                <input type="checkbox" id="param-color-tags" onchange="updateUIParams()" style="cursor:pointer;">
-                <span style="font-size:0.9rem; flex:1; display:flex; align-items:center; gap:10px;">
-                    <i class="fa-solid fa-tags" style="color:var(--accent); width:16px; text-align:center;"></i> Color by Tags
-                </span>
-            </label>
-            <label style="display:flex; align-items:center; gap:10px; margin-bottom: 15px; cursor:pointer; padding: 4px 0;">
-                <input type="checkbox" id="param-include-headers" onchange="updateUIParams()" style="cursor:pointer;">
-                <span style="font-size:0.9rem; flex:1; display:flex; align-items:center; gap:10px;">
-                    <i class="fa-solid fa-heading" style="color:var(--accent); width:16px; text-align:center;"></i> Include Headers in Copy
-                </span>
-            </label>
-            <label style="display:flex; align-items:center; gap:10px; margin-bottom: 15px; cursor:pointer; padding: 4px 0;">
-                <input type="checkbox" id="param-use-floating-windows" onchange="updateUIParams()" style="cursor:pointer;">
-                <span style="font-size:0.9rem; flex:1; display:flex; align-items:center; gap:10px;">
-                    <i class="fa-solid fa-window-restore" style="color:var(--accent); width:16px; text-align:center;"></i> Use Floating Windows
-                </span>
-            </label>
-            <label style="display:flex; align-items:center; gap:10px; margin-bottom: 20px; cursor:pointer; padding: 4px 0;">
-                <input type="checkbox" id="param-light-theme" onchange="updateUIParams()" style="cursor:pointer;">
-                <span style="font-size:0.9rem; flex:1; display:flex; align-items:center; gap:10px;">
-                    <i class="fa-solid fa-sun" style="color:var(--accent); width:16px; text-align:center;"></i> Light Theme
-                </span>
-            </label>
-
-            <label style="display:flex; align-items:center; gap:10px; margin-bottom: 20px; padding: 4px 0;">
-                <span style="font-size:0.9rem; flex:1; display:flex; align-items:center; gap:10px;">
-                    <i class="fa-solid fa-list" style="color:var(--accent); width:16px; text-align:center;"></i> Long lists
-                </span>
-                <select id="param-paging-mode" onchange="updateUIParams()" style="cursor:pointer;">
-                    <option value="page">Pages</option>
-                    <option value="scroll">Scroll</option>
-                </select>
-            </label>
-
-            <div style="border-top: 1px solid var(--border); padding-top: 15px;">
-                <button onclick="resetColumnWidths()" class="settings-panel-btn">
-                    <i class="fa-solid fa-arrows-left-right"></i> Reset Column Widths
-                </button>
-            </div>
-        </div>
 
         <div id="dashboard-view-container" style="display: flex; flex-direction: column; flex: 1; overflow: hidden;">
             <div class="header">

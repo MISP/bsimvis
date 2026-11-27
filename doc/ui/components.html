@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<!-- BSimVis UI component reference. Not served by the app: open this file from
+     disk. It loads the app's real CSS, so what you see is what a view gets.
+     Copy markup from here; rules are in AGENTS.md "UI components". -->
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BSimVis UI components</title>
+    <link rel="stylesheet" href="../../bsimvis/app/static/vendor/fontawesome/css/all.min.css">
+    <link rel="stylesheet" href="../../bsimvis/app/static/css/style.css">
+    <link rel="stylesheet" href="../../bsimvis/app/static/css/dashboard.css">
+    <link rel="stylesheet" href="../../bsimvis/app/static/css/components.css">
+    <style>
+        /* Page layout only; nothing here is a component. */
+        body { display: block; overflow: auto; height: auto; padding: 24px; max-width: 1100px; margin: 0 auto; }
+        section { margin: 0 0 28px; }
+        h1 { font-size: 1.5rem; margin: 0 0 4px; }
+        .demo { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 14px; border: 1px dashed var(--border); border-radius: 8px; }
+        .demo.col { flex-direction: column; align-items: stretch; }
+    </style>
+</head>
+
+<body>
+    <div class="ui-page-head"><h1>BSimVis UI components</h1>
+        <span class="end"><label class="ui-check"><input type="checkbox" class="ui-switch" onchange="document.documentElement.classList.toggle('light-theme', this.checked)"> Light theme</label></span></div>
+    <p class="ui-muted">Source: <code>bsimvis/app/static/css/components.css</code>. Copy the markup below; never restyle these roles inline.</p>
+
+    <section><div class="ui-section-head">Buttons <code>.ui-button</code></div>
+        <div class="demo">
+            <button class="ui-button sm">Small</button>
+            <button class="ui-button">Default</button>
+            <button class="ui-button lg">Large</button>
+            <button class="ui-button primary">Primary</button>
+            <button class="ui-button ghost">Ghost</button>
+            <button class="ui-button danger"><i class="fa-solid fa-trash"></i> Delete</button>
+            <button class="ui-button" aria-pressed="true">Pressed</button>
+            <button class="ui-button icon" title="Refresh"><i class="fa-solid fa-arrows-rotate"></i></button>
+            <button class="ui-button sm icon ghost" title="Actions"><i class="fa-solid fa-ellipsis"></i></button>
+            <button class="ui-button" disabled>Disabled</button>
+        </div></section>
+
+    <section><div class="ui-section-head">Segmented choice <code>.ui-seg</code></div>
+        <div class="demo">
+            <span class="ui-seg"><button aria-pressed="true">Code</button><button aria-pressed="false">Library</button><button aria-pressed="false">Content</button></span>
+            <span class="ui-seg sm"><button aria-pressed="false">Pages</button><button aria-pressed="true">Scroll</button></span>
+        </div></section>
+
+    <section><div class="ui-section-head">Chips <code>.ui-chip</code>, TLP <code>.ui-tlp</code>, avatar <code>.ui-avatar</code></div>
+        <div class="demo">
+            <span class="ui-chip" style="--c:#e6a23c">mirai</span>
+            <span class="ui-chip" style="--c:#ae81ff">ver:1.1.1<button class="x" title="Remove">&times;</button></span>
+            <span class="ui-chip sq">x86:LE:64</span>
+            <span class="ui-chip role">annotate</span>
+            <button class="ui-chip" aria-pressed="true">Matched</button>
+            <button class="ui-chip" aria-pressed="false">Unmatched</button>
+        </div>
+        <div class="demo" style="margin-top:8px">
+            <span class="ui-chip ok">completed</span><span class="ui-chip run">running</span><span class="ui-chip fail">failed</span><span class="ui-chip pending">pending</span><span class="ui-chip">cancelled</span>
+            <span class="ui-tlp" data-tlp="clear">TLP:CLEAR</span><span class="ui-tlp" data-tlp="green">TLP:GREEN</span><span class="ui-tlp" data-tlp="amber">TLP:AMBER</span><span class="ui-tlp" data-tlp="red">TLP:RED</span>
+            <span class="ui-avatar">A</span>
+        </div>
+        <p class="ui-muted">Tags pass their colour as <code>--c</code> (tagInk). From JS use <code>tlpChip(tlp)</code>.</p></section>
+
+    <section><div class="ui-section-head">Panel <code>.ui-panel</code></div>
+        <div class="ui-panel">
+            <div class="ui-panel-head"><span class="ui-ico"><i class="fa-solid fa-users"></i></span><b>Families</b><span class="ui-muted">by activity</span>
+                <span class="end"><button class="ui-button sm">View all</button></span></div>
+            <div>Body: a table, fields or text.</div>
+        </div></section>
+
+    <section><div class="ui-section-head">Table <code>.ui-table</code> (+ <code>.compact</code>)</div>
+        <div class="ui-panel" style="padding:0"><div class="ui-scroll"><table class="ui-table">
+            <thead><tr><th>File</th><th>Arch</th><th class="num">Functions</th><th class="act"></th></tr></thead>
+            <tbody>
+                <tr><td><span class="who"><span class="ui-avatar">d</span>dvrHelper.arm7</span></td><td><span class="ui-chip sq">ARM:LE:32</span></td><td class="num">412</td><td class="act"><button class="ui-button sm">Diff</button></td></tr>
+                <tr class="off"><td>mozi.m (disabled row)</td><td><span class="ui-chip sq">MIPS:BE:32</span></td><td class="num">1,208</td><td class="act"><button class="ui-button sm">Diff</button></td></tr>
+            </tbody></table></div></div></section>
+
+    <section><div class="ui-section-head">Form <code>.ui-field</code>, <code>.ui-row</code>, <code>.ui-check</code>, <code>.ui-switch</code>, <code>.ui-info</code></div>
+        <form class="ui-panel" onsubmit="event.preventDefault()">
+            <div class="ui-row">
+                <label class="ui-field">Collection<select><option>workshop-shared</option></select></label>
+                <label class="ui-field">Role<select><option>annotate</option></select></label>
+                <label class="ui-field" style="flex:1"><span class="lbl">Names
+                    <details class="ui-info"><summary aria-label="About names">i</summary><div>One per line. Letters, digits, <code>. _ -</code>, up to 32.</div></details></span>
+                    <input placeholder="alice"></label>
+            </div>
+            <div class="ui-row">
+                <label class="ui-check" title="Each user owns ws-{name}"><input type="checkbox" class="ui-switch" checked> Personal collection</label>
+                <label class="ui-check"><input type="checkbox"> Plain checkbox</label>
+                <button class="ui-button primary end">Create</button>
+            </div>
+        </form>
+        <p class="ui-muted">Labels: one to three words. A short hint goes in <code>title=""</code>; a longer one in a <code>.ui-info</code>.</p></section>
+
+    <section><div class="ui-section-head">Menu <code>.more-menu</code></div>
+        <div class="demo" style="min-height:220px; align-items:flex-start">
+            <details class="more-menu" open><summary class="ui-button"><i class="fa-solid fa-gear"></i></summary>
+                <div class="more-menu-list" style="left:0; right:auto;">
+                    <div class="menu-label">Display</div>
+                    <label class="menu-row"><span>Light theme</span><input type="checkbox" class="ui-switch end"></label>
+                    <div class="menu-row"><span>Long lists</span><span class="ui-seg sm end"><button aria-pressed="true">Pages</button><button aria-pressed="false">Scroll</button></span></div>
+                    <hr><button><i class="fa-solid fa-key"></i> Change password</button><button class="danger"><i class="fa-solid fa-right-from-bracket"></i> Sign out</button>
+                </div></details>
+        </div></section>
+
+    <section><div class="ui-section-head">Dialog <code>.ui-dialog</code></div>
+        <div class="demo"><button class="ui-button" onclick="document.getElementById('demo-dialog').showModal()">Open dialog</button></div>
+        <dialog id="demo-dialog" class="ui-dialog"><form method="dialog">
+            <div class="ui-dialog-head"><b>Change password</b><button class="ui-button sm icon ghost end" title="Close"><i class="fa-solid fa-xmark"></i></button></div>
+            <label class="ui-field">Current password<input type="password"></label>
+            <div class="ui-row"><span class="end" style="display:flex; gap:8px;"><button class="ui-button ghost">Cancel</button><button class="ui-button primary">Change</button></span></div>
+        </form></dialog></section>
+
+    <section><div class="ui-section-head">Notice <code>.ui-notice</code>, empty <code>.ui-empty</code></div>
+        <div class="demo col">
+            <div class="ui-notice"><i class="fa-solid fa-circle-info"></i><div>This cluster uuid was retired. <button class="ui-button sm">Carry over</button></div></div>
+            <div class="ui-notice warn"><i class="fa-solid fa-triangle-exclamation"></i><div>Passwords are shown once.</div></div>
+            <div class="ui-notice error"><i class="fa-solid fa-circle-xmark"></i><div>owner access needed</div></div>
+            <div class="ui-notice ok"><i class="fa-solid fa-circle-check"></i><div>Saved</div></div>
+            <div class="ui-empty"><i class="fa-solid fa-users"></i>No local accounts yet</div>
+        </div></section>
+
+    <section><div class="ui-section-head">Tabs <code>.bsim-tabbar</code></div>
+        <div class="bsim-tabbar"><button class="bsim-tab" aria-selected="true">Overview</button><button class="bsim-tab">Functions</button><button class="bsim-tab">Intel</button></div></section>
+</body>
+
+</html>

@@ -589,10 +589,8 @@
         if (typeof closeAIPanel === 'function') closeAIPanel();
 
         // Close UI settings panel
-        const settingsPanel = document.getElementById('ui-settings-panel');
-        if (settingsPanel && settingsPanel.style.display !== 'none') {
-            settingsPanel.style.display = 'none';
-        }
+        const settingsMenu = document.getElementById('header-settings-btn');
+        if (settingsMenu) settingsMenu.open = false;
 
         // Collapse "Show more metadata" if expanded
         document.querySelectorAll('.meta-col-body-wrapper:not(.collapsed)').forEach(wrapper => {

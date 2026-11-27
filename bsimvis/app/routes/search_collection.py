@@ -106,6 +106,7 @@ def search_collections():
             updates_pipe.execute()
 
         # 4. Construct final results lists
+        default_tlp = access_service.config_service.get("auth.default_tlp", "clear")
         results = []
         for name, meta_decoded in results_temp:
             results.append(
@@ -115,6 +116,7 @@ def search_collections():
                     "total_functions": int(meta_decoded.get("total_functions", 0)),
                     "total_batches": int(meta_decoded.get("total_batches", 0)),
                     "last_updated": int(meta_decoded.get("last_updated", 0)),
+                    "tlp": meta_decoded.get("tlp") or default_tlp,
                 }
             )
 

@@ -530,6 +530,40 @@ job keys.
 | `auth:fail:{ip}` / `auth:fail:u:{name}` | **String** | Failed local logins per client IP / per name; login answers 429 at `[auth] login_max_fails` (10). 900 s TTL. |
 | `nway:colset:{sha1}` | **String** | Saved N-way compare: the members and column groups that `POST /api/bin_sim/nway/columns` resolved from file queries (JSON), read back by `col_set`. 1 h TTL. |
 
+## UI components
+
+`static/css/components.css` (loaded last) holds every shared component; open
+`doc/ui/components.html` from disk to see each one in both themes and copy its markup.
+Before UI work, use these and nothing else for their role:
+
+| Role | Use | Never |
+|:--- |:--- |:--- |
+| Button | `.ui-button` + `.sm` (24px, table rows) / `.lg` (36px, page heads) / `.icon`; `.primary`, `.ghost`, `.danger`; on/off = `aria-pressed` | `top-action-btn`, `toggle-btn`, `home-btn`, `hdr-btn`, `btn-primary`, a new `*-btn` class |
+| Pick one of few | `.ui-seg` with `button[aria-pressed]` (`--c` per option) | `.view-toggle`, a select for 2-4 options |
+| Chip / badge | `.ui-chip` (`--c` = hue; `.sq`, `.role`, `.ok/.run/.fail/.pending`; `button.ui-chip[aria-pressed]` to filter; `.x` to remove) | another chip class, inline pill styles |
+| TLP | `tlpChip(tlp)` (utils.js) = `.ui-tlp[data-tlp]`, a square chip tinted in app colours (CLEAR dim, GREEN ok, AMBER warning, RED danger) | coloured text |
+| Card | `.ui-panel` + `.ui-panel-head` (`.ui-ico`, `.end`); `.ui-section-head` over a block; `.ui-page-head` for a page title row | `style="background:var(--card-bg); border:1px solid var(--border); border-radius..."` |
+| Table | `.ui-table` (+ `.compact`), `.num`, `.act` (row actions), `.who` (avatar + name), `tr.off`; wrap in `.ui-scroll` unless rows have a `.more-menu` (it clips them) | a new table class, JS-injected table CSS |
+| Form | `.ui-field` (label above control), `.ui-row`, `.ui-check`, `.ui-switch`; bare inputs/selects are already styled | inline input styles |
+| Menu | `.more-menu` (`<details>`) + `.more-menu-list`, `.menu-label`, `.menu-row`; row actions behind a `.ui-button.sm.icon.ghost` ellipsis | a row of four text buttons |
+| Form in a popup | `<dialog class="ui-dialog">` + `showModal()` | a form inside a menu, `prompt()` |
+| Message | `.ui-notice` (`.warn` / `.error` / `.ok`) inline; `showToast` for transient; `.ui-empty` for empty lists | `alert()`, `confirm()`, inline banners |
+| Tabs | `.bsim-tabbar` / `.bsim-tab[aria-selected]`; `.entity-tabs` only for the collection strip | another tab class |
+
+Rules:
+- Colours, borders, radii and padding of these roles come from the class, never `style=""`.
+  `style=""` is for layout only (flex, gap, width, margin). Hex colours are tokens (`var(--...)`).
+- **Text is short.** A label is one to three words, a button a verb (`Save`, `Create 3`), no
+  sentence under a field. Explanation goes in `title=""` (one line) or a `.ui-info` (i) box
+  (`<details class="ui-info"><summary aria-label="About X">i</summary><div>...</div></details>`).
+- Settings: one entry in `UI_SETTINGS` (`static/js/settings_menu.js`) draws it in the gear menu;
+  read it from `UIParams`, write it with `setUIParam(id, value)`. Account items live in the
+  same menu (`authMe()`, auth.js); nothing about the user goes in the top bar.
+- A new component is added to `components.css` and `doc/ui/components.html` together.
+- `node scripts/test_ui_components.js` fails when a file gains legacy buttons, inline cards or
+  inline hex colours over `scripts/ui_baseline.json`. Counts may only go down: after migrating
+  a file, run it with `--update` and commit the baseline.
+
 ## Worktree testing
 
 Never read `data/kvrocks/` or `hs_err_pid*.log` — confidential (real binary md5s /
@@ -541,6 +575,7 @@ it prints `RESULT: FAIL` or the run was skipped. Show the output.
 - **Do NOT run the whole suite every time.** Use the `--only <substring>` filter to run only the specific test steps related to your changes (e.g., `./scripts/wt-test.sh --only pool`).
 - **For UI changes only:** Do not run `wt-test.sh` (as there are no UI tests). Instead, simply run `node --check <file>` on the modified JavaScript files to verify they compile.
 - **For UI changes only:** also run `node scripts/test_xss_escaping.js`. It fails if a value that came off an uploaded sample reaches `innerHTML` without `escapeHtml` / `escapeAttr`.
+- **For UI changes only:** also run `node scripts/test_ui_components.js` (see "UI components").
 
 `bsimvis/app/static/vendor` and `bin/` are symlinks in a worktree and gitignored: never `git add -f` them. `scripts/githooks/pre-commit` (enabled via `git config core.hooksPath scripts/githooks`, done by `wt-setup.sh`) rejects them.
 

@@ -1525,31 +1525,15 @@ html.light-theme path.chord { mix-blend-mode: multiply; }
     border-bottom-right-radius: 0;
     border-right: none;
 }
-.filter-actions-chevron {
-    background: transparent;
-    border: 1px solid var(--subtle);
-    border-left: none;
-    color: var(--subtle);
-    cursor: pointer;
-    height: 30px;
-    padding: 0 7px;
-    box-sizing: border-box;
+/* Right half of the Filters split button; both halves are .ui-button. */
+.filter-actions-container .ui-button.filter-actions-chevron {
+    border-left: 0;
     border-radius: 0 4px 4px 0;
-    display: inline-flex;
-    align-items: center;
-    transition: all 0.2s;
-    opacity: 0.7;
-}
-.filter-actions-chevron:hover {
-    opacity: 1;
-    background: var(--hover);
-    color: var(--text);
+    padding: 0 7px;
 }
 .filter-actions-container #toggle-filters-btn.active + .filter-actions-chevron {
-    background: var(--hover);
     border-color: var(--accent);
     color: var(--accent);
-    opacity: 1;
 }
 #filter-actions-dropdown .history-item {
     color: var(--text);

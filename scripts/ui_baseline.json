@@ -1,0 +1,153 @@
+{
+ "js/bin_cluster_views.js": {
+  "legacy_button": 2,
+  "inline_card": 2,
+  "inline_hex": 6
+ },
+ "js/binary_similarity.js": {
+  "legacy_button": 2,
+  "inline_card": 9,
+  "inline_hex": 2
+ },
+ "js/call_graph.js": {
+  "inline_card": 5,
+  "inline_hex": 3
+ },
+ "js/cluster_views.js": {
+  "legacy_button": 2,
+  "inline_hex": 24
+ },
+ "js/code_renderer.js": {
+  "inline_hex": 2
+ },
+ "js/context_menu.js": {
+  "inline_hex": 9
+ },
+ "js/dashboard.js": {
+  "legacy_button": 10,
+  "inline_card": 33,
+  "inline_hex": 10
+ },
+ "js/diff_queue.js": {
+  "inline_hex": 6
+ },
+ "js/ext_intel.js": {
+  "legacy_button": 6,
+  "inline_card": 2,
+  "inline_hex": 2
+ },
+ "js/function_rename.js": {
+  "inline_hex": 2
+ },
+ "js/jobs.js": {
+  "inline_card": 1,
+  "inline_hex": 1
+ },
+ "js/metadata.js": {
+  "inline_card": 1,
+  "inline_hex": 1
+ },
+ "js/notes.js": {
+  "inline_card": 7,
+  "inline_hex": 4
+ },
+ "js/nway_panel.js": {
+  "inline_hex": 4
+ },
+ "js/paging.js": {
+  "legacy_button": 2
+ },
+ "js/previews.js": {
+  "inline_hex": 15
+ },
+ "js/search_palette.js": {
+  "inline_card": 4,
+  "inline_hex": 2
+ },
+ "js/table_renderers.js": {
+  "inline_hex": 12
+ },
+ "js/table_selection.js": {
+  "inline_hex": 1
+ },
+ "js/tag_manager.js": {
+  "legacy_button": 3,
+  "inline_card": 7,
+  "inline_hex": 4
+ },
+ "js/tags.js": {
+  "inline_card": 2
+ },
+ "js/ui_components.js": {
+  "legacy_button": 2
+ },
+ "js/upload.js": {
+  "legacy_button": 9,
+  "inline_card": 25,
+  "inline_hex": 2
+ },
+ "js/views/call_graph_view.js": {
+  "inline_hex": 2
+ },
+ "js/views/cluster_detail_view.js": {
+  "inline_card": 6,
+  "inline_hex": 8
+ },
+ "js/views/collection_detail_view.js": {
+  "legacy_button": 8,
+  "inline_card": 12,
+  "inline_hex": 6
+ },
+ "js/views/diff_view.js": {
+  "inline_card": 12,
+  "inline_hex": 4
+ },
+ "js/views/feature_view.js": {
+  "inline_card": 2,
+  "inline_hex": 2
+ },
+ "js/views/file_view.js": {
+  "legacy_button": 2,
+  "inline_card": 8,
+  "inline_hex": 7
+ },
+ "js/views/function_features_view.js": {
+  "inline_card": 1,
+  "inline_hex": 2
+ },
+ "js/views/function_view.js": {
+  "legacy_button": 1,
+  "inline_card": 3,
+  "inline_hex": 16
+ },
+ "js/views/home_view.js": {
+  "legacy_button": 4,
+  "inline_card": 3,
+  "inline_hex": 2
+ },
+ "js/views/nway_view.js": {
+  "legacy_button": 3
+ },
+ "js/views/pool_detail_view.js": {
+  "legacy_button": 6,
+  "inline_card": 13,
+  "inline_hex": 11
+ },
+ "js/views/scan_view.js": {
+  "legacy_button": 6,
+  "inline_card": 17,
+  "inline_hex": 12
+ },
+ "js/views/search_view.js": {
+  "legacy_button": 8,
+  "inline_card": 14,
+  "inline_hex": 6
+ },
+ "js/views/yara_view.js": {
+  "inline_hex": 5
+ },
+ "index.html": {
+  "legacy_button": 1,
+  "inline_hex": 2
+ }
+}

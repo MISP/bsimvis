@@ -520,28 +520,47 @@ window.CollectionDetailView = {
         if (!el) return;
         const [acc, me] = await Promise.all([
             fetch(`/api/collection/access?collection=${encodeURIComponent(name)}`).then(r => r.ok ? r.json() : null).catch(() => null),
-            fetch('/api/auth/me').then(r => r.ok ? r.json() : null).catch(() => null),
+            window.authMe ? window.authMe() : null,
         ]);
         if (!acc || !me || !me.auth) return;  // sign-in off: nothing to show
-        const owner = acc.role === 'owner';
-        const tlps = ['clear', 'green', 'amber', 'red'];
-        const tlpColor = { clear: 'var(--dim)', green: '#22c55e', amber: '#f59e0b', red: '#ef4444' }[acc.tlp] || 'var(--dim)';
-        const acl = Object.entries(acc.acl || {}).map(([u, r]) => `${u}=${r}`).join('\n');
-        el.innerHTML = `
-            <div style="font-size:0.7rem; font-weight:700; text-transform:uppercase; letter-spacing:0.07em; color:var(--dim); margin-bottom:12px; display:flex; align-items:center; gap:7px;">
-                <i class="fa-solid fa-user-lock"></i> Access
-            </div>
-            <div style="background:var(--card-bg); border:1px solid var(--border); border-radius:8px; padding:18px; display:flex; flex-direction:column; gap:10px; font-size:0.85rem;">
-                <div>Signed in as <b>${escapeHtml(me.user)}</b>, role <b>${escapeHtml(acc.role)}</b>,
-                    <span style="color:${tlpColor}; font-weight:700;">TLP:${escapeHtml(String(acc.tlp).toUpperCase())}</span></div>
-                ${owner ? `
-                <label>TLP <select id="coll-access-tlp">${tlps.map(t => `<option value="${t}" ${t === acc.tlp ? 'selected' : ''}>${t.toUpperCase()}</option>`).join('')}</select></label>
-                <label style="display:flex; flex-direction:column; gap:4px;">Access list, one <code>user=role</code> per line (<code>*</code> = everyone signed in; roles: none, read, annotate, write, owner)
-                    <textarea id="coll-access-acl" rows="5" style="font-family:monospace;">${escapeHtml(acl)}</textarea></label>
-                <div class="dim" style="font-size:0.75rem;">TLP:RED ignores <code>*</code> and the default role (${escapeHtml(me.default_role)}): only listed users see it. Only TLP:CLEAR / GREEN hashes may be looked up on MalwareBazaar / MWDB.</div>
-                <div><button class="ui-button hdr-btn primary" onclick="window.collectionDetailSaveAccess(${escapeAttr(jsString(name))}, this)"><i class="fa-solid fa-floppy-disk"></i> Save access</button></div>
-                ` : ''}
-            </div>`;
+        const slot = document.getElementById('coll-tlp-slot');
+        if (slot) slot.innerHTML = tlpChip(acc.tlp, true);
+        this._access = { name, tlp: acc.tlp, role: acc.role, acl: { ...(acc.acl || {}) }, err: '', defaultRole: me.default_role || 'read' };
+        this._drawAccess();
+    },
+
+    _drawAccess() {
+        const el = document.getElementById('coll-access-card');
+        const a = this._access;
+        if (!el || !a) return;
+        const owner = a.role === 'owner';
+        const roles = ['none', 'read', 'annotate', 'write', 'owner'];
+        const tlpC = { clear: 'var(--dim)', green: 'var(--ok)', amber: 'var(--warning)', red: 'var(--danger)' };
+        const roleSel = (u, r) => `<select aria-label="Role of ${escapeAttr(u)}" data-u="${escapeAttr(u)}" onchange="collectionAccessEdit('role', this.dataset.u, this.value)">${u === '*' ? `<option value="" ${r ? '' : 'selected'}>default (${escapeHtml(a.defaultRole)})</option>` : ''}${roles.map(x => `<option ${x === r ? 'selected' : ''}>${x}</option>`).join('')}</select>`;
+        const users = Object.keys(a.acl).filter(u => u !== '*').sort();
+        const row = (u, label, removable) => `<tr><td><span class="who"><span class="ui-avatar">${escapeHtml(u === '*' ? '*' : u.slice(0, 1).toUpperCase())}</span>${label}</span></td>
+            <td>${roleSel(u, a.acl[u] || '')}</td>
+            <td class="act">${removable ? `<button class="ui-button sm icon ghost" data-u="${escapeAttr(u)}" title="Remove ${escapeAttr(u)}" onclick="collectionAccessEdit('remove', this.dataset.u)"><i class="fa-solid fa-xmark"></i></button>` : ''}</td></tr>`;
+        const head = `<div class="ui-panel-head"><span class="ui-ico"><i class="fa-solid fa-user-lock"></i></span><b>Access</b>
+            <span class="end">${tlpChip(a.tlp, true)}<span class="ui-chip role">you: ${escapeHtml(a.role)}</span></span></div>`;
+        if (!owner) { el.innerHTML = `<div class="ui-panel">${head}</div>`; return; }
+        el.innerHTML = `<div class="ui-panel">${head}
+            <div class="ui-field"><span class="lbl">Classification
+                <details class="ui-info"><summary aria-label="About TLP">i</summary><div>CLEAR and GREEN hashes may be looked up on MalwareBazaar / MWDB. RED hides the collection from everyone not listed below, whatever "Everyone" says.</div></details></span>
+                <span class="ui-seg" style="width:max-content">${['clear', 'green', 'amber', 'red'].map(t => `<button type="button" style="--c:${tlpC[t]}" aria-pressed="${t === a.tlp}" onclick="collectionAccessEdit('tlp', '${t}')">${t.toUpperCase()}</button>`).join('')}</span></div>
+            <div class="ui-scroll"><table class="ui-table compact"><thead><tr><th>Who</th><th>Role</th><th class="act"></th></tr></thead><tbody>
+                ${row('*', 'Everyone signed in', false)}
+                ${users.map(u => row(u, escapeHtml(u), true)).join('')}
+            </tbody></table></div>
+            <form class="ui-row" onsubmit="event.preventDefault(); collectionAccessEdit('add', this.u.value.trim(), this.r.value)">
+                <label class="ui-field" style="flex:1">Add user<input name="u" placeholder="name" required></label>
+                <label class="ui-field">Role<select name="r">${roles.slice(1).map(x => `<option ${x === 'annotate' ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
+                <button class="ui-button">Add</button></form>
+            ${a.err ? `<div class="ui-notice error"><i class="fa-solid fa-circle-xmark"></i><div>${escapeHtml(a.err)}</div></div>` : ''}
+            <div class="ui-row"><span class="end" style="display:flex; gap:8px;">
+                <button class="ui-button ghost" onclick="CollectionDetailView._loadAccess(CollectionDetailView._access.name)">Discard</button>
+                <button class="ui-button primary" onclick="collectionDetailSaveAccess(this)"><i class="fa-solid fa-floppy-disk"></i> Save access</button></span></div>
+        </div>`;
     },
 
     _renderParamsCard(name, params) {
@@ -612,7 +631,7 @@ window.CollectionDetailView = {
                 <div>
                     <div style="display:flex; align-items:center; gap:12px; margin-bottom:8px; flex-wrap:wrap;">
                         <i class="fa-solid fa-layer-group" style="font-size:1.4rem; color:var(--accent);"></i>
-                        <h1 style="margin:0; font-size:1.5rem; color:var(--text);">${name}</h1>
+                        <h1 style="margin:0; font-size:1.5rem; color:var(--text);">${name}</h1><span id="coll-tlp-slot"></span>
                     </div>
                     <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                         <code style="font-size:0.8rem; color:var(--dim); background: var(--hover); padding:3px 10px; border-radius:4px; border:1px solid var(--border);">${name}</code>
@@ -840,23 +859,31 @@ window.collectionDetailSaveParams = async function(collName, btn) {
     }
 };
 
-window.collectionDetailSaveAccess = async function(collName, btn) {
-    const acl = {};
-    for (const line of document.getElementById('coll-access-acl').value.split('\n')) {
-        const [u, r] = line.split('=').map(x => (x || '').trim());
-        if (u && r) acl[u] = r;
-    }
-    const body = { collection: collName, tlp: document.getElementById('coll-access-tlp').value, acl };
+// Edits stay in CollectionDetailView._access until Save.
+window.collectionAccessEdit = function (what, user, value) {
+    const a = CollectionDetailView._access;
+    if (!a) return;
+    if (what === 'tlp') a.tlp = user;
+    else if (what === 'role') { if (value) a.acl[user] = value; else delete a.acl[user]; }
+    else if (what === 'remove') delete a.acl[user];
+    else if (what === 'add' && user) a.acl[user] = value;
+    a.err = '';
+    CollectionDetailView._drawAccess();
+};
+
+window.collectionDetailSaveAccess = async function (btn) {
+    const a = CollectionDetailView._access;
+    if (!a) return;
     if (btn) btn.disabled = true;
     try {
-        const res = await fetch('/api/collection/access', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-        const data = await res.json();
+        const res = await fetch('/api/collection/access', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ collection: a.name, tlp: a.tlp, acl: a.acl }) });
+        const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-        CollectionDetailView._loadAccess(collName);
+        showToast('Access saved', 'success');
+        CollectionDetailView._loadAccess(a.name);
     } catch (e) {
-        alert(`Failed to save access: ${e.message}`);
-    } finally {
-        if (btn) btn.disabled = false;
+        a.err = e.message;
+        CollectionDetailView._drawAccess();
     }
 };
 

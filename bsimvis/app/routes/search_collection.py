@@ -144,6 +144,11 @@ def search_collections():
             default_reverse=True,
             key_fns={
                 "name": lambda c: c["name"].lower(),
+                "tlp": lambda c: (
+                    access_service.TLPS.index(c["tlp"])
+                    if c["tlp"] in access_service.TLPS
+                    else 0
+                ),
                 "total_files": lambda c: c["total_files"],
                 "total_functions": lambda c: c["total_functions"],
                 "total_batches": lambda c: c["total_batches"],

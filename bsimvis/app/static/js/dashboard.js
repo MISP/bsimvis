@@ -237,6 +237,7 @@ const routes = {
         api: '/api/collection/search',
         headers: [
             { label: 'Name', sort: 'name' },
+            { label: 'TLP', sort: 'tlp', width: '8%' },
             { label: 'Batches', sort: 'total_batches' },
             { label: 'Files', sort: 'total_files' },
             { label: 'Functions', sort: 'total_functions' },
@@ -2130,6 +2131,7 @@ ${showExtraFileCols() ? `                        <th><input type="text" id="flt-
                 const numRange = (minId, maxId, minP, maxP) => `<th><div style="display:flex; align-items:center; gap:2px;"><input type="number" id="${minId}" placeholder="Min..." min="0" value="${escapeAttr(p.get(minP) || '')}" onchange="debouncedSearch(applyCollectionSearch)" onkeydown="handleFilterKey(event, applyCollectionSearch)" style="font-size:0.6rem; width:45%; box-sizing:border-box;"><span class="dim" style="font-size:0.6rem">-</span><input type="number" id="${maxId}" placeholder="Max..." min="0" value="${escapeAttr(p.get(maxP) || '')}" onchange="debouncedSearch(applyCollectionSearch)" onkeydown="handleFilterKey(event, applyCollectionSearch)" style="font-size:0.6rem; width:45%; box-sizing:border-box;"></div></th>`;
                 headHtml += `<tr class="filter-row">
                     <th><input type="text" id="flt-coll-name" placeholder="Name..." value="${escapeAttr(p.get('name') || '')}" onchange="debouncedSearch(applyCollectionSearch)" onkeydown="handleFilterKey(event, applyCollectionSearch)" style="font-size:0.65rem; width:100%; box-sizing:border-box;"></th>
+                    <th></th>
                     ${numRange('flt-coll-min-batches', 'flt-coll-max-batches', 'min_batches', 'max_batches')}
                     ${numRange('flt-coll-min-files', 'flt-coll-max-files', 'min_files', 'max_files')}
                     ${numRange('flt-coll-min-functions', 'flt-coll-max-functions', 'min_functions', 'max_functions')}

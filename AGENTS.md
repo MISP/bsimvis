@@ -564,6 +564,47 @@ Rules:
   inline hex colours over `scripts/ui_baseline.json`. Counts may only go down: after migrating
   a file, run it with `--update` and commit the baseline.
 
+### Navigation and page layout
+
+Decided 2026-11-27 (decision page "BSimVis navigation rules"). `.ui-search` and `.ui-filterbox`
+land in `components.css` with the first migrated view. Views are being migrated to it;
+new or touched views follow it.
+
+- **Vertical budget.** A list spends at most three rows before its first data row: top bar,
+  tabs row, column heads. No title row, no toolbar row, no card band on lists.
+- **Top bar** holds only what works on every page: global menu, breadcrumbs, the search box,
+  Refresh, the gear. Nothing that acts on one list (export, filters, header toggles).
+- **Breadcrumbs** run from the scope root to the current page; the last crumb *is* the page
+  (a list's title) and is never dropped because a tab repeats it. Long names ellipsise with
+  the full name in `title=""`; ids are short in the crumb, copyable in the page head.
+- **TLP.** AMBER / RED: `tlpChip` at the right of the top bar, left of the search box, on every
+  page inside the collection, plus a red line across the top of the app for RED. Never in a
+  breadcrumb. CLEAR / GREEN: only the collections table TLP column, the collection page head
+  and the Access card. A pool shows its strictest member TLP (tooltip names the collections).
+  Sign-in off: no chip.
+- **One search box**, in the top bar (`.ui-search`: 30px, icon left, clear button, `field:value`
+  chips inside). It is scoped to the page: a scope chip names the current list (or tab that
+  lists things), Enter filters it (the list's `q`), and the dropdown shows results from
+  everywhere; Tab or the chip switches scope, Ctrl+K focuses it. No other search input on a
+  list or a listing tab. Graph / canvas views keep their own toolbar but use `.ui-search`.
+- **Tabs row** = the collection tabs (`#entity-tabs`) with the list tools on its right: the
+  filter box, the count, export. A tab inside a detail page (`.bsim-tabbar`) carries the same
+  tools on its right.
+- **Column filters** live in the filter row, hidden by default and opened by `.ui-filterbox`:
+  the active filters as chips followed by a chevron button (`aria-expanded`). A chip's x
+  removes its filter without opening the row; open/closed is remembered per view in
+  localStorage, never in the URL; a filtered column head is accent-coloured. Similarity
+  filter cards fold behind the same control. A column whose filter would repeat the search
+  box (name, md5) gets none: filter cells are for ranges, dates, enums and tags.
+- **Page head** (`.ui-page-head`): none on lists. Overview and entity pages (collection, pool,
+  file, function, cluster, pair, scan, search) get exactly one row: icon, title, chips, dim
+  meta, then actions right (one `.primary` at most, the rest in a ... `.more-menu`). The name
+  appears once; no second `<code>` copy of it. Entity pages hide the collection tabs and put
+  their details in an Overview tab of their own `.bsim-tabbar`.
+- **Global menu** lists global places only and never changes with the scope (Jobs = all jobs;
+  a collection's jobs are its Jobs tab). No "search this collection" cards: the top-bar box
+  does that.
+
 ## Worktree testing
 
 Never read `data/kvrocks/` or `hs_err_pid*.log` — confidential (real binary md5s /

@@ -20,47 +20,30 @@ window.ExtIntel = (() => {
     }
 
     // no-referrer: the BsimVis URL (collection, md5) must not reach the site.
-    const A = (l, cls, style, inner) =>
+    const A = (l, cls, inner) =>
         `<a class="${cls}" href="${escapeAttr(l.url)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"
-            title="Open on ${escapeAttr(l.title)} (your browser sends the hash to it)" style="text-decoration:none; ${style}">${inner}</a>`;
+            title="Open on ${escapeAttr(l.title)} (your browser sends the hash to it)">${inner}</a>`;
 
-    // Split button like the Filters one: VirusTotal by default, the rest under the chevron.
+    // Split button: VirusTotal, the other sites under the chevron.
     function linksHtml(file) {
         const all = links(file), vt = all.find(l => l.key === 'vt');
         const rest = all.filter(l => l.key !== 'vt').map(l =>
-            A(l, 'history-item', 'display:flex; align-items:center; gap:8px; font-size:0.75rem; color:var(--text);',
-              `<i class="fa-solid fa-arrow-up-right-from-square" style="font-size:0.8rem;"></i> Open on ${escapeHtml(l.title)}`)).join('');
-        return `<div class="filter-actions-container">
-            ${A(vt, 'top-action-btn', 'border-top-right-radius:0; border-bottom-right-radius:0;',
-                '<i class="fa-solid fa-arrow-up-right-from-square"></i> Open on VirusTotal')}
-            <button class="top-action-btn" onclick="ExtIntel.toggleMenu(event)" title="Other sites"
-                style="border-left:none; border-top-left-radius:0; border-bottom-left-radius:0; padding:0 7px;">
-                <i class="fa-solid fa-chevron-down" style="font-size:0.6rem;"></i></button>
-            <div class="history-dropdown view-history-dropdown ext-open-dd" style="display:none; width:auto; min-width:200px; right:0; left:auto;">
-                <div class="history-dropdown-title">Open on</div>${rest}
-            </div></div>`;
-    }
-
-    function toggleMenu(event) {
-        event.stopPropagation();
-        const dd = event.currentTarget.parentElement.querySelector('.ext-open-dd');
-        const open = dd.style.display === 'none';
-        dd.style.display = open ? 'block' : 'none';
-        if (open) {
-            const close = (e) => { if (!dd.contains(e.target)) { dd.style.display = 'none'; document.removeEventListener('click', close); } };
-            setTimeout(() => document.addEventListener('click', close), 0);
-        }
+            A(l, '', `<i class="fa-solid fa-arrow-up-right-from-square"></i> ${escapeHtml(l.title)}`)).join('');
+        return `<span class="ui-splitbtn">${A(vt, 'ui-button', '<i class="fa-solid fa-arrow-up-right-from-square"></i> Open on VirusTotal')}
+            <details class="more-menu"><summary class="ui-button" title="Other sites"><i class="fa-solid fa-chevron-down"></i></summary>
+                <div class="more-menu-list" onclick="this.closest('details').removeAttribute('open')"><div class="menu-label">Open on</div>${rest}</div></details></span>`;
     }
 
     async function copy(text) {
         try { await navigator.clipboard.writeText(text); window.showToast?.('Copied', 'success'); } catch (e) { /* no clipboard */ }
     }
 
-    function hashesHtml(file) {
-        const sha = sha256Of(file);
+    // short: the MD5 alone, 8 characters (a page head); the full value is copied either way.
+    function hashesHtml(file, { short = false } = {}) {
+        const sha = short ? '' : sha256Of(file);
         const one = (label, v) => v
             ? `<span class="ext-hash" title="${label} ${escapeAttr(v)} (click to copy)" data-copy="${escapeAttr(v)}"
-                 style="cursor:copy;">${label} ${escapeHtml(v.slice(0, 12))}…</span>` : '';
+                 style="cursor:copy;">${short ? '' : `${label} `}${escapeHtml(short ? UI.shortId(v) : v.slice(0, 12) + '…')}</span>` : '';
         return [one('MD5', file.file_md5), one('SHA256', sha)].filter(Boolean).join(' &middot; ');
     }
 
@@ -110,7 +93,7 @@ window.ExtIntel = (() => {
     function cardHtml(source, card, configured, have, picks) {
         const name = NAMES[source];
         const btn = configured
-            ? `<button class="top-action-btn" data-ext-lookup="${source}"
+            ? `<button type="button" class="ui-button sm" data-ext-lookup="${source}"
                  title="Sends this file's hash to ${name}. Do not use on TLP:RED samples.">
                  <i class="fa-solid fa-satellite-dish"></i> ${card ? 'Look up again' : 'Look up'}</button>`
             : '';
@@ -120,7 +103,7 @@ window.ExtIntel = (() => {
         } else if (!card) {
             body = note(`Not looked up yet. Nothing has been sent to ${name}.`);
         } else if (card.error) {
-            body = `<div style="color:var(--danger, #f92672); font-size:0.8rem;"><i class="fa-solid fa-circle-exclamation"></i> ${escapeHtml(card.error)}</div>`;
+            body = `<div class="ui-notice error"><i class="fa-solid fa-circle-exclamation"></i><div>${escapeHtml(card.error)}</div></div>`;
         } else if (!card.found) {
             body = note(`<i class="fa-solid fa-circle-question"></i> Not found on ${name}.`);
         } else {
@@ -132,29 +115,28 @@ window.ExtIntel = (() => {
             ].filter(([, v]) => v).map(([k, v]) =>
                 `<tr><td class="bin-sim-mc-label">${k}</td><td>${escapeHtml(String(v))}</td></tr>`).join('');
             body = `
-                ${card.family ? `<div style="margin-bottom:8px;"><span class="badge" style="font-size:0.8rem; padding:3px 10px;" title="Family">
-                    <i class="fa-solid fa-dna"></i> ${escapeHtml(card.family)}</span></div>` : ''}
-                ${rows ? `<table class="bin-sim-mc-table"><tbody>${rows}</tbody></table>` : ''}
-                <div style="display:flex; align-items:center; gap:8px; margin:12px 0 6px;">
-                    <span class="history-dropdown-title" style="padding:0;">Tags</span>
+                ${card.family ? `<div><span class="ui-chip sq" title="Family"><i class="fa-solid fa-dna"></i> ${escapeHtml(card.family)}</span></div>` : ''}
+                ${rows ? `<table class="ui-table compact"><tbody>${rows}</tbody></table>` : ''}
+                <div style="display:flex; align-items:center; gap:8px;">
+                    <span class="ui-section-head" style="margin:0;">Tags</span>
                     ${todo.length > 1 ? `<a href="#" data-ext-all="${source}" style="font-size:0.72rem;">${nPick === todo.length ? 'None' : 'All'}</a>` : ''}
                     <span class="dim" style="font-size:0.72rem; margin-left:auto;">${tags.length - todo.length}/${tags.length} on this file</span>
                 </div>
                 <div style="display:flex; gap:4px; flex-wrap:wrap;">
                     ${tags.map(t => chipHtml(source, t, have.has(`${source}:${t}`), picks.has(t))).join('') || '<span class="dim" style="font-size:0.8rem;">No tags.</span>'}
                 </div>
-                <div style="display:flex; gap:8px; align-items:center; margin-top:12px;">
-                    ${todo.length ? `<button class="top-action-btn" data-ext-import="${source}" ${nPick ? '' : 'disabled'}
+                <div style="display:flex; gap:8px; align-items:center;">
+                    ${todo.length ? `<button type="button" class="ui-button sm" data-ext-import="${source}" ${nPick ? '' : 'disabled'}
                         title="Writes the picked tags on the file as ${source}:&lt;tag&gt;. No network call.">
                         <i class="fa-solid fa-tags"></i> Import ${nPick} tag${nPick === 1 ? '' : 's'}</button>` : ''}
                     ${card.url ? `<a href="${escapeAttr(card.url)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" style="font-size:0.8rem; margin-left:auto;">Open on ${name} <i class="fa-solid fa-arrow-up-right-from-square"></i></a>` : ''}
                 </div>`;
         }
-        return `<div class="card" style="background:var(--card-bg); border:1px solid var(--border); border-radius:8px; padding:16px; flex:1; min-width:280px;">
-            <div style="display:flex; align-items:center; gap:10px; margin-bottom:10px;">
-                <b style="color:var(--accent);">${name}</b>
-                ${card ? `<span class="dim" style="font-size:0.75rem;" title="${escapeAttr(new Date(card.fetched_at).toLocaleString())}">fetched ${escapeHtml(ago(card.fetched_at))}</span>` : ''}
-                <span style="margin-left:auto;">${btn}</span>
+        return `<div class="ui-panel" style="flex:1; min-width:280px;">
+            <div class="ui-panel-head">
+                <b>${name}</b>
+                ${card ? `<span class="ui-muted" title="${escapeAttr(new Date(card.fetched_at).toLocaleString())}">fetched ${escapeHtml(ago(card.fetched_at))}</span>` : ''}
+                <span class="end">${btn}</span>
             </div>${body}</div>`;
     }
 
@@ -177,23 +159,23 @@ window.ExtIntel = (() => {
                 const diff = !own && ours && v !== ours
                     ? `<span class="dim" style="font-size:0.72rem;"> ${span(v - ours)} ${v < ours ? 'earlier' : 'later'}</span>` : '';
                 const use = !own && v !== ours
-                    ? ` <button class="top-action-btn" data-ext-date="${f}" data-ms="${v}" style="padding:0 6px; height:20px; font-size:0.7rem;" title="Write this ${label.toLowerCase()} on the file">Use</button>` : '';
+                    ? ` <button type="button" class="ui-button sm" data-ext-date="${f}" data-ms="${v}" title="Write this ${label.toLowerCase()} on the file">Use</button>` : '';
                 return `<td style="white-space:nowrap;${top ? ' color:var(--success); font-weight:600;' : ''}"
                     title="${top ? (f === 'first_seen' ? 'Oldest' : 'Most recent') : ''}">${top ? '<i class="fa-solid fa-star" style="font-size:0.6rem;"></i> ' : ''}${escapeHtml(day(v))}${diff}${use}</td>`;
             };
             return `<tr><td class="bin-sim-mc-label">${label}</td>${cell(ours, true)}${vals.map(v => cell(v, false)).join('')}</tr>`;
         }).join('');
         const todo = DATES.filter(([f]) => best[f] && best[f] !== toMs(file[f]));
-        return `<div class="card" style="background:var(--card-bg); border:1px solid var(--border); border-radius:8px; padding:16px; margin-bottom:14px;">
-            <div style="display:flex; align-items:center; gap:10px; margin-bottom:10px;">
-                <b style="color:var(--accent);">Dates</b>
-                <span class="dim" style="font-size:0.75rem;">UTC. <i class="fa-solid fa-star" style="font-size:0.6rem;"></i> = oldest first seen / latest last seen</span>
-                ${todo.length ? `<button class="top-action-btn" data-ext-best style="margin-left:auto;"
+        return `<div class="ui-panel" style="margin-bottom:14px;">
+            <div class="ui-panel-head">
+                <b>Dates</b>
+                <span class="ui-muted" title="Star = oldest first seen / latest last seen">UTC</span>
+                ${todo.length ? `<button type="button" class="ui-button sm" data-ext-best style="margin-left:auto;"
                     data-ms="${escapeAttr(JSON.stringify(Object.fromEntries(todo.map(([f]) => [f, best[f]]))))}"
                     title="Overwrite ours with the starred ${escapeAttr(todo.map(([, l]) => l.toLowerCase()).join(' and '))}">
                     <i class="fa-solid fa-wand-magic-sparkles"></i> Use best dates</button>` : ''}
             </div>
-            <table class="bin-sim-mc-table"><thead><tr><th></th><th>Ours</th>${srcs.map(s => `<th>${NAMES[s]}</th>`).join('')}</tr></thead>
+            <table class="ui-table compact"><thead><tr><th></th><th>Ours</th>${srcs.map(s => `<th>${NAMES[s]}</th>`).join('')}</tr></thead>
             <tbody>${rows}</tbody></table></div>`;
     }
 
@@ -207,7 +189,7 @@ window.ExtIntel = (() => {
             st = await res.json();
             if (!res.ok) throw new Error(st.error || res.status);
         } catch (e) {
-            el.innerHTML = `<div style="padding:12px; color:var(--danger, #f92672);">${escapeHtml(String(e.message || e))}</div>`;
+            el.innerHTML = `<div class="ui-notice error"><i class="fa-solid fa-circle-xmark"></i><div>${escapeHtml(String(e.message || e))}</div></div>`;
             return;
         }
         if (st.mwdb_url) mwdbUrl = st.mwdb_url;
@@ -218,12 +200,7 @@ window.ExtIntel = (() => {
         ['mb', 'mwdb'].forEach(resetPicks);
         const draw = () => {
             el.innerHTML = `
-                <div style="font-size:0.8rem; color:var(--subtle); margin-bottom:12px; display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
-                    <span>${hashesHtml(file)}</span><span>${linksHtml(file)}</span>
-                </div>
-                <div style="font-size:0.78rem; color:var(--subtle); margin-bottom:12px;">
-                    <i class="fa-solid fa-triangle-exclamation"></i> A lookup sends this file's hash to the third party. Nothing is sent unless you click.
-                </div>
+                <div class="ui-section-head">External intel <details class="ui-info"><summary aria-label="About lookups">i</summary><div>A lookup sends this file's hash to the third party. Nothing is sent unless you click.</div></details></div>
                 ${datesHtml(file, st.cards)}
                 <div style="display:flex; gap:14px; flex-wrap:wrap;">
                     ${['mb', 'mwdb'].map(s => cardHtml(s, st.cards[s], st.configured[s], have(), picks[s])).join('')}
@@ -309,5 +286,5 @@ window.ExtIntel = (() => {
         window.showToast?.(r.ok ? `Lookup job queued: ${md5s.length} files on ${j.sources.join(', ')}` : (j.error || 'Failed'), r.ok ? 'success' : 'error');
     }
 
-    return { links, linksHtml, toggleMenu, hashesHtml, bindCopy, renderPanel, bulkLookup, sha256Of };
+    return { links, linksHtml, hashesHtml, bindCopy, renderPanel, bulkLookup, sha256Of };
 })();

@@ -39,7 +39,13 @@ window.FileView = {
         this.fvTagIndex = null;
         this.metadataOverlay = false;
         this.metadataThreshold = 70;
-        this.activeTab = "metadata";
+        this.activeTab = "overview";
+        this.nbrScope = '';
+        this.nbrHidePacked = false;
+        this.nbrQ = '';
+        this.strQ = '';
+        this.fnQ = '';
+        this.counts = {};
         this.fvTagsAxis = '';
         this.fvTagsOpen = new Set();
         this.fvTagsQuery = '';
@@ -48,119 +54,82 @@ window.FileView = {
         const file_md5 = params.md5 || params.file_md5;
 
         if (!file_md5) {
-            this.container.innerHTML = '<div style="padding:20px; color:#f92672;">Error: No file MD5 provided.</div>';
+            this.container.innerHTML = '<div class="ui-notice error"><i class="fa-solid fa-circle-xmark"></i><div>No file MD5 provided.</div></div>';
             return;
         }
 
         // Build HTML structure
         this.container.innerHTML = `
-            <div id="file-view-loader" style="text-align:center; padding:50px; color:var(--dim); font-size:1.2rem;">
-                <i class="fa-solid fa-spinner fa-spin"></i> Loading Binary Details...
-            </div>
+            <div id="file-view-loader" class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i> Loading file...</div>
             <div id="file-view-content" style="display: none; flex:1; overflow-y:auto; padding: 0 0 20px 0;">
-                <div id="file-lineage-breadcrumb"></div>
-                <div id="file-title-strip" class="ui-page-head one-row" style="margin-bottom: 12px; cursor: context-menu;"
+                <div id="file-title-strip" class="ui-page-head one-row" style="margin-bottom: 8px; cursor: context-menu;"
                     oncontextmenu="typeof EntityRenderer !== 'undefined' && EntityRenderer.handleContextMenu(event, 'file', this)">
+                    <span class="ui-ico"><i class="fa-solid fa-file-code"></i></span>
                     <h2 id="file-title-text">unknown</h2>
-                    <span id="file-md5-text" class="ui-muted mono">(MD5: ---)</span>
-                    <span id="file-tags-container" style="display: inline-flex; gap: 4px; flex-wrap: wrap; align-items: center; min-width: 0; flex: 1;"></span>
-                    <span class="end"><span id="file-actions-container" style="display:inline-flex; align-items:center; gap:8px;"></span>
-                    <span id="file-note-btn-container" style="display:inline-flex; align-items:center;"></span></span>
+                    <span id="file-tags-container" style="display: inline-flex; gap: 4px; align-items: center; min-width: 0; flex: 0 1 auto;"></span>
+                    <span id="file-md5-text" class="ui-muted mono"></span>
+                    <span class="end" id="file-actions-container"></span>
                 </div>
 
-                <div class="bsim-tabbar" id="file-view-tabs">
-                    <button class="bsim-tab" id="file-tab-btn-files" onclick="FileView.switchTab('files')" style="display: none;">Files</button>
-                    <button class="bsim-tab active" id="file-tab-btn-metadata" onclick="FileView.switchTab('metadata')">Metadata (<span id="metadata-count">0</span>)</button>
-                    <button class="bsim-tab" id="file-tab-btn-inferred" onclick="FileView.switchTab('inferred')" style="display:none;">Inferred Metadata (<span id="inferred-count">0</span>)</button>
-                    <button class="bsim-tab" id="file-tab-btn-tags" onclick="FileView.switchTab('tags')">Tags</button>
-                    <button class="bsim-tab" id="file-tab-btn-functions" onclick="FileView.switchTab('functions')">Functions (<span id="functions-count">0</span>)</button>
-                    <button class="bsim-tab" id="file-tab-btn-strings" onclick="FileView.switchTab('strings')">Strings</button>
-                    <button class="bsim-tab" id="file-tab-btn-clusters" onclick="FileView.switchTab('clusters')">Clusters (<span id="cluster-count">0</span>)</button>
-                    <button class="bsim-tab" id="file-tab-btn-extracted_from" onclick="FileView.switchTab('extracted_from')" style="display: none;">Extracted From</button>
-                    <button class="bsim-tab" id="file-tab-btn-intel" onclick="FileView.switchTab('intel')" title="MalwareBazaar / MWDB lookups (only on request)">Intel</button>
-                    <button class="bsim-tab" id="file-tab-btn-neighbors" onclick="FileView.switchTab('neighbors')">Similar<span id="nbr-count-wrap" style="display:none;"> (<span id="nbr-count">0</span>)</span></button>
+                <div class="bsim-tabbar" id="file-view-tabs" role="tablist">
+                    <button class="bsim-tab" role="tab" id="file-tab-btn-overview" onclick="FileView.switchTab('overview')">Overview</button>
+                    <button class="bsim-tab" role="tab" id="file-tab-btn-functions" onclick="FileView.switchTab('functions')">Functions (<span id="functions-count">0</span>)</button>
+                    <button class="bsim-tab" role="tab" id="file-tab-btn-neighbors" onclick="FileView.switchTab('neighbors')">Similar<span id="nbr-count-wrap" style="display:none;"> (<span id="nbr-count">0</span>)</span></button>
+                    <button class="bsim-tab" role="tab" id="file-tab-btn-clusters" onclick="FileView.switchTab('clusters')">Clusters (<span id="cluster-count">0</span>)</button>
+                    <button class="bsim-tab" role="tab" id="file-tab-btn-strings" onclick="FileView.switchTab('strings')">Strings</button>
+                    <button class="bsim-tab" role="tab" id="file-tab-btn-lineage" onclick="FileView.switchTab('lineage')" style="display: none;" title="Extracted from / contains">Lineage</button>
+                    <button class="bsim-tab" role="tab" id="file-tab-btn-tags" onclick="FileView.switchTab('tags')">Tags</button>
+                    <button class="bsim-tab" role="tab" id="file-tab-btn-intel" onclick="FileView.switchTab('intel')" title="MalwareBazaar / MWDB lookups (only on request)">Intel</button>
+                    <div class="ui-tools" id="fv-tools"></div>
                 </div>
-                <div id="file-axis-selector" style="padding:10px 0 14px;"></div>
 
-                <!-- Files Tab Panel -->
-                <div id="file-panel-files" class="file-view-panel" style="display: none;">
+                <!-- Overview -->
+                <div id="file-panel-overview" class="file-view-panel fv-ov">
+                    <div class="ui-stats" id="fv-stats"></div>
+                    <div class="fv-ov-grid">
+                        <div class="ui-panel"><div class="ui-section-head" style="margin:0;">Identity</div><dl class="ui-kv" id="fv-ov-identity"></dl></div>
+                        <div class="ui-panel" id="fv-ov-class"></div>
+                        <div class="ui-panel fv-ov-wide" id="inferred-meta-card">
+                            <div class="ui-panel-head"><span class="ui-section-head" style="margin:0;"><i class="fa-solid fa-wand-magic-sparkles"></i> Inferred</span>
+                                <span class="end"><span id="fv-inf-axis"></span>
+                                <label class="ui-muted" title="Minimum confidence of an inferred value shown next to a stored one">Min % <input type="number" value="70" min="0" max="100" step="1" oninput="FileView.setMetadataThreshold(this.value)" style="width:58px;"></label></span></div>
+                            <div id="inferred-meta" style="display:flex; flex-direction:column; gap:10px; font-size:0.85rem;"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Lineage: extracted from + contains -->
+                <div id="file-panel-lineage" class="file-view-panel" style="display: none;">
+                    <div id="file-lineage-breadcrumb"></div>
+                    <div id="file-lineage-parents-panel"></div>
                     <div id="file-lineage-children-panel"></div>
                 </div>
 
-                <!-- Extracted From Tab Panel -->
-                <div id="file-panel-extracted_from" class="file-view-panel" style="display: none;">
-                    <div id="file-lineage-parents-panel"></div>
-                </div>
-
-                <!-- External intel Tab Panel -->
+                <!-- External intel -->
                 <div id="file-panel-intel" class="file-view-panel" style="display: none;"></div>
 
-                <!-- Metadata Tab Panel (Default Active) -->
-                <div id="file-panel-metadata" class="file-view-panel" style="display: block;">
-                    <div class="card" style="background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; padding: 20px;">
-                        <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:12px;">
-                            <label style="font-size:0.8rem; color:var(--subtle);"><input type="checkbox" onchange="FileView.setMetadataOverlay(this.checked)"> Overlay inferred metadata</label>
-                            <label style="font-size:0.8rem; color:var(--subtle);">Minimum confidence <input type="number" value="70" min="0" max="100" step="1" oninput="FileView.setMetadataThreshold(this.value)" style="width:58px;"></label>
-                        </div>
-                        <div id="file-meta-container">
-                            <!-- Reused comparison table layout here -->
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Inferred Metadata Tab Panel -->
-                <div id="file-panel-inferred" class="file-view-panel" style="display: none;">
-                    <div class="card" id="inferred-meta-card" style="background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; padding: 20px;">
-                        <div class="card-title" style="font-size: 1rem; font-weight: bold; margin-bottom: 15px; color: var(--accent); display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--border); padding-bottom: 10px; text-transform: uppercase; letter-spacing: 0.5px;">
-                            <i class="fa-solid fa-wand-magic-sparkles"></i> Inferred Metadata
-                        </div>
-                        <div id="inferred-meta" style="display:flex; flex-direction:column; gap:10px; font-size:0.85rem;"></div>
-                    </div>
-                </div>
-
-                <!-- Tags Tab Panel -->
+                <!-- Tags -->
                 <div id="file-panel-tags" class="file-view-panel" style="display: none;">
-                    <div id="fv-tags-sidebar" style="border:1px solid var(--border); border-radius:8px; background:var(--card-bg); padding:10px 0;">
-                        <div class="bsim-side-title">
-                            File tags
-                            <span class="bsim-side-actions">
-                                <span onclick="FileView.startAddFileTag(event)" title="Add a tag">add</span>
-                            </span>
-                        </div>
-                        <div style="padding:0 12px 8px;">
-                            <input type="text" id="fv-tags-search" class="tag-input-field" placeholder="Search tags..." style="width:100%; box-sizing:border-box;" oninput="FileView.setTagsQuery(this.value)">
-                        </div>
-                        <div id="fv-tags-axis-pick" class="bsim-axis-pick"></div>
+                    <div id="fv-tags-sidebar" class="ui-panel" style="padding:8px 0; gap:4px;">
+                        <div class="ui-panel-head" style="padding:0 12px;"><span class="ui-section-head" style="margin:0;">File tags</span>
+                            <span class="end"><button type="button" class="ui-button sm ghost" onclick="FileView.startAddFileTag(event)" title="Add a tag"><i class="fa-solid fa-plus"></i> Add</button></span></div>
                         <div id="fv-tags-tree" class="bsim-tree"></div>
                     </div>
                 </div>
 
-                <!-- Functions Tab Panel -->
+                <!-- Functions -->
                 <div id="file-panel-functions" class="file-view-panel" style="display: none;">
-                  <div style="display:flex; gap:16px; align-items:stretch; min-height:0;">
-                    <div id="fv-tree-sidebar">
-                        <div class="bsim-side-title">
-                            Function tag tree
-                            <span class="bsim-side-actions">
-                                <span onclick="FileView.clearTreeSelection()" title="Clear the tag filter">clear</span>
-                            </span>
-                        </div>
+                  <div id="fv-func-split" class="${UI.Pane.cls('file-functions')}">
+                    <aside class="ui-pane" id="fv-tree-sidebar">
+                        <div class="ui-pane-head"><span class="ui-section-head">Tags</span>
+                            <span class="end"><button type="button" class="ui-button sm ghost" onclick="FileView.clearTreeSelection()" title="Clear the tag filter">Clear</button>${UI.Pane.toggleBtn('file-functions')}</span></div>
+                        <div id="fv-chips"></div>
                         <div id="fv-tree" class="bsim-tree"></div>
-                        <div id="fv-chips" class="bsim-chips"></div>
-                    </div>
-                    <div class="card" style="flex:1; min-width:0; background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; padding: 20px; display: flex; flex-direction: column; gap: 15px;">
-                        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-                            <button class="top-action-btn" id="fv-entry-btn" style="display:none;"><i class="fa-solid fa-location-dot"></i> Entry</button>
-                            <div class="view-toggle" style="margin:0; display:flex; align-items:center;">
-                                <span class="bsim-ctl-label">Group by:</span>
-                                <button class="view-btn active" id="fv-group-btn-auto" onclick="FileView.setGroupBy('auto')" title="Group by tag when more than one tag is in scope">Auto</button>
-                                <button class="view-btn" id="fv-group-btn-tag" onclick="FileView.setGroupBy('tag')" title="Always group by tag">Tag</button>
-                                <button class="view-btn" id="fv-group-btn-none" onclick="FileView.setGroupBy('none')" title="One flat list">None</button>
-                            </div>
-                        </div>
-                        <!-- fitFunctionsScroll() sets max-height to the room left under the controls, so the column names and filters stay put while the list scrolls -->
+                    </aside>
+                    <div style="min-width:0; display:flex; flex-direction:column; gap:6px;">
+                        <!-- fitFunctionsScroll() sets max-height to the room left under the tab bar, so the column names and filters stay put while the list scrolls -->
                         <div id="file-func-scroll" style="overflow-x: auto; max-height: calc(100vh - 260px); min-height: 300px; overflow-y: auto;">
-                            <table class="file-func-table" id="file-func-table">
+                            <table class="ui-table compact" id="file-func-table">
                                 <thead>
                                     <tr>
                                         <th class="sortable" onclick="FileView.toggleSort('function_name')">Function <span id="sort-icon-function_name">↕</span></th>
@@ -185,117 +154,91 @@ window.FileView = {
                                     })}
                                 </thead>
                                 <tbody id="file-functions-tbody">
-                                    <tr><td colspan="6" style="text-align: center; color: var(--dim); padding: 20px;"><i class="fa-solid fa-spinner fa-spin"></i> Loading functions...</td></tr>
+                                    <tr><td colspan="8" class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i> Loading functions...</td></tr>
                                 </tbody>
                             </table>
                         </div>
-                        <div id="file-func-status" class="dim" style="font-size:0.7rem; text-align:center;"></div>
+                        <div id="file-func-status" class="ui-muted" style="font-size:0.7rem; text-align:center;"></div>
                     </div>
                   </div>
                 </div>
 
-                <!-- Clusters Tab Panel -->
+                <!-- Clusters -->
                 <div id="file-panel-clusters" class="file-view-panel" style="display: none;">
-                    <div class="card" style="background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; padding: 20px; ">
-                        <div class="cluster-list" id="cluster-list" style="display: flex; flex-direction: column; gap: 10px;"></div>
-                    </div>
+                    <div id="cluster-list"></div>
                 </div>
 
-                <!-- Neighbors Tab Panel -->
+                <!-- Strings -->
                 <div id="file-panel-strings" class="file-view-panel" style="display: none;">
-                    <div class="card" style="background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; padding: 20px; display: flex; flex-direction: column; gap: 15px;">
-                        <input type="text" id="file-str-q" placeholder="Filter strings..." onchange="FileView.loadStringsPanel(true)" style="max-width:320px;">
-                        <div style="overflow-x: auto; max-height: 600px; overflow-y: auto;">
-                            <table id="file-str-table">
-                                <thead><tr><th>Address</th><th>Value</th><th>Encoding</th><th>Section</th><th>Len</th><th>Refs</th><th>Tags</th></tr></thead>
-                                <tbody id="file-str-body"></tbody>
-                            </table>
-                        </div>
-                        <div id="file-str-note" class="dim" style="font-size:0.75rem;"></div>
+                    <div style="overflow-x: auto; max-height: calc(100vh - 220px); overflow-y: auto;">
+                        <table id="file-str-table" class="ui-table compact">
+                            <thead><tr><th>Address</th><th>Value</th><th>Encoding</th><th>Section</th><th>Len</th><th>Refs</th><th>Tags</th></tr></thead>
+                            <tbody id="file-str-body"></tbody>
+                        </table>
                     </div>
+                    <div id="file-str-note" class="ui-muted" style="font-size:0.75rem; margin-top:6px;"></div>
                 </div>
 
+                <!-- Similar files -->
                 <div id="file-panel-neighbors" class="file-view-panel" style="display: none;">
-                    <div class="card" style="background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; padding: 20px; box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3); display: flex; flex-direction: column; gap: 15px;">
-                        <div class="filter-bar" style="gap:20px; padding:0;">
-                            <div class="search-input-wrapper">
-                                <input type="text" id="nbr-q" placeholder="Search similar files by keywords..." oninput="FileView.debounceNeighborsSearch()">
-                                <i class="fa-solid fa-magnifying-glass search-icon-btn" onclick="FileView.searchNeighbors()" title="Search"></i>
-                            </div>
-                        </div>
-                        <div style="display:flex; gap:20px; flex-wrap:wrap;">
-                            <div class="home-card" style="padding:16px; min-width:180px;">
-                                <h3 style="margin:0 0 12px 0; font-size:0.9rem; color:var(--text);">Scope</h3>
-                                <input type="hidden" id="nbr-scope" value="collection">
-                                <div id="nbr-scope-pills" style="display:flex; flex-wrap:wrap; gap:8px;"></div>
-                            </div>
-                            <div id="nbr-score-card" class="home-card" style="padding:16px; min-width:300px;">
-                                <h3 style="margin:0 0 12px 0; font-size:0.9rem; color:var(--text);">Scoring Metric</h3>
-                                <input type="hidden" id="nbr-score-type" value="${window.BINSIM_DEFAULT_SORT || 'score'}">
-                                <div id="nbr-score-type-pills" style="display:flex; flex-wrap:wrap; gap:8px;"></div>
-                            </div>
-                            <div class="home-card" style="padding:16px; min-width:100px;">
-                                <h3 style="margin:0 0 12px 0; font-size:0.9rem; color:var(--text);">Limit</h3>
-                                <input type="number" id="nbr-limit" value="50" min="1" max="1000" style="width:70px; font-size:0.8rem; background:var(--bg); color:var(--text); border:1px solid var(--border); border-radius:4px; padding:5px;" oninput="FileView.debounceNeighborsSearch()">
-                            </div>
-                            <div class="home-card" style="padding:16px; min-width:160px;">
-                                <h3 style="margin:0 0 12px 0; font-size:0.9rem; color:var(--text);">Packer</h3>
-                                <input type="hidden" id="nbr-hide-packed" value="">
-                                <div id="nbr-hide-packed-pill" style="display:flex; flex-wrap:wrap; gap:8px;"></div>
-                            </div>
-                        </div>
-                        <div style="overflow-x: auto; max-height: 600px; overflow-y: auto;">
-                            <table id="nbr-results-table">
-                                <thead>
-                                    <tr>
-                                        <th>Score</th>
-                                        <th>File</th>
-                                        <th>MD5</th>
-                                        <th>Arch</th>
-                                        <th>Funcs</th>
-                                        <th>Coverage</th>
-                                        <th>Shared</th>
-                                        <th>Tags</th>
-                                    </tr>
-                                    <tr class="filter-row">
-                                        <th>
-                                            ${FunctionFilters.rangeCell('nbr-min-score', 'nbr-max-score', { onInput: 'FileView.debounceNeighborsSearch()', valueMin: (window.defaultFileMinScore ? window.defaultFileMinScore() : '0') })}
-                                        </th>
-                                        <th><input type="text" id="nbr-file-name" placeholder="File Name..." style="font-size:0.65rem; width:100%; box-sizing:border-box;" oninput="FileView.debounceNeighborsSearch()"></th>
-                                        <th><input type="text" id="nbr-cluster" placeholder="Cluster UUID..." style="font-size:0.6rem; width:100%; box-sizing:border-box; font-family:monospace;" oninput="FileView.debounceNeighborsSearch()"></th>
-                                        <th><input type="text" id="nbr-arch" placeholder="Arch..." style="font-size:0.6rem; width:100%; box-sizing:border-box;" oninput="FileView.debounceNeighborsSearch()"></th>
-                                        <th>
-                                            <div style="display:flex; align-items:center; gap:2px;">
-                                                <input type="number" id="nbr-min-funcs" placeholder="Min..." min="0" style="font-size:0.65rem; width:48%; box-sizing:border-box;" oninput="FileView.debounceNeighborsSearch()">
-                                                <span class="dim" style="font-size:0.6rem">-</span>
-                                                <input type="number" id="nbr-max-funcs" placeholder="Max..." min="0" style="font-size:0.65rem; width:48%; box-sizing:border-box;" oninput="FileView.debounceNeighborsSearch()">
-                                            </div>
-                                        </th>
-                                        <th>
-                                            <div style="display:flex; align-items:center; gap:2px;">
-                                                <input type="number" id="nbr-min-cov" placeholder="Min..." step="0.1" min="0" max="1" style="font-size:0.65rem; width:48%; box-sizing:border-box;" oninput="FileView.debounceNeighborsSearch()">
-                                                <span class="dim" style="font-size:0.6rem">-</span>
-                                                <input type="number" id="nbr-max-cov" placeholder="Max..." step="0.1" min="0" max="1" style="font-size:0.65rem; width:48%; box-sizing:border-box;" oninput="FileView.debounceNeighborsSearch()">
-                                            </div>
-                                        </th>
-                                        <th><input type="number" id="nbr-min-shared" placeholder="Min..." min="0" style="font-size:0.65rem; width:100%; box-sizing:border-box;" oninput="FileView.debounceNeighborsSearch()"></th>
-                                        <th>
-                                            <div style="display:flex; flex-direction:column; gap:2px;">
-                                                <input type="text" id="nbr-file-tag" placeholder="Tags..." style="font-size:0.6rem; width:100%; box-sizing:border-box;" oninput="FileView.debounceNeighborsSearch()">
-                                                <input type="text" id="nbr-exclude-file-tag" placeholder="Exclude..." style="font-size:0.6rem; width:100%; box-sizing:border-box;" oninput="FileView.debounceNeighborsSearch()">
-                                            </div>
-                                        </th>
-                                    </tr>
-                                </thead>
-                                <tbody id="nbr-results-tbody">
-                                    <tr><td colspan="8" style="text-align: center; color: var(--dim); padding: 20px;">Loading similar files...</td></tr>
-                                </tbody>
-                            </table>
-                        </div>
+                    <div style="overflow-x: auto; max-height: calc(100vh - 220px); overflow-y: auto;">
+                        <table id="nbr-results-table" class="ui-table compact">
+                            <thead>
+                                <tr>
+                                    <th>Score</th>
+                                    <th>File</th>
+                                    <th>MD5</th>
+                                    <th>Arch</th>
+                                    <th>Funcs</th>
+                                    <th>Coverage</th>
+                                    <th>Shared</th>
+                                    <th>Tags</th>
+                                    <th class="act"></th>
+                                </tr>
+                                <tr class="filter-row">
+                                    <th>
+                                        ${FunctionFilters.rangeCell('nbr-min-score', 'nbr-max-score', { onInput: 'FileView.debounceNeighborsSearch()', valueMin: (window.defaultFileMinScore ? window.defaultFileMinScore() : '0') })}
+                                    </th>
+                                    <th><input type="text" id="nbr-file-name" placeholder="File Name..." style="font-size:0.65rem; width:100%; box-sizing:border-box;" oninput="FileView.debounceNeighborsSearch()"></th>
+                                    <th data-label="Cluster"><input type="text" id="nbr-cluster" placeholder="Cluster UUID..." style="font-size:0.6rem; width:100%; box-sizing:border-box; font-family:monospace;" oninput="FileView.debounceNeighborsSearch()"></th>
+                                    <th><input type="text" id="nbr-arch" placeholder="Arch..." style="font-size:0.6rem; width:100%; box-sizing:border-box;" oninput="FileView.debounceNeighborsSearch()"></th>
+                                    <th>
+                                        <div style="display:flex; align-items:center; gap:2px;">
+                                            <input type="number" id="nbr-min-funcs" placeholder="Min..." min="0" style="font-size:0.65rem; width:48%; box-sizing:border-box;" oninput="FileView.debounceNeighborsSearch()">
+                                            <span class="ui-muted" style="font-size:0.6rem">-</span>
+                                            <input type="number" id="nbr-max-funcs" placeholder="Max..." min="0" style="font-size:0.65rem; width:48%; box-sizing:border-box;" oninput="FileView.debounceNeighborsSearch()">
+                                        </div>
+                                    </th>
+                                    <th>
+                                        <div style="display:flex; align-items:center; gap:2px;">
+                                            <input type="number" id="nbr-min-cov" placeholder="Min..." step="0.1" min="0" max="1" style="font-size:0.65rem; width:48%; box-sizing:border-box;" oninput="FileView.debounceNeighborsSearch()">
+                                            <span class="ui-muted" style="font-size:0.6rem">-</span>
+                                            <input type="number" id="nbr-max-cov" placeholder="Max..." step="0.1" min="0" max="1" style="font-size:0.65rem; width:48%; box-sizing:border-box;" oninput="FileView.debounceNeighborsSearch()">
+                                        </div>
+                                    </th>
+                                    <th><input type="number" id="nbr-min-shared" placeholder="Min..." min="0" style="font-size:0.65rem; width:100%; box-sizing:border-box;" oninput="FileView.debounceNeighborsSearch()"></th>
+                                    <th>
+                                        <div style="display:flex; flex-direction:column; gap:2px;">
+                                            <input type="text" id="nbr-file-tag" placeholder="Tags..." style="font-size:0.6rem; width:100%; box-sizing:border-box;" oninput="FileView.debounceNeighborsSearch()">
+                                            <input type="text" id="nbr-exclude-file-tag" placeholder="Exclude..." style="font-size:0.6rem; width:100%; box-sizing:border-box;" oninput="FileView.debounceNeighborsSearch()">
+                                        </div>
+                                    </th>
+                                    <th data-label="Limit" title="Rows to load"><input type="number" id="nbr-limit" value="50" data-default="50" min="1" max="1000" title="Limit" style="font-size:0.65rem; width:56px;" oninput="FileView.debounceNeighborsSearch()"></th>
+                                </tr>
+                            </thead>
+                            <tbody id="nbr-results-tbody">
+                                <tr><td colspan="9" class="ui-empty">Loading similar files...</td></tr>
+                            </tbody>
+                        </table>
                     </div>
                 </div>
             </div>
         `;
+        // The top-bar box is the name search (fnQ -> q); the shared filter cell keeps its input hidden.
+        const nameIn = document.getElementById('flt-func-name');
+        if (nameIn) nameIn.type = 'hidden';
+        const minScore = document.getElementById('nbr-min-score');
+        if (minScore) minScore.dataset.default = minScore.value;
 
         try {
             if (window.fetchTagMetadata) await window.fetchTagMetadata(collection);
@@ -309,7 +252,6 @@ window.FileView = {
 
             document.getElementById('file-view-loader').style.display = 'none';
             document.getElementById("file-view-content").style.display = "block";
-            this.renderScoreMetricCard();
 
             const file = data.file;
             this.clusters = data.bin_cluster_map || {};
@@ -320,8 +262,13 @@ window.FileView = {
             window.filenameCache = window.filenameCache || {};
             window.filenameCache[file.file_md5] = fileName;
             document.getElementById('file-title-text').innerText = fileName;
+            document.getElementById('file-title-text').title = fileName;
             const md5El = document.getElementById('file-md5-text');
-            md5El.innerHTML = window.ExtIntel ? ExtIntel.hashesHtml(file) : escapeHtml(`(MD5: ${file.file_md5})`);
+            const fmtName = (file.file_format || {})['Executable Format'] || file.filetype || '';
+            const arch = String(file.language_id || file.language || '').split(':').slice(0, 3).join(':');
+            const facts = [arch, fmtName, file.function_count != null ? `${Number(file.function_count).toLocaleString()} functions` : '']
+                .filter(Boolean).map(v => escapeHtml(String(v)));
+            md5El.innerHTML = [window.ExtIntel ? ExtIntel.hashesHtml(file, { short: true }) : escapeHtml(UI.shortId(file.file_md5)), ...facts].join(' &middot; ');
             if (window.ExtIntel) {
                 ExtIntel.bindCopy(md5El);
             }
@@ -330,9 +277,8 @@ window.FileView = {
             this.file = file;
             this.fvLoadTagIndex();
             if (file.is_container) {
-                document.getElementById('file-md5-text').insertAdjacentHTML('beforebegin',
-                    `<span class="badge" title="Container: holds code but is not code itself. Its function count is the total of everything below it."
-                        style="font-size:0.7rem; margin-right:8px;"><i class="fa-solid fa-box-archive"></i> Container</span>`);
+                document.getElementById('file-title-text').insertAdjacentHTML('afterend',
+                    `<span class="ui-chip sq" title="Container: its function count is the total of its contents"><i class="fa-solid fa-box-archive"></i> Container</span>`);
             }
 
             // Pre-populate functions count
@@ -367,20 +313,18 @@ window.FileView = {
             }
             const entryUrl = file.entry_point
                 ? `/collections/${encodeURIComponent(collection)}/files/${file.file_md5}/functions/${file.entry_point}` : '';
-            const entryBtn = document.getElementById('fv-entry-btn');
-            if (entryBtn) {
-                entryBtn.style.display = entryUrl ? '' : 'none';
-                entryBtn.title = entryUrl ? `Open the program entry function at ${file.entry_point}` : '';
-                entryBtn.onclick = (e) => Nav.openPath(entryUrl, e);
-            }
+            this.entryUrl = entryUrl;
             const entryLink = entryUrl
-                ? { html: `<a href="${escapeAttr(entryUrl)}" onclick="Nav.openPath(${escapeAttr(jsString(entryUrl))}, event)" style="color:#a6e22e;">${escapeHtml(file.entry_point)}</a>` } : '';
+                ? { html: `<a href="${escapeAttr(entryUrl)}" onclick="Nav.openPath(${escapeAttr(jsString(entryUrl))}, event)">${escapeHtml(file.entry_point)}</a>` } : '';
             const fileScope = `scope: 'file', collection: ${jsString(collection)}, fileMd5: ${jsString(file.file_md5)}`;
             const downloadUrl = `/api/file/${encodeURIComponent(file.file_md5)}/download?collection=${encodeURIComponent(collection)}`;
-            const downloadBtn = file.is_container ? '' : `<a class="ui-button hdr-btn primary" href="${escapeAttr(downloadUrl)}" download title="Download the sample as a zip encrypted with the password 'infected'" style="text-decoration:none;"><i class="fa-solid fa-download"></i> Download</a>`;
-            document.getElementById('file-actions-container').innerHTML = (window.ExtIntel ? ExtIntel.linksHtml(file) : '') + downloadBtn + UI.MoreMenu.render([
-                { label: 'Analyze file with AI', icon: 'fa-solid fa-robot', tooltip: 'Analyze every candidate function of this file with AI', onClick: `openAnalyzeModal({ ${fileScope} })` },
+            const downloadBtn = file.is_container ? '' : `<a class="ui-button primary" href="${escapeAttr(downloadUrl)}" download title="Zip, password: infected"><i class="fa-solid fa-download"></i> Download</a>`;
+            const sha = window.ExtIntel ? ExtIntel.sha256Of(file) : (file.sha256 || '');
+            document.getElementById('file-actions-container').innerHTML = (window.ExtIntel ? ExtIntel.linksHtml(file) : '') + downloadBtn
+                + '<span id="file-note-btn-container" style="display:inline-flex; align-items:center;"></span>' + UI.MoreMenu.render([
+                { label: 'Analyze with AI', icon: 'fa-solid fa-robot', tooltip: 'Analyze every candidate function of this file with AI', onClick: `openAnalyzeModal({ ${fileScope} })` },
                 { label: 'AI search', icon: 'fa-solid fa-magnifying-glass', tooltip: 'Ask AI which functions of this file match a description', onClick: `openSearchModal({ ${fileScope} })` },
+                ...(sha ? [{ label: 'Copy SHA256', icon: 'fa-regular fa-copy', tooltip: sha, onClick: `copyToClipboard(${jsString(sha)})` }] : []),
                 '-',
                 { label: 'Remove file', icon: 'fa-solid fa-trash-can', danger: true, tooltip: 'Remove this file from the collection. Raw sample bytes will be retained.', onClick: `window.removeFiles(${jsString(collection)}, [${jsString(file.file_md5)}])` },
             ]);
@@ -391,35 +335,17 @@ window.FileView = {
                 );
             }
 
-            // Render Metadata Table (Reusing comparison table layout and styles)
+            // Overview: key figures, then the stored metadata as key / value panels.
             const fmt = (v) => {
-                if (v === undefined || v === null || v === '') return '<span style="color:var(--subtle); opacity:0.5;">—</span>';
+                if (v === undefined || v === null || v === '') return '<span class="ui-muted">—</span>';
                 if (v && v.html) return v.html;
-                if (Array.isArray(v)) return v.length ? escapeHtml(v.join(', ')) : '<span style="color:var(--subtle); opacity:0.5;">—</span>';
+                if (Array.isArray(v)) return v.length ? escapeHtml(v.join(', ')) : '<span class="ui-muted">—</span>';
                 return escapeHtml(String(v));
             };
             const fmtDate = (timestamp) => {
                 if (!timestamp) return '';
                 const d = new Date(window.toEpochMs ? window.toEpochMs(timestamp) : Number(timestamp));
                 return d.toLocaleString();
-            };
-
-            const iconMap = {
-                'File Name': 'fa-solid fa-file',
-                'Other Names': 'fa-solid fa-tags',
-                'MD5': 'fa-solid fa-fingerprint',
-                'SHA256': 'fa-solid fa-fingerprint',
-                'Batch UUID': 'fa-solid fa-box',
-                'Language': 'fa-solid fa-microchip',
-                'File Type': 'fa-solid fa-file-code',
-                'Entry Point': 'fa-solid fa-location-dot',
-                'Functions': 'fa-solid fa-list-ol',
-                'BSim Features': 'fa-solid fa-dna',
-                'First Seen': 'fa-solid fa-clock',
-                'Last Seen': 'fa-solid fa-clock',
-                'Uploaded': 'fa-solid fa-upload',
-                'File Date': 'fa-solid fa-calendar',
-                'Related MD5s': 'fa-solid fa-link'
             };
 
             const categories = [
@@ -451,33 +377,20 @@ window.FileView = {
                 categories.push(['File Format', formatFields]);
             }
 
-            let rows = '';
-            let metaCount = 0;
-            for (const [cat, fields] of categories) {
-                rows += `<tr><td class="bin-sim-mc-cat" colspan="2">${cat}</td></tr>`;
-                for (const [label, val] of fields) {
-                    const icon = iconMap[label] || 'fa-solid fa-circle-info';
-                    rows += `<tr>
-                        <td class="bin-sim-mc-label" style="display: flex; align-items: center; gap: 8px;"><i class="${icon}" style="width: 14px; text-align: center; color: var(--dim); opacity: 0.8;"></i>${label}</td>
-                        <td>${fmt(val)}</td>
-                    </tr>`;
-                    if (val !== undefined && val !== null && val !== '') {
-                        metaCount++;
-                    }
-                }
-            }
-            document.getElementById('metadata-count').innerText = metaCount;
-
-            document.getElementById('file-meta-container').innerHTML = `
-                <table class="bin-sim-mc-table">
-                    <thead><tr><th>Field</th><th>Value</th></tr></thead>
-                    <tbody>${rows}</tbody>
-                </table>
-            `;
+            const seen = file.first_seen ? ['First seen', file.first_seen] : ['Uploaded', file.entry_date];
+            const num = (v) => v === undefined || v === null || v === '' ? '—' : Number(v).toLocaleString();
+            document.getElementById('fv-stats').innerHTML = [
+                ['Functions', num(file.function_count), ''],
+                ['BSim features', num(file.bsim_features_count), ''],
+                ['Clusters', '—', 'fv-stat-clusters'],
+                ['Similar files', '—', 'fv-stat-similar'],
+                [seen[0], seen[1] ? new Date(window.toEpochMs ? window.toEpochMs(seen[1]) : Number(seen[1])).toLocaleDateString() : '—', ''],
+            ].map(([label, v, id]) => `<div class="ui-stat"><b${id ? ` id="${id}"` : ''}>${escapeHtml(v)}</b><span>${label}</span></div>`).join('');
 
             this.renderFileMetadata = () => {
-                const target = document.getElementById("file-meta-container");
-                if (!target) return;
+                const target = document.getElementById("fv-ov-identity");
+                const classEl = document.getElementById("fv-ov-class");
+                if (!target || !classEl) return;
                 const overlay = this.metadataOverlay;
                 const axes = [...this.fvScoreAxes];
                 const inferredKeys = {
@@ -497,18 +410,17 @@ window.FileView = {
                         ? window.EntityRenderer.renderClusterCard([cluster], true, null, { showUuid: true })
                         : `<span class="mono">${escapeHtml(item.cluster_uuid)}</span>`;
                 };
-                let rendered = "";
-                for (const [cat, fields] of categories) {
-                    rendered += `<tr><td class="bin-sim-mc-cat" colspan="${overlay ? 3 : 2}">${escapeHtml(cat)}</td></tr>`;
-                    for (const [label, value] of fields) {
-                        const inferred = overlay ? bestInference(inferredKeys[label]) : null;
-                        const inferredHtml = inferred && Number(inferred.item.percent || 0) >= this.metadataThreshold
-                            ? `${fmt(inferred.value)} <span class="mono dim">${Number(inferred.item.percent || 0)}%</span>${source(inferred.item)}`
-                            : `<span class="dim">—</span>`;
-                        rendered += `<tr><td class="bin-sim-mc-label" style="display:flex; align-items:center; gap:8px;"><i class="${iconMap[label] || "fa-solid fa-circle-info"}" style="width:14px; text-align:center; color:var(--dim); opacity:0.8;"></i>${escapeHtml(label)}</td><td>${fmt(value)}</td>${overlay ? `<td>${inferredHtml}</td>` : ""}</tr>`;
-                    }
-                }
-                target.innerHTML = `<table class="bin-sim-mc-table"><thead><tr><th>Field</th><th>Value</th>${overlay ? "<th>Inferred (confidence)</th>" : ""}</tr></thead><tbody>${rendered}</tbody></table>`;
+                const kv = (fields) => fields.map(([label, value]) => {
+                    const inferred = overlay && inferredKeys[label] ? bestInference(inferredKeys[label]) : null;
+                    const inferredHtml = !overlay || !inferredKeys[label] ? ''
+                        : inferred && Number(inferred.item.percent || 0) >= this.metadataThreshold
+                            ? `<div class="fv-inf" title="Inferred (confidence)">${fmt(inferred.value)} <span class="mono ui-muted">${Number(inferred.item.percent || 0)}%</span>${source(inferred.item)}</div>`
+                            : '<div class="fv-inf ui-muted" title="Inferred (confidence)">—</div>';
+                    return `<dt>${escapeHtml(label)}</dt><dd>${fmt(value)}${inferredHtml}</dd>`;
+                }).join('');
+                target.innerHTML = kv(categories[0][1]);
+                classEl.innerHTML = categories.slice(1).map(([cat, fields]) =>
+                    `<div><div class="ui-section-head">${escapeHtml(cat)}</div><dl class="ui-kv">${kv(fields)}</dl></div>`).join('');
             };
             this.renderFileMetadata();
 
@@ -520,6 +432,8 @@ window.FileView = {
                 const activeAxis = activeAxes[0] || "overall";
                 const cids = isArray ? binClusters : [...new Set(activeAxes.flatMap(axis => binClusters[axis] || []))];
                 document.getElementById('cluster-count').innerText = cids.length;
+                const statEl = document.getElementById('fv-stat-clusters');
+                if (statEl) statEl.textContent = cids.length.toLocaleString();
                 const filters = this.clusterFilters;
                 const rows = cids.map(cid => {
                     const cluster = { ...(this.clusters[cid] || {}), cluster_uuid: (this.clusters[cid] || {}).cluster_uuid || cid };
@@ -535,7 +449,7 @@ window.FileView = {
                         && (!filters.minCohesion || Number(cluster.cohesion_score || 0) >= Number(filters.minCohesion));
                 }).sort((a, b) => Number(b.cluster.cohesion_score || 0) - Number(a.cluster.cohesion_score || 0));
 
-                const filterInput = (key, placeholder, attrs = '') => `<input ${attrs} placeholder="${placeholder}" value="${escapeAttr(filters[key])}" oninput="FileView.clusterFilters.${key}=this.value; window.renderFileClustersTab()">`;
+                const filterInput = (key, placeholder, attrs = '') => `<input ${attrs} placeholder="${placeholder}" value="${escapeAttr(filters[key])}" oninput="FileView.clusterFilters.${key}=this.value; window.renderFileClustersTab()" style="width:100%; box-sizing:border-box;">`;
                 const body = rows.map(({ cluster, axes, size }) => {
                     const name = cluster.cluster_name || `Cluster ${cluster.cluster_uuid}`;
                     let clusterUrl = Nav.buildUIUrl(collection, ['files', 'clusters', cluster.cluster_uuid]);
@@ -547,28 +461,30 @@ window.FileView = {
                         : `<span class="mono">${escapeHtml(cluster.cluster_uuid)}</span>`;
                     return `<tr data-id="${escapeAttr(cluster.cluster_uuid)}" data-entity-data='${escapeAttr(JSON.stringify({ ...cluster, id: cluster.cluster_uuid, axis: axes[0] || activeAxis, collection, node_type: file.is_container ? 'container' : 'file' }))}' oncontextmenu="typeof EntityRenderer !== 'undefined' && EntityRenderer.handleContextMenu(event, 'bin_cluster', this)">
                         <td>${card}</td>
-                        <td><a data-cluster-name="${escapeAttr(cluster.cluster_uuid)}" href="${escapeAttr(clusterUrl)}" onclick="Nav.openPath(this.href, event)" style="color:var(--text); font-weight:600; text-decoration:none;">${escapeHtml(name)}</a>${clusterNameSource(cluster, axes[0] || activeAxis)} <button class="btn-action" title="Rename cluster" onclick="renameBinCluster(${escapeAttr(jsString(cluster.cluster_id))}, ${escapeAttr(jsString(cluster.cluster_name || ''))}, { uuid: ${escapeAttr(jsString(cluster.cluster_uuid))}, collection: ${escapeAttr(jsString(collection))}, axis: ${escapeAttr(jsString(axes[0] || activeAxis))}, node_type: ${escapeAttr(jsString(file.is_container ? 'container' : 'file'))} })"><i class="fa-solid fa-pen"></i></button><div class="dim mono" style="font-size:0.65rem;">${escapeHtml(axes.join(', ') || activeAxis)}</div></td>
-                        <td class="mono">${size.toLocaleString()}</td>
-                        <td class="mono">${Number(cluster.avg_stability || 0).toFixed(2)}</td>
-                        <td><div style="display:flex; align-items:center; gap:8px;"><div style="flex:1; min-width:60px; height:5px; background:var(--border); border-radius:3px; overflow:hidden;"><div style="width:${(cohesion * 100).toFixed(0)}%; height:100%; background:${cohesionColor};"></div></div><span class="mono" style="color:${cohesionColor}; font-weight:600;">${(cohesion * 100).toFixed(0)}%</span></div></td>
+                        <td><a data-cluster-name="${escapeAttr(cluster.cluster_uuid)}" href="${escapeAttr(clusterUrl)}" onclick="Nav.openPath(this.href, event)" style="font-weight:600;">${escapeHtml(name)}</a>${clusterNameSource(cluster, axes[0] || activeAxis)} <button type="button" class="ui-button sm icon ghost" title="Rename cluster" onclick="renameBinCluster(${escapeAttr(jsString(cluster.cluster_id))}, ${escapeAttr(jsString(cluster.cluster_name || ''))}, { uuid: ${escapeAttr(jsString(cluster.cluster_uuid))}, collection: ${escapeAttr(jsString(collection))}, axis: ${escapeAttr(jsString(axes[0] || activeAxis))}, node_type: ${escapeAttr(jsString(file.is_container ? 'container' : 'file'))} })"><i class="fa-solid fa-pen"></i></button><div class="ui-muted mono" style="font-size:0.65rem;">${escapeHtml(axes.join(', ') || activeAxis)}</div></td>
+                        <td class="mono num">${size.toLocaleString()}</td>
+                        <td class="mono num">${Number(cluster.avg_stability || 0).toFixed(2)}</td>
+                        <td><div style="display:flex; align-items:center; gap:8px;"><span class="ui-meter" style="flex:1;"><i style="--c:${cohesionColor}; width:${(cohesion * 100).toFixed(0)}%;"></i></span><span class="mono" style="color:${cohesionColor}; font-weight:600;">${(cohesion * 100).toFixed(0)}%</span></div></td>
                     </tr>`;
-                }).join('') || '<tr><td colspan="5" style="text-align:center; color:var(--dim); padding:40px;">No clusters match these filters.</td></tr>';
+                }).join('') || '<tr><td colspan="5" class="ui-empty">No clusters match these filters.</td></tr>';
+                this.setCount('clusters', `${rows.length.toLocaleString()} of ${cids.length.toLocaleString()}`);
 
-                document.getElementById('cluster-list').innerHTML = `<div style="overflow-x:auto;"><table id="file-cluster-table" class="file-func-table"><thead>
+                // The head is drawn once so a filter input keeps its focus while typing.
+                const tbody = document.querySelector('#file-cluster-table tbody');
+                if (tbody) { tbody.innerHTML = body; if (window.TableSelection) new window.TableSelection('file-cluster-table'); return; }
+                document.getElementById('cluster-list').innerHTML = `<div class="ui-scroll"><table id="file-cluster-table" class="ui-table compact"><thead>
                     <tr><th>Cluster</th><th>Name / axis</th><th>Members</th><th>Stability</th><th>Cohesion</th></tr>
-                    <tr class="filter-row"><th>${filterInput('uuid', 'UUID...')}</th><th>${filterInput('q', 'Name or axis...')}</th><th>${filterInput('minSize', 'Min...', 'type="number" min="0"')}</th><th>${filterInput('minStability', 'Min...', 'type="number" min="0" max="1" step="0.01"')}</th><th>${filterInput('minCohesion', 'Min...', 'type="number" min="0" max="1" step="0.01"')}</th></tr>
+                    <tr class="filter-row"><th>${filterInput('uuid', 'UUID...')}</th><th></th><th>${filterInput('minSize', 'Min...', 'type="number" min="0"')}</th><th>${filterInput('minStability', 'Min...', 'type="number" min="0" max="1" step="0.01"')}</th><th>${filterInput('minCohesion', 'Min...', 'type="number" min="0" max="1" step="0.01"')}</th></tr>
                 </thead><tbody>${body}</tbody></table></div>`;
                 if (window.TableSelection) new window.TableSelection('file-cluster-table');
             };
-
-            this.renderScoreMetricCard();
 
             // Initial render
             window.renderFileClustersTab();
 
             // Render inferred metadata as the same expandable table used by cluster metadata.
             const inferredClusterCard = (uuid) => {
-                if (!uuid) return `<span class="dim">—</span>`;
+                if (!uuid) return `<span class="ui-muted">—</span>`;
                 const cluster = { ...(this.clusters[uuid] || {}), cluster_uuid: uuid };
                 return window.EntityRenderer
                     ? window.EntityRenderer.renderClusterCard([cluster], true, null, { showUuid: true })
@@ -580,10 +496,10 @@ window.FileView = {
                     const confidence = Number(item.percent || 0);
                     const color = metadataColor({ value }, index);
                     const source = inferredClusterCard(item.cluster_uuid);
-                    return `<tr><td><span class="metadata-value-dot" style="background:${escapeAttr(color)}"></span><span class="mono metadata-value-cell">${escapeHtml(value)}</span></td><td class="mono">${confidence}%</td><td>${source}</td><td><button class="btn-copy" title="Copy value" onclick="copyToClipboard(${escapeAttr(jsString(value))}, this); event.stopPropagation();"><i class="fa-regular fa-copy"></i></button></td></tr>`;
+                    return `<tr><td><span class="metadata-value-dot" style="background:${escapeAttr(color)}"></span><span class="mono metadata-value-cell">${escapeHtml(value)}</span></td><td class="mono">${confidence}%</td><td>${source}</td><td><button class="ui-button sm icon ghost" title="Copy value" onclick="copyToClipboard(${escapeAttr(jsString(value))}, this); event.stopPropagation();"><i class="fa-regular fa-copy"></i></button></td></tr>`;
                 }).join('');
                 if (!rows) return '';
-                return `<details class="metadata-axis"><summary><i class="${icon}"></i> ${escapeHtml(label)} <span class="dim">${Object.keys(mapObj || {}).length} values</span></summary><div class="metadata-axis-table-wrap" style="padding:0 14px 14px;"><table id="inferred-table-${metadataSlug(label)}" class="bin-sim-mc-table metadata-axis-table inferred-metadata-table"><thead><tr><th>Value</th><th>Confidence</th><th>Source cluster</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></details>`;
+                return `<details class="metadata-axis"><summary><i class="${icon}"></i> ${escapeHtml(label)} <span class="dim">${Object.keys(mapObj || {}).length} values</span></summary><div class="metadata-axis-table-wrap" style="padding:0 14px 14px;"><table id="inferred-table-${metadataSlug(label)}" class="ui-table compact metadata-axis-table inferred-metadata-table"><thead><tr><th>Value</th><th>Confidence</th><th>Source cluster</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></details>`;
             };
 
             const inferredTagCategory = (axis, values) => {
@@ -619,10 +535,10 @@ window.FileView = {
                     const confidence = Number(row.item.percent || 0);
                     const source = inferredClusterCard(row.item.cluster_uuid);
                     const color = metadataColor({ tag_id: row.value }, 0, 'tag_id');
-                    return `<tr data-inferred-parent="${row.parent ? `inferred-${metadataSlug(axis)}-${rows.findIndex(r => r.value === row.parent)}` : ''}" style="${row.depth ? 'display:none;' : ''}"><td style="padding-left:${10 + row.depth * 18}px;"><button class="btn-copy" ${row.children.length ? `onclick="toggleInferredTagRow(${escapeAttr(jsString(row.id))}, event)"` : 'style="visibility:hidden;"'}><i class="fa-solid fa-chevron-${row.children.length ? 'right' : 'minus'}"></i></button><span class="metadata-value-dot" style="background:${escapeAttr(color)}"></span><span class="mono metadata-value-cell">${escapeHtml(row.value)}</span></td><td class="mono">${confidence}%</td><td>${source}</td><td><button class="btn-copy" title="Copy value" onclick="copyToClipboard(${escapeAttr(jsString(row.value))}, this); event.stopPropagation();"><i class="fa-regular fa-copy"></i></button></td></tr>`;
+                    return `<tr data-inferred-parent="${row.parent ? `inferred-${metadataSlug(axis)}-${rows.findIndex(r => r.value === row.parent)}` : ''}" style="${row.depth ? 'display:none;' : ''}"><td style="padding-left:${10 + row.depth * 18}px;"><button class="ui-button sm icon ghost" ${row.children.length ? `onclick="toggleInferredTagRow(${escapeAttr(jsString(row.id))}, event)"` : 'style="visibility:hidden;"'}><i class="fa-solid fa-chevron-${row.children.length ? 'right' : 'minus'}"></i></button><span class="metadata-value-dot" style="background:${escapeAttr(color)}"></span><span class="mono metadata-value-cell">${escapeHtml(row.value)}</span></td><td class="mono">${confidence}%</td><td>${source}</td><td><button class="ui-button sm icon ghost" title="Copy value" onclick="copyToClipboard(${escapeAttr(jsString(row.value))}, this); event.stopPropagation();"><i class="fa-regular fa-copy"></i></button></td></tr>`;
                 }).join('');
                 if (!html) return '';
-                return `<details class="metadata-axis"><summary><i class="fa-solid fa-tags"></i> ${escapeHtml(axis)} <span class="dim">${Object.keys(values || {}).length} values</span></summary><div class="metadata-axis-table-wrap" style="padding:0 14px 14px;"><table id="inferred-table-${metadataSlug(axis)}" class="bin-sim-mc-table metadata-axis-table inferred-metadata-table"><thead><tr><th>Value</th><th>Confidence</th><th>Source cluster</th><th></th></tr></thead><tbody>${html}</tbody></table></div></details>`;
+                return `<details class="metadata-axis"><summary><i class="fa-solid fa-tags"></i> ${escapeHtml(axis)} <span class="dim">${Object.keys(values || {}).length} values</span></summary><div class="metadata-axis-table-wrap" style="padding:0 14px 14px;"><table id="inferred-table-${metadataSlug(axis)}" class="ui-table compact metadata-axis-table inferred-metadata-table"><thead><tr><th>Value</th><th>Confidence</th><th>Source cluster</th><th></th></tr></thead><tbody>${html}</tbody></table></div></details>`;
             };
 
             window.toggleInferredTagRow = (id, event) => {
@@ -670,20 +586,20 @@ window.FileView = {
                 // shown as read-only chips above the live per-axis estimate
                 // below -- these are the ones the system actually trusts.
                 const gatedTags = file.inferred_tags || [];
-                const gatedChipsHtml = gatedTags.length ? `<div class="metadata-axis" style="padding:10px 14px;"><div style="font-size:0.8rem; color:var(--subtle); margin-bottom:6px;"><i class="fa-solid fa-shield-halved"></i> Gated inferred tags <span class="dim">(cohesion + coverage checked)</span></div><div style="display:flex; flex-wrap:wrap; gap:6px;">${gatedTags.map(t => {
-                    const color = metadataColor({ tag_id: t }, 0, 'tag_id');
-                    return `<span class="mono" style="background:${escapeAttr(color)}22; border:1px solid ${escapeAttr(color)}; color:${escapeAttr(color)}; border-radius:4px; padding:2px 8px; font-size:0.78rem;">${escapeHtml(t)}</span>`;
-                }).join('')}</div></div>` : '';
+                const tagPct = {};
+                Object.values(axisMeta.tags || {}).forEach(values => Object.entries(values || {}).forEach(([v, item]) => {
+                    tagPct[v] = Math.max(tagPct[v] || 0, Number(item.percent || 0));
+                }));
+                const gatedChipsHtml = gatedTags.length ? `<div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;" title="Gated inferred tags: cohesion + coverage checked"><i class="fa-solid fa-shield-halved ui-muted"></i>${gatedTags.map(t =>
+                    `<span class="ui-chip ok mono">${escapeHtml(t)}${tagPct[t] ? ` <span class="ui-muted">${tagPct[t]}%</span>` : ''}</span>`).join('')}</div>` : '';
 
                 let inferredHtml = gatedChipsHtml + inferredCategories.map(([icon, label, values]) => inferredCategory(icon, label, values)).join("");
                 inferredHtml += Object.entries(axisMeta.tags || {}).sort(([a], [b]) => a.localeCompare(b)).map(([axis, values]) => inferredTagCategory(axis, values)).join("");
                 const inferredEl = document.getElementById("inferred-meta");
-                inferredEl.innerHTML = inferredHtml || '<div class="dim" style="padding:20px;">No inferred metadata for this axis.</div>';
+                inferredEl.innerHTML = inferredHtml || '<div class="ui-empty">No inferred metadata for this axis.</div>';
                 if (window.initMetadataTables) window.initMetadataTables(inferredEl);
-                inferredEl.style.display = "flex";
-                document.getElementById("inferred-meta-card").style.display = "block";
-                document.getElementById("inferred-count").textContent = inferredEl.querySelectorAll("tbody tr").length;
-                document.getElementById("file-tab-btn-inferred").style.display = "inline-block";
+                const axisEl = document.getElementById("fv-inf-axis");
+                if (axisEl) axisEl.innerHTML = this.axisSegHtml('overview');
             };
 
             window.renderFileInferredMetadata();
@@ -726,7 +642,7 @@ window.FileView = {
 
         } catch (err) {
             console.error(err);
-            document.getElementById('file-view-loader').innerHTML = `<i class="fa-solid fa-triangle-exclamation" style="color:#f92672;"></i> ${err.message}`;
+            document.getElementById('file-view-loader').innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> ${escapeHtml(err.message)}`;
         }
     },
 
@@ -780,22 +696,83 @@ window.FileView = {
         }
     },
 
-    renderScoreMetricCard() {
-        const host = document.getElementById("file-axis-selector");
-        if (!host) return;
-        const single = this.activeTab === "neighbors";
-        const functionTab = this.activeTab === "functions";
+    /** The scoring axis as a segmented control. Functions have no Content score. */
+    axisSegHtml(tab) {
         const types = window.BinSimScoreTypes || {};
-        const pills = Object.entries(types).map(([key, meta]) => {
+        const btns = Object.entries(types).filter(([key]) => !(tab === 'functions' && key === 'score_content')).map(([key, meta]) => {
             const axis = key === "score" ? "overall" : key.replace(/^score_/, "");
-            const active = this.fvScoreAxes.has(axis);
-            return `<span class="bsim-tag-pill" style="${window.binSimPillStyle(active, meta.color)}" title="${escapeAttr(meta.label)}" onclick="FileView.toggleScoreAxis(${escapeAttr(jsString(axis))})"><i class="${meta.icon}"></i>${meta.label}</span>`;
+            const count = tab === 'neighbors' ? ` <span id="nbr-count-score-${key}" class="ui-muted">${(this.nbrAxisCounts || {})[key] || ''}</span>` : '';
+            return `<button type="button" style="--c:${meta.color};" aria-pressed="${this.fvScoreAxes.has(axis)}" title="${escapeAttr(meta.label)}" onclick="FileView.toggleScoreAxis(${escapeAttr(jsString(axis))})">${escapeHtml(meta.label)}${count}</button>`;
         }).join("");
-        const hint = functionTab ? "Filter functions by scoring axis. Content has no function-level score." : single ? "Choose the score used to sort similar binaries." : "Choose one or more score axes for metadata and clusters.";
-        const content = `<div class="dim" style="font-size:0.72rem; margin:-4px 0 10px;">${hint}</div><div style="display:flex; flex-wrap:wrap; gap:8px;">${pills}</div>`;
-        host.innerHTML = window.binSimScoreMetricCardHtml
-            ? window.binSimScoreMetricCardHtml(content)
-            : content;
+        const title = tab === 'neighbors' ? 'Score used to sort similar files' : tab === 'functions' ? 'Scoring axis' : 'Score axes (one or more)';
+        return btns ? `<span class="ui-seg sm" title="${title}">${btns}</span>` : '';
+    },
+
+    setCount(tab, text) {
+        this.counts[tab] = text;
+        const el = document.getElementById('fv-count');
+        if (el && this.activeTab === tab) el.textContent = text;
+    },
+
+    /** Tools of the open tab, at the right of the tab bar, and the top-bar search scope. */
+    renderTools() {
+        const host = document.getElementById('fv-tools');
+        if (!host) return;
+        const tab = this.activeTab;
+        const seg = (opts, cur, fn) => `<span class="ui-seg sm">${opts.map(o =>
+            `<button type="button" aria-pressed="${o.v === cur}"${o.disabled ? ' disabled' : ''} title="${escapeAttr(o.title || o.label)}" onclick="FileView.${fn}(${escapeAttr(jsString(o.v))})">${o.label}</button>`).join('')}</span>`;
+        const count = `<span class="ui-muted" id="fv-count">${escapeHtml(this.counts[tab] || '')}</span>`;
+        const fbox = '<span class="ui-filterbox" id="fv-fbox"></span>';
+        let html = '';
+        if (tab === 'functions') {
+            html = this.axisSegHtml('functions')
+                + seg([{ v: 'auto', label: 'Auto', title: 'Group by tag when more than one tag is in scope' }, { v: 'tag', label: 'Tag', title: 'Always group by tag' }, { v: 'none', label: 'None', title: 'One flat list' }], this.fvGroupBy, 'setGroupBy').replace('class="ui-seg sm"', 'class="ui-seg sm" title="Group by"')
+                + (this.entryUrl ? `<button type="button" class="ui-button sm icon ghost" title="Go to entry point" onclick="FileView.openEntry(event)"><i class="fa-solid fa-location-dot"></i></button>` : '')
+                + fbox + count;
+        } else if (tab === 'neighbors') {
+            const poolId = window.getRoutingState ? window.getRoutingState().pool : null;
+            html = seg([{ v: 'collection', label: 'Collection' }, { v: 'pool', label: 'Pool', disabled: !poolId, title: poolId ? 'Pool' : 'No pool in this context' }], this.nbrScope || (poolId ? 'pool' : 'collection'), 'setNeighborScope')
+                + this.axisSegHtml('neighbors')
+                + `<button type="button" class="ui-chip" aria-pressed="${this.nbrHidePacked}" style="--c:var(--danger);" title="Hide candidates that are themselves UPX-packed" onclick="FileView.toggleNeighborHidePacked()"><i class="fa-solid fa-box-archive"></i> Hide packed</button>`
+                + fbox + count;
+        } else if (tab === 'clusters') {
+            html = this.axisSegHtml('clusters') + fbox + count;
+        } else if (tab === 'strings') {
+            html = count;
+        } else if (tab === 'overview') {
+            html = seg([{ v: '', label: 'Stored' }, { v: '1', label: '+ Inferred', title: 'Show the inferred value next to each stored one' }], this.metadataOverlay ? '1' : '', 'setMetadataOverlay');
+        } else if (tab === 'tags') {
+            const avail = this.fvTagsAvailableAxes();
+            if (this.fvTagsAxis && !avail.includes(this.fvTagsAxis)) this.fvTagsAxis = '';
+            const opts = [{ v: '', label: 'All' }, ...avail.map(a => ({ v: a, label: escapeHtml(a) }))];
+            if (avail.length) {
+                html = opts.length <= 4
+                    ? seg(opts, this.fvTagsAxis, 'setTagsTreeAxis').replace('class="ui-seg sm"', 'class="ui-seg sm" title="Axis"')
+                    : `<select title="Axis" onchange="FileView.setTagsTreeAxis(this.value)">${opts.map(o => `<option value="${escapeAttr(o.v)}"${o.v === this.fvTagsAxis ? ' selected' : ''}>${o.v ? o.label : 'All axes'}</option>`).join('')}</select>`;
+            }
+        }
+        host.innerHTML = html;
+        const box = document.getElementById('fv-fbox');
+        if (box && window.UI && UI.FilterBox) UI.FilterBox.bind(box, document.getElementById(`file-panel-${tab}`), `file-${tab}`);
+        this.registerSearch();
+    },
+
+    /** The top-bar search box filters the open tab's list (SearchPalette.setList). */
+    registerSearch() {
+        if (!window.SearchPalette) return;
+        const lists = {
+            functions: { label: 'Functions', q: this.fnQ, apply: (t) => { this.fnQ = t || ''; this.loadFunctionsTable({ reset: true }); } },
+            neighbors: { label: 'Similar files', q: this.nbrQ, apply: (t) => { this.nbrQ = t || ''; this.searchNeighbors(); } },
+            clusters: { label: 'Clusters', q: this.clusterFilters.q, apply: (t) => { this.clusterFilters.q = t || ''; if (window.renderFileClustersTab) window.renderFileClustersTab(); } },
+            strings: { label: 'Strings', q: this.strQ, apply: (t) => { this.strQ = (t || '').trim(); this.loadStringsPanel(true); } },
+            tags: { label: 'Tags', q: this.fvTagsQuery, apply: (t) => this.setTagsQuery(t || '') },
+        };
+        const list = lists[this.activeTab];
+        SearchPalette.setList(list ? { ...list, apply: (t) => { list.apply(t); this.registerSearch(); } } : null);
+    },
+
+    openEntry(e) {
+        if (this.entryUrl) Nav.openPath(this.entryUrl, e);
     },
 
     toggleScoreAxis(axis) {
@@ -806,7 +783,7 @@ window.FileView = {
         } else {
             this.fvScoreAxes.add(axis);
         }
-        this.renderScoreMetricCard();
+        this.renderTools();
         if (window.renderFileClustersTab) window.renderFileClustersTab();
         if (window.renderFileInferredMetadata) window.renderFileInferredMetadata();
         if (this.renderFileMetadata) this.renderFileMetadata();
@@ -820,7 +797,8 @@ window.FileView = {
     },
 
     setMetadataOverlay(enabled) {
-        this.metadataOverlay = enabled;
+        this.metadataOverlay = !!enabled;
+        this.renderTools();
         if (this.renderFileMetadata) this.renderFileMetadata();
     },
 
@@ -829,17 +807,22 @@ window.FileView = {
         if (this.renderFileMetadata) this.renderFileMetadata();
     },
 
-    switchTab(tabId, push = true) {
-        this.activeTab = tabId;
-        this.renderScoreMetricCard();
-        document.querySelectorAll('#file-view-tabs .bsim-tab').forEach(btn => btn.classList.remove('active'));
-        document.querySelectorAll('.file-view-panel').forEach(panel => panel.style.display = 'none');
+    // Old links: #metadata / #inferred -> Overview, #files / #extracted_from / #parents -> Lineage.
+    TAB_ALIASES: { metadata: 'overview', inferred: 'overview', files: 'lineage', extracted_from: 'lineage', parents: 'lineage' },
 
-        const btn = document.getElementById(`file-tab-btn-${tabId}`);
-        if (btn) btn.classList.add('active');
+    switchTab(tabId, push = true) {
+        tabId = this.TAB_ALIASES[tabId] || tabId;
+        this.activeTab = tabId;
+        document.querySelectorAll('#file-view-tabs .bsim-tab').forEach(btn => {
+            const on = btn.id === `file-tab-btn-${tabId}`;
+            btn.classList.toggle('active', on);
+            btn.setAttribute('aria-selected', String(on));
+        });
+        document.querySelectorAll('.file-view-panel').forEach(panel => panel.style.display = 'none');
 
         const panel = document.getElementById(`file-panel-${tabId}`);
         if (panel) panel.style.display = 'block';
+        this.renderTools();
 
         if (tabId === 'functions') {
             this.fitFunctionsScroll();
@@ -870,26 +853,19 @@ window.FileView = {
     },
 
     applyTabFromHash() {
-        const allowedTabs = ['metadata', 'inferred', 'tags', 'functions', 'clusters', 'strings', 'extracted_from', 'files', 'neighbors', 'intel'];
+        const allowedTabs = ['overview', 'tags', 'functions', 'clusters', 'strings', 'lineage', 'neighbors', 'intel'];
         let tab = location.hash.slice(1);
+        tab = this.TAB_ALIASES[tab] || tab;
         if (!tab && location.pathname.endsWith('/strings')) tab = 'strings';
 
         const hasChildren = this.file && (this.file.child_count > 0 || this.file.is_container);
         const hasParents = this.file && !!this.file.parent_md5;
 
-        const btnFiles = document.getElementById('file-tab-btn-files');
-        if (btnFiles) btnFiles.style.display = hasChildren ? 'inline-block' : 'none';
+        const btnLineage = document.getElementById('file-tab-btn-lineage');
+        if (btnLineage) btnLineage.style.display = hasChildren || hasParents ? '' : 'none';
 
-        const btnExtracted = document.getElementById('file-tab-btn-extracted_from');
-        if (btnExtracted) btnExtracted.style.display = hasParents ? 'inline-block' : 'none';
-
-        if (!allowedTabs.includes(tab)) {
-            if (hasChildren) tab = 'files';
-            else tab = 'metadata';
-        }
-
-        if (tab === 'files' && !hasChildren) tab = 'metadata';
-        if (tab === 'extracted_from' && !hasParents) tab = 'metadata';
+        if (!allowedTabs.includes(tab)) tab = hasChildren ? 'lineage' : 'overview';
+        if (tab === 'lineage' && !hasChildren && !hasParents) tab = 'overview';
 
         this.switchTab(tab, false);
     },
@@ -953,6 +929,7 @@ window.FileView = {
         p.set('sort_by', this.sortState.col);
         p.set('sort_order', this.sortState.dir === 1 ? 'asc' : 'desc');
         FunctionFilters.setParams(p, this.FUNC_FILTERS);
+        if (this.fnQ) p.set('q', this.fnQ);
         p.set('score_axis', [...this.fvScoreAxes][0] || 'overall');
         return p.toString();
     },
@@ -993,13 +970,14 @@ window.FileView = {
             this.functionEmptyMessage = data.message || '';
             this.funcClusters = Object.assign(this.funcClusters || {}, data.clusters || {});
             document.getElementById('functions-count').innerText = this.funcPage.total;
+            this.setCount('functions', `${this.functions.length.toLocaleString()} of ${Number(this.funcPage.total).toLocaleString()}`);
             this.renderFunctionsTable();
             this.fitFunctionsScroll();
             this.functionsLoaded = true;
         } catch (e) {
             console.error(e);
             if (reqId !== this.funcPage.reqId) return;
-            if (tbody) tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color:#f92672; padding: 20px;"><i class="fa-solid fa-circle-exclamation"></i> Error loading functions: ${e.message}</td></tr>`;
+            if (tbody) tbody.innerHTML = `<tr><td colspan="8" class="ui-empty"><i class="fa-solid fa-circle-exclamation"></i> Error loading functions: ${escapeHtml(e.message)}</td></tr>`;
             this.setFunctionsStatus('');
         } finally {
             if (reqId === this.funcPage.reqId) this.funcPage.loading = false;
@@ -1071,6 +1049,8 @@ window.FileView = {
             const countWrap = document.getElementById('nbr-count-wrap');
             if (countEl && data.total !== undefined) countEl.innerText = data.total.toLocaleString();
             if (countWrap) countWrap.style.display = 'inline';
+            const statEl = document.getElementById('fv-stat-similar');
+            if (statEl && data.total !== undefined) statEl.textContent = data.total.toLocaleString();
         } catch (e) { /* the tab still works without its count */ }
     },
 
@@ -1079,11 +1059,8 @@ window.FileView = {
         this.neighborsLoaded = true;
 
         const poolId = window.getRoutingState ? window.getRoutingState().pool : null;
-        const scopeEl = document.getElementById('nbr-scope');
-        if (scopeEl) scopeEl.value = poolId ? 'pool' : 'collection';
-        this.renderScopePills();
-        document.getElementById("nbr-score-card")?.remove();
-        this.renderHidePackedPill();
+        this.nbrScope = poolId ? 'pool' : 'collection';
+        this.renderTools();
 
         await this.searchNeighbors();
     },
@@ -1096,12 +1073,12 @@ window.FileView = {
     async searchNeighbors() {
         const tbody = document.getElementById('nbr-results-tbody');
         if (!tbody) return;
-        tbody.innerHTML = '<tr><td colspan="8" style="text-align: center; color: var(--dim); padding: 20px;"><i class="fa-solid fa-spinner fa-spin"></i> Loading similar files...</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="9" class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i> Loading similar files...</td></tr>';
 
         const collection = this.params.collection || '';
         const file_md5 = this.params.md5 || this.params.file_md5;
         const poolId = window.getRoutingState ? window.getRoutingState().pool : null;
-        const scope = document.getElementById('nbr-scope')?.value || (poolId ? 'pool' : 'collection');
+        const scope = this.nbrScope || (poolId ? 'pool' : 'collection');
 
         const qs = new URLSearchParams();
         qs.set('md5', file_md5);
@@ -1116,7 +1093,7 @@ window.FileView = {
             const v = document.getElementById(id)?.value;
             if (v) qs.set(key, v);
         };
-        setIfVal('nbr-q', 'q');
+        if (this.nbrQ) qs.set('q', this.nbrQ);
         setIfVal('nbr-max-score', 'max_score');
         setIfVal('nbr-file-name', 'file_name');
         setIfVal('nbr-arch', 'arch');
@@ -1134,7 +1111,7 @@ window.FileView = {
         // Anchored on this file's own md5 -- exclude_file_tag only drops the
         // *other* side of a pair (search_bin_sim.py), so this stays correct even
         // when file_md5 itself is UPX-packed.
-        if (document.getElementById('nbr-hide-packed')?.value === 'true') {
+        if (this.nbrHidePacked) {
             qs.append('exclude_file_tag', 'packer:upx');
         }
 
@@ -1144,65 +1121,30 @@ window.FileView = {
             const data = await res.json();
             const items = data.items || data.results || [];
             const html = window.renderBinSimPairs ? window.renderBinSimPairs(items, 0, file_md5, qs.get('sort')) : '';
-            tbody.innerHTML = html || '<tr><td colspan="8" style="text-align: center; color: var(--dim); padding: 20px;">No similar files found.</td></tr>';
+            tbody.innerHTML = html || '<tr><td colspan="9" class="ui-empty">No similar files found.</td></tr>';
             const countEl = document.getElementById('nbr-count');
             if (countEl) countEl.innerText = data.total ?? items.length;
+            this.setCount('neighbors', `${items.length.toLocaleString()} of ${Number(data.total ?? items.length).toLocaleString()}`);
             const countWrap = document.getElementById('nbr-count-wrap');
             if (countWrap) countWrap.style.display = 'inline';
             if (window.TableSelection) new window.TableSelection('nbr-results-table');
             this.refreshNeighborPillCounts(qs);
         } catch (e) {
             console.error(e);
-            tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; color:#f92672; padding: 20px;"><i class="fa-solid fa-circle-exclamation"></i> Error loading similar files: ${e.message}</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="9" class="ui-empty"><i class="fa-solid fa-circle-exclamation"></i> Error loading similar files: ${escapeHtml(e.message)}</td></tr>`;
         }
     },
 
-    renderScopePills() {
-        const el = document.getElementById('nbr-scope-pills');
-        if (!el || !window.binSimPillStyle) return;
-        const poolId = window.getRoutingState ? window.getRoutingState().pool : null;
-        const active = document.getElementById('nbr-scope')?.value || (poolId ? 'pool' : 'collection');
-        const options = [
-            { v: 'collection', label: 'Collection', icon: 'fa-solid fa-database', color: 'var(--info, #3b82f6)' },
-            { v: 'pool', label: 'Pool', icon: 'fa-solid fa-layer-group', color: 'var(--warning, #d97706)', disabled: !poolId },
-        ];
-        el.innerHTML = options.map(o => `<span class="bsim-tag-pill" style="${window.binSimPillStyle(o.v === active, o.color)}${o.disabled ? ' opacity:0.4; cursor:not-allowed;' : ''}" title="${o.disabled ? 'No pool in this context' : escapeAttr(o.label)}" ${o.disabled ? '' : `onclick="FileView.setNeighborScope('${o.v}')"`}><i class="${o.icon}"></i>${o.label}</span>`).join('');
-    },
-
     setNeighborScope(v) {
-        const el = document.getElementById('nbr-scope');
-        if (el) el.value = v;
-        this.renderScopePills();
+        this.nbrScope = v;
+        this.renderTools();
         this.searchNeighbors();
     },
 
-    renderScoreTypePills() {
-        const el = document.getElementById('nbr-score-type-pills');
-        if (!el || !window.binSimPillStyle) return;
-        const types = window.BinSimScoreTypes || { score: { label: 'Overall', icon: 'fa-solid fa-layer-group', color: 'var(--success)' } };
-        const active = document.getElementById('nbr-score-type')?.value || window.BINSIM_DEFAULT_SORT;
-        el.innerHTML = Object.entries(types).map(([v, meta]) => `<span class="bsim-tag-pill" style="${window.binSimPillStyle(v === active, meta.color)}" title="${escapeAttr(meta.label)}" onclick="FileView.setNeighborScoreType('${v}')"><i class="${meta.icon}"></i>${meta.label} <span id="nbr-count-score-${v}" style="font-size:0.75rem; opacity:0.8; font-weight:normal;"></span></span>`).join('');
-    },
-
-    setNeighborScoreType(v) {
-        const el = document.getElementById('nbr-score-type');
-        if (el) el.value = v;
-        this.renderScoreTypePills();
-        this.searchNeighbors();
-    },
-
-    renderHidePackedPill() {
-        const el = document.getElementById('nbr-hide-packed-pill');
-        if (!el || !window.binSimPillStyle) return;
-        const active = document.getElementById('nbr-hide-packed')?.value === 'true';
-        el.innerHTML = `<span class="bsim-tag-pill" style="${window.binSimPillStyle(active, 'var(--danger, #dc2626)')}" title="Hide candidates that are themselves UPX-packed -- packer stub matches are nice for reference but drown out real payload similarity" onclick="FileView.toggleNeighborHidePacked()"><i class="fa-solid fa-box-archive"></i>Hide Packed</span>`;
-    },
-
+    // Anchored on this file's md5: packer stub matches drown out real payload similarity.
     toggleNeighborHidePacked() {
-        const el = document.getElementById('nbr-hide-packed');
-        if (!el) return;
-        el.value = el.value === 'true' ? '' : 'true';
-        this.renderHidePackedPill();
+        this.nbrHidePacked = !this.nbrHidePacked;
+        this.renderTools();
         this.searchNeighbors();
     },
 
@@ -1220,7 +1162,9 @@ window.FileView = {
                 if (!res.ok) return;
                 const data = await res.json();
                 const el = document.getElementById(`nbr-count-score-${v}`);
-                if (el && data.total !== undefined) el.innerText = `(${data.total.toLocaleString()})`;
+                if (data.total === undefined) return;
+                (this.nbrAxisCounts = this.nbrAxisCounts || {})[v] = `(${data.total.toLocaleString()})`;
+                if (el) el.innerText = this.nbrAxisCounts[v];
             } catch (e) {}
         });
     },
@@ -1258,7 +1202,7 @@ window.FileView = {
 
         // Filtering, sorting and paging all happen server-side; render what we hold.
         if (this.functions.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; color: var(--dim); padding: 20px;">${escapeHtml(this.functionEmptyMessage || 'No functions found.')}</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="8" class="ui-empty">${escapeHtml(this.functionEmptyMessage || 'No functions found.')}</td></tr>`;
             this.setFunctionsStatus('');
             return;
         }
@@ -1308,7 +1252,7 @@ window.FileView = {
                 </div>`;
 
             return `
-                <tr class="sim-row" style="font-size: 0.75rem;" data-id="${funcId}"
+                <tr class="sim-row" data-id="${escapeAttr(funcId)}"
                     data-entity-data='${escapeAttr(JSON.stringify(f))}'
                     oncontextmenu="typeof EntityRenderer !== 'undefined' && EntityRenderer.handleContextMenu(event, 'function', this)">
                     <td class="sim-cell" style="min-width:300px;">
@@ -1323,12 +1267,12 @@ window.FileView = {
                     <td>
                         <div style="display:inline-flex; align-items:center; gap:6px;">
                             <span class="mono" style="color:var(--accent); font-weight:bold;">${featCount}</span>
-                            <button class="btn-icon" onclick="showFeaturePanel(${escapeAttr(jsString(funcId))}, event)" title="Show Features" style="background:none; border:none; color:var(--accent); cursor:pointer; padding:0; font-size: 0.8rem; opacity: 0.7;">🔍</button>
+                            <button type="button" class="ui-button sm icon ghost" onclick="showFeaturePanel(${escapeAttr(jsString(funcId))}, event)" title="Show Features"><i class="fa-solid fa-magnifying-glass"></i></button>
                         </div>
                     </td>
-                    <td style="text-align:center;">${window.EntityRenderer ? window.EntityRenderer.renderCallCount(f.caller_count) : (f.caller_count || 0)}</td>
-                    <td style="text-align:center;">${window.EntityRenderer ? window.EntityRenderer.renderCallCount(f.callee_count) : (f.callee_count || 0)}</td>
-                    <td style="text-align:center;">${noteBtn}</td>
+                    <td class="num">${window.EntityRenderer ? window.EntityRenderer.renderCallCount(f.caller_count) : (f.caller_count || 0)}</td>
+                    <td class="num">${window.EntityRenderer ? window.EntityRenderer.renderCallCount(f.callee_count) : (f.callee_count || 0)}</td>
+                    <td class="act">${noteBtn}</td>
                 </tr>
             `;
         };
@@ -1353,7 +1297,7 @@ window.FileView = {
                 const open = this.fvOpen.has(n.id);
                 out.push(`
                     <tr class="bsim-grp-row" onclick="FileView.toggleTreeNode(${escapeAttr(jsString(n.id))})">
-                        <td colspan="6">
+                        <td colspan="8">
                             <div style="display:flex; align-items:center; gap:10px;">
                                 <span class="bsim-caret-btn">${open ? '▼' : '▶'}</span>
                                 ${dot(n.id)}
@@ -1369,7 +1313,7 @@ window.FileView = {
                 const open = this.fvOpen.has('__untagged__');
                 out.push(`
                     <tr class="bsim-grp-row" onclick="FileView.toggleTreeNode('__untagged__')">
-                        <td colspan="6">
+                        <td colspan="8">
                             <div style="display:flex; align-items:center; gap:10px;">
                                 <span class="bsim-caret-btn">${open ? '▼' : '▶'}</span>
                                 <span style="font-weight:600; color:var(--dim);">(untagged)</span>
@@ -1578,23 +1522,6 @@ window.FileView = {
         return nodes.map(walk).filter(Boolean);
     },
 
-    fvTagsRenderAxisPicker() {
-        const host = document.getElementById('fv-tags-axis-pick');
-        if (!host) return;
-        const avail = this.fvTagsAvailableAxes();
-        // '' ("all axes") is always a valid selection -- only a stale named
-        // axis needs a fallback.
-        if (this.fvTagsAxis && !avail.includes(this.fvTagsAxis)) this.fvTagsAxis = '';
-        host.innerHTML = !avail.length ? '' : `
-            <div class="view-toggle" style="margin:0; flex:1; min-width:0;">
-                <span class="bsim-ctl-label" style="margin:4px 6px;">Axis:</span>
-                <select class="view-btn" style="flex:1; min-width:0;" onchange="FileView.setTagsTreeAxis(this.value)">
-                    <option value=""${this.fvTagsAxis === '' ? ' selected' : ''}>All axes</option>
-                    ${avail.map(a => `<option value="${escapeAttr(a)}"${a === this.fvTagsAxis ? ' selected' : ''}>${escapeHtml(a)}</option>`).join('')}
-                </select>
-            </div>`;
-    },
-
     fvTagsRenderTree() {
         const host = document.getElementById('fv-tags-tree');
         if (!host) return;
@@ -1690,7 +1617,7 @@ window.FileView = {
 
     renderFileTagsTab() {
         this.fvTagsOpen = this.fvTagsOpen || new Set();
-        this.fvTagsRenderAxisPicker();
+        if (this.activeTab === 'tags') this.renderTools();
         this.fvTagsRenderTree();
     },
 
@@ -1769,25 +1696,6 @@ window.FileView = {
         this.switchTab('tags', false);
     },
 
-    fvRenderAxisPicker() {
-        const host = document.getElementById('fv-axis-pick');
-        if (!host) return;
-        const avail = this.fvAvailableAxes();
-        // '' ("all axes") is always a valid selection -- only a stale named
-        // axis needs a fallback.
-        if (this.fvAxis && !avail.includes(this.fvAxis)) this.fvAxis = '';
-        // Always shown -- every axis this file has tags on stays pickable
-        // regardless of the current tag scope, not just while >1 exists.
-        host.innerHTML = !avail.length ? '' : `
-            <div class="view-toggle" style="margin:0; flex:1; min-width:0;">
-                <span class="bsim-ctl-label" style="margin:4px 6px;">Axis:</span>
-                <select class="view-btn" style="flex:1; min-width:0;" onchange="FileView.setTreeAxis(this.value)">
-                    <option value=""${this.fvAxis === '' ? ' selected' : ''}>All axes</option>
-                    ${avail.map(a => `<option value="${escapeAttr(a)}"${a === this.fvAxis ? ' selected' : ''}>${escapeHtml(a)}</option>`).join('')}
-                </select>
-            </div>`;
-    },
-
     fvRenderTree() {
         const host = document.getElementById('fv-tree');
         if (!host) return;
@@ -1829,22 +1737,14 @@ window.FileView = {
     fvRenderChips() {
         const host = document.getElementById('fv-chips');
         if (!host) return;
-        if (!this.fvSelectedTag) {
-            host.innerHTML = '<span style="font-size:0.72rem; color:var(--dim); font-family:sans-serif;">Whole file — select a tag above to scope.</span>';
-            return;
-        }
-        host.innerHTML = `
-            <span class="bsim-chip">tag: <b>${escapeHtml(this.fvSelectedTag)}</b>
-                <span class="bsim-chip-x" title="Remove this scope" onclick="FileView.clearTreeSelection()">✕</span>
-            </span>`;
+        host.innerHTML = this.fvSelectedTag
+            ? `<div style="padding:6px 8px 0;"><span class="ui-chip" title="Functions scoped to this tag">tag: ${escapeHtml(this.fvSelectedTag)}<button type="button" class="x" title="Remove this scope" onclick="FileView.clearTreeSelection()">&times;</button></span></div>`
+            : '';
     },
 
     setGroupBy(mode) {
         this.fvGroupBy = mode;
-        ['auto', 'tag', 'none'].forEach(m => {
-            const btn = document.getElementById(`fv-group-btn-${m}`);
-            if (btn) btn.classList.toggle('active', m === mode);
-        });
+        this.renderTools();
         this.renderFunctionsTable();
     },
 
@@ -1887,8 +1787,7 @@ window.FileView = {
         const note = document.getElementById('file-str-note');
         const { collection, md5 } = this.params;
         const qs = new URLSearchParams({ collection, md5, limit: 1000 });
-        const q = document.getElementById('file-str-q').value.trim();
-        if (q) qs.set('q', q);
+        if (this.strQ) qs.set('q', this.strQ);
         try {
             const res = await fetch(`/api/strings/file?${qs}`);
             const data = await res.json();
@@ -1896,11 +1795,12 @@ window.FileView = {
             this.stringsLoaded = true;
             body.innerHTML = data.strings.length
                 ? TableRenderers.renderFileStrings(data.strings, { collection, md5 })
-                : '<tr><td colspan="7" style="text-align: center; color: var(--dim); padding: 20px;">No strings.</td></tr>';
-            note.textContent = data.total > data.strings.length ? `Showing ${data.strings.length} of ${data.total}. Use the filter to narrow.` : '';
+                : '<tr><td colspan="7" class="ui-empty">No strings.</td></tr>';
+            note.textContent = data.total > data.strings.length ? `Showing ${data.strings.length} of ${data.total}. Use the search box to narrow.` : '';
+            this.setCount('strings', `${data.strings.length.toLocaleString()} of ${Number(data.total ?? data.strings.length).toLocaleString()}`);
             if (window.TableSelection) new window.TableSelection('file-str-table');
         } catch (err) {
-            body.innerHTML = `<tr><td colspan="7" style="text-align: center; color:#f92672; padding: 20px;">${escapeHtml(err.message)}</td></tr>`;
+            body.innerHTML = `<tr><td colspan="7" class="ui-empty">${escapeHtml(err.message)}</td></tr>`;
         }
     },
 

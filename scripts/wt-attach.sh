@@ -71,7 +71,7 @@ if $SCAN_ONLY && [ "$WORKERS" -eq 0 ]; then
 fi
 
 OFF=$(( ($(cksum <<<"$WT_NAME" | cut -d' ' -f1) % 50) * 10 ))
-APP_PORT=$((5101 + OFF))
+APP_PORT=${ATTACH_APP_PORT:-$((5101 + OFF))}
 LOCAL_REDIS_PORT=$((6901 + OFF))
 if [ "$TARGET" = --main ]; then
     [ -f "$MAIN_ROOT/.env" ] || { echo "Main .env is missing." >&2; exit 1; }
@@ -100,7 +100,7 @@ $SCAN_ONLY && WORKER_ARGS=--scan-only
 # An attach session owns only its app, worker scopes, and (remote mode) local Redis.
 down >/dev/null
 if (echo > /dev/tcp/127.0.0.1/"$APP_PORT") 2>/dev/null; then
-    echo "App port $APP_PORT is busy." >&2; exit 1
+    echo "App port $APP_PORT is busy (set ATTACH_APP_PORT)." >&2; exit 1
 fi
 if [ "$TARGET" = --remote ] && (echo > /dev/tcp/127.0.0.1/"$REDIS_PORT") 2>/dev/null; then
     echo "Local Redis port $REDIS_PORT is busy." >&2; exit 1

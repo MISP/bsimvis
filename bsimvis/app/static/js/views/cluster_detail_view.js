@@ -3,12 +3,13 @@
  * Loaded when navigating to /collections/{col}/functions/clusters/{uuid}
  *                       or /collections/{col}/files/clusters/{uuid}
  *
- * The sidebar shows a bounded WINDOW around the selected cluster, not the
+ * The Members pane shows a bounded WINDOW around the selected cluster, not the
  * whole hierarchy: `treeUp` ancestors above, `treeDown` levels below, at most
  * `treeWidth` children per node -- fetched in one `slice` call server-side
  * (cluster_utils.cluster_tree_slice), which never reads more cluster metas
  * than the window needs. "N more above" / "+N more" rows page past the caps
  * via the `parent` fast path. Selecting another node re-centers the window.
+ * The pane lives on the Members tab only (UI.Pane, open state per browser).
  */
 
 const CLUSTER_TREE_DEFAULTS = { up: 3, down: 3, width: 10 };
@@ -54,8 +55,7 @@ window.ClusterDetailView = {
         this.expandedGroups.clear();
         this.treeExpanded.clear();
         this._sliceCenteredOn = null;
-        this.heroCompact = false;
-        this.heroManual = false;
+        this.treeUp = CLUSTER_TREE_DEFAULTS.up;
         this.tab = 'members';
         if (this._nway) this._nway.destroy();
         this._nway = null;
@@ -69,29 +69,6 @@ window.ClusterDetailView = {
     /** The Functions tab (N-way diff of the node's files) exists for binary file clusters only. */
     hasFunctionsTab() {
         return this.isBinary && this.nodeType !== 'container';
-    },
-
-    /** up/down/width, remembered per browser -- a per-viewer convenience, never load-bearing. */
-    loadTreeSettings() {
-        try {
-            const raw = localStorage.getItem('clusterTreeSettings');
-            const saved = raw ? JSON.parse(raw) : {};
-            this.treeUp = Number(saved.up) || CLUSTER_TREE_DEFAULTS.up;
-            this.treeDown = Number(saved.down) || CLUSTER_TREE_DEFAULTS.down;
-            this.treeWidth = Number(saved.width) || CLUSTER_TREE_DEFAULTS.width;
-        } catch (e) {
-            this.treeUp = CLUSTER_TREE_DEFAULTS.up;
-            this.treeDown = CLUSTER_TREE_DEFAULTS.down;
-            this.treeWidth = CLUSTER_TREE_DEFAULTS.width;
-        }
-    },
-
-    saveTreeSettings() {
-        try {
-            localStorage.setItem('clusterTreeSettings', JSON.stringify({
-                up: this.treeUp, down: this.treeDown, width: this.treeWidth,
-            }));
-        } catch (e) { /* private window or blocked storage: setting just won't persist */ }
     },
 
     api(path) {
@@ -234,169 +211,66 @@ window.ClusterDetailView = {
 
         const uuid = params.cluster_uuid;
         if (!uuid) {
-            container.innerHTML = '<div style="padding:30px; color:#f87171;">Error: No cluster UUID provided.</div>';
+            container.innerHTML = '<div class="ui-notice error"><i class="fa-solid fa-circle-xmark"></i><div>No cluster UUID provided.</div></div>';
             return;
         }
-        this.loadTreeSettings();
-        try {
-            this.sidebarCollapsed = localStorage.getItem('clusterSidebarCollapsed') === '1';
-        } catch (e) {
-            this.sidebarCollapsed = false;
-        }
-
+        const tab = (key, label, title) => `<button class="bsim-tab" id="cluster-tab-btn-${key}" aria-selected="false" onclick="ClusterDetailView.switchTab('${key}')"${title ? ` title="${title}"` : ''}>${label}</button>`;
         container.innerHTML = `
-            <style>
-                #cluster-main { display:flex; flex:1; min-height:0; align-items:stretch; gap:16px; padding: 20px 24px; }
-                #cluster-sidebar {
-                    width:320px; flex-shrink:0; display:flex; flex-direction:column;
-                    border:1px solid var(--border); border-radius:8px; background:var(--card-bg);
-                    overflow:auto; padding:10px 0;
-                }
-                .bsim-side-title {
-                    font-size:0.68rem; text-transform:uppercase; letter-spacing:0.07em;
-                    color:var(--subtle); font-weight:bold; padding:4px 12px 8px;
-                    display:flex; align-items:baseline; justify-content:space-between; gap:8px;
-                }
-                .bsim-side-actions { display:flex; gap:8px; text-transform:none; letter-spacing:0; font-weight:normal; }
-                .bsim-side-actions span { cursor:pointer; color:var(--dim); }
-                .bsim-side-actions span:hover { color:var(--accent); }
-                .bsim-tree-settings {
-                    display:flex; gap:12px; padding:0 12px 8px; color:var(--dim); font-size:0.72rem;
-                }
-                .bsim-tree-settings span { display:flex; align-items:center; gap:4px; }
-                .bsim-tree-settings input {
-                    width:34px; padding:1px 3px; font-size:0.72rem; text-align:center;
-                    background:var(--bg-alt); color:var(--text); border:1px solid var(--border); border-radius:4px;
-                }
-                #cluster-side-wrap { position:relative; display:flex; flex-shrink:0; margin-right:2px; }
-                #cluster-sidebar { transition:width 0.28s ease; }
-                /* Slim: the tree stays, names fold into the row tooltip. */
-                #cluster-sidebar.collapsed { width:96px; }
-                #cluster-sidebar.collapsed .bsim-tree-settings,
-                #cluster-sidebar.collapsed .bsim-node-label,
-                #cluster-sidebar.collapsed .bsim-side-collapse { display:none; }
-                #cluster-sidebar.collapsed .bsim-side-title { padding:4px 8px 8px; }
-                #cluster-sidebar.collapsed .bsim-node { padding-right:6px; gap:4px; }
-                #cluster-sidebar.collapsed .bsim-node-count { margin-left:auto; }
-                .cluster-side-handle {
-                    position:absolute; left:100%; top:50%; transform:translateY(-50%);
-                    width:16px; height:60px; z-index:5; cursor:pointer;
-                    display:flex; align-items:center; justify-content:center;
-                    background:var(--card-bg); color:var(--accent); font-size:0.75rem;
-                    border:1px solid var(--border); border-left:none; border-radius:0 8px 8px 0;
-                    transition:background 0.2s, color 0.2s;
-                }
-                .cluster-side-handle:hover { background:var(--accent); color:var(--window-tray); }
-                .cluster-side-handle i { transition:transform 0.28s ease; }
-                #cluster-sidebar.collapsed + .cluster-side-handle i { transform:rotate(180deg); }
-                .hero-handle i { transition:transform 0.25s ease; }
-                .hero-handle { background:none; border:none; color:var(--dim); cursor:pointer; padding:2px 6px; }
-                .hero-handle:hover { color:var(--accent); }
-                .cluster-hero { transition:padding 0.25s ease; }
-                .hero-fold { display:grid; grid-template-rows:1fr; opacity:1; transition:grid-template-rows 0.25s ease, opacity 0.2s ease; }
-                .hero-fold-in { overflow:hidden; min-height:0; }
-                .hero-mini { display:none; gap:12px; color:var(--dim); font-size:0.78rem; opacity:0; transition:opacity 0.25s ease; }
-                .cluster-hero.compact .hero-handle i { transform:rotate(180deg); }
-                .cluster-hero.compact .hero-fold { grid-template-rows:0fr; opacity:0; }
-                .cluster-hero.compact .hero-mini { display:inline-flex; opacity:1; }
-                .cluster-hero.compact { padding-top:8px !important; padding-bottom:8px !important; }
-                .bsim-tree { flex:0 0 auto; }
-                .bsim-node {
-                    display:flex; align-items:center; gap:6px; padding:4px 12px; cursor:pointer;
-                    font-size:0.8rem; font-family:'Inter',sans-serif; color:var(--text);
-                    border-left:3px solid transparent; white-space:nowrap;
-                }
-                .bsim-node:hover { background:var(--hover); }
-                .bsim-node.selected { background:var(--hover); border-left-color:var(--accent); }
-                .bsim-node .bsim-caret { width:12px; color:var(--subtle); flex-shrink:0; user-select:none; }
-                .bsim-node .bsim-node-label { flex:1; overflow:hidden; text-overflow:ellipsis; }
-                .bsim-node .bsim-node-count { font-size:0.68rem; color:var(--dim); font-family:'Consolas',monospace; }
+            <div id="cluster-loader" class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i> Loading cluster...</div>
 
-                .bsim-grp-row td {
-                    background:var(--bg-alt); border-top:1px solid var(--border);
-                    border-bottom:1px solid var(--border); padding:7px 10px;
-                    font-family:'Inter',sans-serif; font-size:0.78rem; cursor:pointer;
-                }
-                .bsim-grp-row:hover td { background:var(--hover); }
-                .bsim-caret-btn { cursor:pointer; user-select:none; color:var(--subtle); display:inline-block; width:14px; text-align:center; }
+            <div id="cluster-main" hidden>
+                <div id="cluster-header"></div>
+                <div id="cluster-inherit"></div>
 
-                #cluster-members-table { table-layout:fixed; }
-                #cluster-members-table td { padding: 8px 12px; border-bottom: 1px solid var(--border); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-                #cluster-members-table td > * { max-width:100%; }
-                #cluster-members-table tr:hover:not(.bsim-grp-row) { background: var(--hover); }
-            </style>
-
-            <div id="cluster-loader" style="display:flex; justify-content:center; align-items:center; height:100%; color:var(--dim);">
-                <i class="fa-solid fa-spinner fa-spin" style="margin-right:10px;"></i> Loading cluster...
-            </div>
-
-            <div id="cluster-main" style="display:none;">
-                <div id="cluster-side-wrap">
-                <div id="cluster-sidebar" class="${this.sidebarCollapsed ? 'collapsed' : ''}">
-                    <div class="bsim-side-title">
-                        <span class="bsim-side-label">Cluster Hierarchy</span>
-                        <span class="bsim-side-actions">
-                            <span class="bsim-side-collapse" onclick="ClusterDetailView.collapseTreeAll()" title="Collapse back to this cluster">collapse</span>
+                <div class="bsim-tabbar" id="cluster-view-tabs">
+                    ${this.isBinary ? tab('overview', 'Overview') : tab('medoid', 'Medoid', 'Most central function of this cluster')}
+                    ${tab('members', 'Members')}
+                    ${tab('metadata', 'Metadata')}
+                    ${this.hasFunctionsTab() ? tab('functions', 'Functions') : ''}
+                    <div class="ui-tools" id="cluster-tools-members" hidden>
+                        <span class="ui-seg sm" role="group" aria-label="Group by" title="Group by">
+                            <button type="button" id="cluster-group-btn-cluster" aria-pressed="true" onclick="ClusterDetailView.setGroupBy('cluster')" title="Group by child cluster">Cluster</button>
+                            <button type="button" id="cluster-group-btn-none" aria-pressed="false" onclick="ClusterDetailView.setGroupBy('none')" title="Flat list of direct members">None</button>
                         </span>
+                        <span class="ui-muted" id="cluster-members-count"></span>
                     </div>
-                    <div class="bsim-tree-settings" title="Ancestors shown / levels below / children per node">
-                        <span><i class="fa-solid fa-angle-up"></i> <input type="number" min="1" max="50" value="${this.treeUp}" onchange="ClusterDetailView.updateTreeSetting('up', this.value)"></span>
-                        <span><i class="fa-solid fa-angle-down"></i> <input type="number" min="1" max="50" value="${this.treeDown}" onchange="ClusterDetailView.updateTreeSetting('down', this.value)"></span>
-                        <span><i class="fa-solid fa-arrows-left-right"></i> <input type="number" min="1" max="50" value="${this.treeWidth}" onchange="ClusterDetailView.updateTreeSetting('width', this.value)"></span>
+                    <div class="ui-tools" id="cluster-tools-metadata" hidden>
+                        <span class="ui-muted" id="cluster-meta-count"></span>
+                        <button type="button" class="ui-button sm ghost" onclick="ClusterDetailView.toggleMetadataCards(true)"><i class="fa-solid fa-angles-down"></i> Expand</button>
+                        <button type="button" class="ui-button sm ghost" onclick="ClusterDetailView.toggleMetadataCards(false)"><i class="fa-solid fa-angles-up"></i> Collapse</button>
                     </div>
-                    <div id="cluster-tree" class="bsim-tree"></div>
+                    <div class="ui-tools" id="cluster-tools-functions" hidden>
+                        <button type="button" class="ui-button sm" title="Open this table on its own page" onclick="ClusterDetailView.openFunctionsFull(event)"><i class="fa-solid fa-expand"></i> Full screen</button>
+                    </div>
                 </div>
-                <div class="cluster-side-handle" onclick="ClusterDetailView.toggleSidebar()" title="Slim down / widen the cluster hierarchy"><i class="fa-solid fa-chevron-left"></i></div>
-                </div>
 
-                <div id="cluster-detail" style="flex:1; min-width:0; display:flex; flex-direction:column; min-height:0;">
-                    <div id="cluster-header"></div>
-
-                    <div class="bsim-tabbar" id="cluster-view-tabs" style="margin:12px 0 8px; flex-shrink:0;">
-                        ${this.isBinary ? `<button class="bsim-tab active" id="cluster-tab-btn-overview" onclick="ClusterDetailView.switchTab('overview')" title="What is behind each tab">Overview</button>` : `<button class="bsim-tab active" id="cluster-tab-btn-medoid" onclick="ClusterDetailView.switchTab('medoid')" title="Most central function of this cluster">★ Medoid</button>`}
-                        <button class="bsim-tab" id="cluster-tab-btn-members" onclick="ClusterDetailView.switchTab('members')">Members</button>
-                        <button class="bsim-tab" id="cluster-tab-btn-metadata" onclick="ClusterDetailView.switchTab('metadata')">Metadata</button>
-                        ${this.hasFunctionsTab() ? `<button class="bsim-tab" id="cluster-tab-btn-functions" onclick="ClusterDetailView.switchTab('functions')">Functions</button>` : ''}
-                        ${this.hasFunctionsTab() ? `<button class="bsim-tab" id="cluster-tab-btn-lineage" onclick="ClusterDetailView.openLineage(event)" title="Who inherited what from whom: the lineage of this cluster's files, on its own page"><i class="fa-solid fa-sitemap"></i> Lineage</button>` : ''}
-                    </div>
-
-                    <div id="cluster-tab-members" style="display:none; flex-direction:column; flex:1; min-height:0;">
-                        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; flex-shrink:0;">
-                            <div class="view-toggle" style="margin:0; display:flex; align-items:center;">
-                                <span class="bsim-ctl-label">Group by:</span>
-                                <button class="view-btn active" id="cluster-group-btn-cluster" onclick="ClusterDetailView.setGroupBy('cluster')" title="Group by child cluster">Cluster</button>
-                                <button class="view-btn" id="cluster-group-btn-none" onclick="ClusterDetailView.setGroupBy('none')" title="Flat list of direct members">None</button>
-                            </div>
-                        </div>
-
-                        <div class="resizable-card" style="border:1px solid var(--border); border-radius:8px; display:flex; flex-direction:column; flex:1; min-height:200px; overflow:hidden; margin-top: 10px; background: var(--card-bg);">
-                            <div style="flex:1; overflow:auto;" id="cluster-table-scroll">
-                                <table id="cluster-members-table" style="width:100%; border-collapse:collapse; font-size:0.8rem;">
-                                    <colgroup>
-                                        <col style="width:${this.isBinary ? '40%' : '50%'};"><col style="width:270px;"><col><col style="width:${this.isBinary ? '100px' : '0'};">
-                                    </colgroup>
-                                    <thead style="position:sticky; top:0; background:var(--card-bg); z-index:10;">
-                                        <tr style="border-bottom:1px solid var(--border); color:var(--dim);">
-                                            <th style="padding:8px 12px; text-align:left;">${this.isBinary ? 'File Name' : 'Function'}</th>
-                                            <th style="padding:8px 12px; text-align:left;">MD5</th>
-                                            <th style="padding:8px 12px; text-align:left;">${this.isBinary ? 'Arch' : 'File Name'}</th>
-                                            ${this.isBinary ? `<th style="padding:8px 12px; text-align:right; cursor:pointer; user-select:none;" id="cluster-centrality-th" onclick="ClusterDetailView.toggleCentralitySort()" title="Mean similarity to the other files of this cluster">Centrality</th>` : ''}
-                                        </tr>
-                                    </thead>
-                                    <tbody id="cluster-members-tbody"></tbody>
-                                </table>
-                                <div id="cluster-table-loader" style="display:none; text-align:center; padding:20px; color:var(--dim);">
-                                    <i class="fa-solid fa-spinner fa-spin"></i> Loading members...
-                                </div>
-                            </div>
+                <div id="cluster-tab-members" class="cluster-tab" hidden>
+                    <div class="${UI.Pane.cls('cluster-members')}">
+                        <aside class="ui-pane">
+                            <div class="ui-pane-head"><span class="ui-section-head">Hierarchy</span>
+                                <span class="end"><button type="button" class="ui-button sm icon ghost" onclick="ClusterDetailView.collapseTreeAll()" title="Collapse back to this cluster"><i class="fa-solid fa-compress"></i></button>${UI.Pane.toggleBtn('cluster-members')}</span></div>
+                            <div id="cluster-tree" class="bsim-tree"></div>
+                        </aside>
+                        <div id="cluster-table-scroll">
+                            <table id="cluster-members-table" class="ui-table compact${this.isBinary ? ' is-bin' : ''}">
+                                <colgroup><col class="c-name"><col class="c-md5"><col>${this.isBinary ? '<col class="c-cen">' : ''}</colgroup>
+                                <thead><tr>
+                                    <th>${this.isBinary ? 'File Name' : 'Function'}</th>
+                                    <th>MD5</th>
+                                    <th>${this.isBinary ? 'Arch' : 'File Name'}</th>
+                                    ${this.isBinary ? `<th class="num" id="cluster-centrality-th" onclick="ClusterDetailView.toggleCentralitySort()" title="Mean similarity to the other files of this cluster">Centrality</th>` : ''}
+                                </tr></thead>
+                                <tbody id="cluster-members-tbody"></tbody>
+                            </table>
+                            <div id="cluster-table-loader" class="ui-empty" hidden><i class="fa-solid fa-spinner fa-spin"></i> Loading members...</div>
                         </div>
                     </div>
-
-                    <div id="cluster-tab-overview" style="display:${this.isBinary ? 'block' : 'none'}; flex:1; min-height:0; overflow:auto;"></div>
-                    <div id="cluster-tab-metadata" style="display:none; flex:1; min-height:0; overflow:auto;"></div>
-                    <div id="cluster-tab-functions" style="display:none; flex:1; min-height:0; overflow:auto;"></div>
-                    <div id="cluster-tab-medoid" style="display:${this.isBinary ? 'none' : 'flex'}; flex:1; min-height:0; flex-direction:column;"></div>
                 </div>
+
+                <div id="cluster-tab-overview" class="cluster-tab" hidden></div>
+                <div id="cluster-tab-metadata" class="cluster-tab" hidden></div>
+                <div id="cluster-tab-functions" class="cluster-tab cluster-tab-flex" hidden></div>
+                <div id="cluster-tab-medoid" class="cluster-tab cluster-tab-flex" hidden></div>
             </div>
         `;
 
@@ -417,7 +291,7 @@ window.ClusterDetailView = {
             const self = this.clusterMapById[centerId];
             if (!self) {
                 if (!this.isBinary || !(await this.renderRetired(container, uuid))) {
-                    container.innerHTML = `<div style="padding:30px; color:var(--dim);">No cluster matching <code>${escapeHtml(uuid)}</code>.</div>`;
+                    container.innerHTML = `<div class="ui-empty">No cluster matching <code>${escapeHtml(uuid)}</code>.</div>`;
                 }
                 return;
             }
@@ -425,70 +299,30 @@ window.ClusterDetailView = {
             this.selectedClusterUuid = self.cluster_uuid;
             this._sliceCenteredOn = self.cluster_uuid;
 
-            document.getElementById('cluster-loader').style.display = 'none';
-            document.getElementById('cluster-main').style.display = 'flex';
-            document.getElementById('cluster-detail').addEventListener('scroll', e => this.onDetailScroll(e), true);
+            document.getElementById('cluster-loader').hidden = true;
+            document.getElementById('cluster-main').hidden = false;
+            this.showTab(this.tab);
 
             this.renderTree();
             await this.selectNode(this.selectedClusterUuid, true);
 
             if (window.TableSelection) new window.TableSelection('cluster-members-table');
             const urlTab = urlParams.get('tab');
+            if (urlTab === 'lineage' && this.hasFunctionsTab()) {
+                // Lineage is the head's second view now: drop the key so Back does not bounce here again.
+                const u = new URL(window.location.href);
+                u.searchParams.delete('tab');
+                window.history.replaceState({ path: u.pathname + u.search }, '', u.pathname + u.search);
+                return this.openLineage();
+            }
             if (urlTab && urlTab !== this.tab && document.getElementById(`cluster-tab-btn-${urlTab}`)) this.switchTab(urlTab);
         } catch (e) {
             console.error(e);
-            container.innerHTML = `<div style="padding:30px; color:#f92672;">
-                <i class="fa-solid fa-circle-exclamation"></i> ${escapeHtml(e.message)}</div>`;
+            container.innerHTML = `<div class="ui-notice error"><i class="fa-solid fa-circle-exclamation"></i><div>${escapeHtml(e.message)}</div></div>`;
         }
     },
 
-    toggleSidebar() {
-        this.sidebarCollapsed = !this.sidebarCollapsed;
-        try {
-            localStorage.setItem('clusterSidebarCollapsed', this.sidebarCollapsed ? '1' : '0');
-        } catch (e) {}
-        const el = document.getElementById('cluster-sidebar');
-        if (el) el.classList.toggle('collapsed', this.sidebarCollapsed);
-    },
-
-    setHero(compact) {
-        this.heroCompact = compact;
-        const el = document.getElementById('cluster-hero');
-        if (el) el.classList.toggle('compact', compact);
-    },
-
-    /** The handle: a manual choice wins over the scroll rule. */
-    toggleHero() {
-        this.heroManual = true;
-        this.setHero(!this.heroCompact);
-    },
-
-    /** Scrolling a table down folds the hero card to its title row; back at the
-     * top it unfolds. Only vertical movement counts (a sideways scroll keeps
-     * scrollTop), and the 40px gap keeps the layout shift from re-triggering.
-     * It folds only if the content still overflows once the hero's height goes
-     * to it: otherwise the browser clamps scrollTop to 0 and the hero unfolds. */
-    onDetailScroll(e) {
-        const t = e.target;
-        if (this.heroManual || !t || t.id === 'cluster-detail' || typeof t.scrollTop !== 'number') return;
-        this._lastTop = this._lastTop || new WeakMap();
-        const prev = this._lastTop.get(t) || 0;
-        this._lastTop.set(t, t.scrollTop);
-        if (t.scrollTop === prev) return;
-        const hero = document.getElementById('cluster-hero');
-        const room = t.scrollHeight - t.clientHeight - (hero ? hero.offsetHeight : 0);
-        if (t.scrollTop > 40 && !this.heroCompact && room > 40) this.setHero(true);
-        else if (t.scrollTop === 0 && this.heroCompact) this.setHero(false);
-    },
-
     collapseTreeAll() {
-        this.fetchSlice(this.selectedClusterUuid).then(() => this.renderTree());
-    },
-
-    updateTreeSetting(key, value) {
-        const n = Math.max(1, Math.min(50, parseInt(value, 10) || CLUSTER_TREE_DEFAULTS[key]));
-        this[key === 'up' ? 'treeUp' : key === 'down' ? 'treeDown' : 'treeWidth'] = n;
-        this.saveTreeSettings();
         this.fetchSlice(this.selectedClusterUuid).then(() => this.renderTree());
     },
 
@@ -559,12 +393,12 @@ window.ClusterDetailView = {
             let rowHtml = `
                 <div class="bsim-node ${isSelected ? 'selected' : ''}" title="${escapeAttr(c.cluster_name || `Cluster #${c.cluster_id}`)}" style="padding-left: ${12 + depth * 16}px;" onclick="ClusterDetailView.openNode('${c.cluster_uuid}', event)">
                     ${icon}
-                    <i class="fa-solid fa-bullseye" style="color:var(--accent); font-size:0.75rem;"></i>
+                    <i class="fa-solid fa-bullseye cl-node-ico"></i>
                     <span class="bsim-node-label" data-cluster-name="${escapeAttr(c.cluster_uuid || '')}" title="${escapeAttr(c.cluster_name || `Cluster #${c.cluster_id}`)}">
                         ${escapeHtml(c.cluster_name || `Cluster #${c.cluster_id}`)}
                     </span>${this.isBinary ? clusterNameSource(c, this.axis) : ''}
-                    ${(c.user_tags || []).includes('bookmark') ? '<i class="fa-solid fa-bookmark" style="color:#66d9ef; font-size:0.7rem;" title="Bookmarked"></i>' : ''}
-                    ${c.note_count ? `<i class="fa-solid fa-comment" style="color:var(--note-accent, #e6db74); font-size:0.7rem;" title="${Number(c.note_count)} note(s)"></i>` : ''}
+                    ${(c.user_tags || []).includes('bookmark') ? '<i class="fa-solid fa-bookmark cl-mark-bookmark" title="Bookmarked"></i>' : ''}
+                    ${c.note_count ? `<i class="fa-solid fa-comment cl-mark-note" title="${Number(c.note_count)} note(s)"></i>` : ''}
                     ${this.cohesionBadge(c)}
                     <span class="bsim-node-count">${Number(c.count || 0).toLocaleString()}</span>
                 </div>
@@ -623,9 +457,9 @@ window.ClusterDetailView = {
     },
 
     dataChips(tags, notes) {
-        const chips = (tags || []).map(t => `<span class="badge">${escapeHtml(t)}</span>`).join(' ');
+        const chips = (tags || []).map(t => `<span class="ui-chip">${escapeHtml(t)}</span>`).join(' ');
         const n = (notes || []).length;
-        return `${chips}${n ? ` <span class="badge"><i class="fa-regular fa-note-sticky"></i> ${n} note${n > 1 ? 's' : ''}</span>` : ''}`;
+        return `${chips}${n ? ` <span class="ui-chip"><i class="fa-regular fa-note-sticky"></i> ${n} note${n > 1 ? 's' : ''}</span>` : ''}`;
     },
 
     async carry(fromUuid, toUuid, ctx, btn, dismiss = false) {
@@ -651,60 +485,69 @@ window.ClusterDetailView = {
         this._retired = h;
         const when = h.at ? new Date(h.at).toLocaleString() : '';
         const verb = {
-            reshaped: 'was rebuilt with slightly different files as',
-            merged: 'was merged into a larger cluster',
-            split: 'was split; its files are now mostly in',
-            dissolved: 'dissolved: its files no longer form a cluster.',
-        }[h.kind] || 'was replaced by';
+            reshaped: 'Rebuilt with slightly different files',
+            merged: 'Merged into a larger cluster',
+            split: 'Split up',
+            dissolved: 'Dissolved: its files no longer form a cluster',
+        }[h.kind] || 'Replaced';
+        const hasData = (h.tags || []).length || (h.notes || []).length;
         const rows = (h.live || []).map(sx => `
             <tr>
-                <td><a href="${escapeAttr(this.clusterHref(sx.uuid, h.axis, h.node_type))}" class="mono">${escapeHtml(sx.uuid)}</a></td>
-                <td>${Number(sx.size || 0).toLocaleString()} files</td>
-                <td>${Math.round((sx.share || 0) * 100)}% of the old files</td>
-                <td>${(h.tags || []).length || (h.notes || []).length ? `<button class="btn-action" onclick="ClusterDetailView.carry(${escapeAttr(jsString(h.uuid))}, ${escapeAttr(jsString(sx.uuid))}, ClusterDetailView._retired, this)">Copy tags &amp; notes here</button>` : ''}</td>
+                <td><a href="${escapeAttr(this.clusterHref(sx.uuid, h.axis, h.node_type))}" class="mono" title="${escapeAttr(sx.uuid)}">${escapeHtml(UI.shortId(sx.uuid))}</a></td>
+                <td class="num">${Number(sx.size || 0).toLocaleString()} files</td>
+                <td class="num" title="Share of the old files">${Math.round((sx.share || 0) * 100)}%</td>
+                <td class="act">${hasData ? `<button class="ui-button sm" title="Copy tags and notes here" onclick="ClusterDetailView.carry(${escapeAttr(jsString(h.uuid))}, ${escapeAttr(jsString(sx.uuid))}, ClusterDetailView._retired, this)">Carry over</button>` : ''}</td>
             </tr>`).join('');
         container.innerHTML = `
-            <div style="padding:30px; max-width:900px;">
-                <div style="background:var(--card-bg); border:1px solid var(--border); border-left:4px solid #e6db74; border-radius:8px; padding:16px 20px;">
-                    <div style="font-size:1.1rem; font-weight:bold;"><i class="fa-solid fa-clock-rotate-left" style="color:#e6db74;"></i>
-                        ${escapeHtml(h.name || 'Cluster')} <span class="mono dim" style="font-size:0.8rem;">${escapeHtml(h.uuid)}</span></div>
-                    <div style="margin-top:8px;">This cluster (${Number(h.size || 0).toLocaleString()} files) ${verb}${when ? ` <span class="dim">(rebuild of ${escapeHtml(when)})</span>` : ''}</div>
-                    ${rows ? `<table class="table" style="margin-top:12px; width:100%;"><tbody>${rows}</tbody></table>` : ''}
-                    <div style="margin-top:12px;">Analyst data kept on this uuid: ${this.dataChips(h.tags, h.notes) || '<span class="dim">none</span>'}
-                        ${(h.notes || []).length ? EntityRenderer.renderBinClusterNoteButton(h.cluster_key, [...new Set(h.notes.map(n => n.owner || 'user'))], { raw_data: { note_count: h.notes.length } }) : ''}</div>
+            <div class="cluster-retired">
+                <div class="ui-page-head one-row">
+                    <span class="ui-ico"><i class="fa-solid fa-clock-rotate-left"></i></span>
+                    <h2 title="${escapeAttr(h.name || 'Cluster')}">${escapeHtml(h.name || 'Cluster')}</h2>
+                    <span class="ui-chip sq">retired</span>
+                    <span class="ui-muted"><span class="mono" title="${escapeAttr(h.uuid)}">${escapeHtml(UI.shortId(h.uuid))}</span> · ${Number(h.size || 0).toLocaleString()} files</span>
                 </div>
+                <div class="ui-notice warn"><i class="fa-solid fa-clock-rotate-left"></i><div>${escapeHtml(verb)}${when ? ` <span class="ui-muted">· rebuild of ${escapeHtml(when)}</span>` : ''}</div></div>
+                ${rows ? `<div class="ui-panel"><div class="ui-section-head">Successors</div><div class="ui-scroll"><table class="ui-table compact"><thead><tr><th>Cluster</th><th class="num">Size</th><th class="num">Old files</th><th class="act"></th></tr></thead><tbody>${rows}</tbody></table></div></div>` : ''}
+                <div class="ui-row">Kept on this uuid: ${this.dataChips(h.tags, h.notes) || '<span class="ui-muted">nothing</span>'}
+                    ${(h.notes || []).length ? EntityRenderer.renderBinClusterNoteButton(h.cluster_key, [...new Set(h.notes.map(n => n.owner || 'user'))], { raw_data: { note_count: h.notes.length } }) : ''}</div>
             </div>`;
         return true;
     },
 
     /** Retired clusters with analyst data whose files now sit mostly here:
-     * propose to copy their tags and notes. */
+     * propose to copy their tags and notes (one notice, one row per proposal). */
     async loadInherited(c) {
         const el = document.getElementById('cluster-inherit');
         if (!el || !c.cluster_uuid) return;
+        el.innerHTML = '';
         let items = [];
         try {
             items = (await (await fetch(`/api/bin_cluster/history?${this.historyQs({ uuid: c.cluster_uuid })}`)).json()).inherited || [];
         } catch (e) { return; }
-        if (c.cluster_uuid !== this.selectedClusterUuid || !items.length) { el.innerHTML = ''; return; }
+        if (c.cluster_uuid !== this.selectedClusterUuid || !items.length) return;
         const ctx = { axis: this.axis, node_type: this.nodeType || 'file' };
         this._inheritCtx = ctx;
+        const share = it => {
+            const sx = (it.successors || []).find(x => x.uuid === c.cluster_uuid);
+            return sx && sx.share != null ? ` · ${Math.round(sx.share * 100)}% of its files are here` : '';
+        };
+        const carry = (it, dismiss) => `ClusterDetailView.carry(${escapeAttr(jsString(it.uuid))}, ${escapeAttr(jsString(c.cluster_uuid))}, ClusterDetailView._inheritCtx, this${dismiss ? ', true' : ''})`;
         el.innerHTML = `
-            <div style="margin-top:10px; padding:10px 14px; border:1px solid var(--border); border-left:4px solid #e6db74; border-radius:6px; font-size:0.85rem;">
-                <div><i class="fa-solid fa-code-merge" style="color:#e6db74;"></i> A rebuild ${items.length > 1 ? `retired ${items.length} clusters` : 'retired a cluster'} with analyst data whose files are now mostly here:</div>
+            <div class="ui-notice"><i class="fa-solid fa-code-merge"></i><div>
                 ${items.map(it => `
-                <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:6px;" data-from="${escapeAttr(it.uuid)}">
-                    <a href="${escapeAttr(this.clusterHref(it.uuid, this.axis, this.nodeType))}">${escapeHtml(it.name || it.uuid)}</a>
-                    <span class="dim">${escapeHtml(it.kind || '')}${it.size ? ` · ${Number(it.size).toLocaleString()} files` : ''}</span>
+                <div class="cluster-inherit-row" data-from="${escapeAttr(it.uuid)}">
+                    <span>Retired <a href="${escapeAttr(this.clusterHref(it.uuid, this.axis, this.nodeType))}" class="mono" title="${escapeAttr(`${it.name || ''} ${it.uuid}`.trim())}">${escapeHtml(UI.shortId(it.uuid))}</a> had tags and notes${escapeHtml(share(it))}</span>
                     ${this.dataChips(it.tags, it.notes)}
-                    ${it.custom_name ? `<span class="dim">named by an analyst</span>` : ''}
-                    <button class="btn-action" onclick="ClusterDetailView.carry(${escapeAttr(jsString(it.uuid))}, ${escapeAttr(jsString(c.cluster_uuid))}, ClusterDetailView._inheritCtx, this).then(b => b && location.reload())">Copy tags &amp; notes here</button>
-                    <button class="btn-action" title="Keep them on the old uuid only" onclick="ClusterDetailView.carry(${escapeAttr(jsString(it.uuid))}, ${escapeAttr(jsString(c.cluster_uuid))}, ClusterDetailView._inheritCtx, this, true).then(b => b && this.parentElement.remove())">Dismiss</button>
+                    ${it.custom_name ? `<span class="ui-chip" title="Named by an analyst">named</span>` : ''}
+                    <span class="end">
+                        <button class="ui-button sm" title="Copy its tags and notes here" onclick="${carry(it)}.then(b => b && location.reload())">Carry over</button>
+                        <button class="ui-button sm ghost" title="Keep them on the old uuid only" onclick="${carry(it, true)}.then(b => { if (!b) return; const n = this.closest('.ui-notice'); this.closest('.cluster-inherit-row').remove(); if (n && !n.querySelector('.cluster-inherit-row')) n.remove(); })">Dismiss</button>
+                    </span>
                 </div>`).join('')}
-            </div>`;
+            </div></div>`;
     },
 
-    /** Keep the hero's note button in step with the shared notes panel. */
+    /** Keep the head's note button in step with the shared notes panel. */
     hookNotes() {
         if (this._notesHooked) return;
         this._notesHooked = true;
@@ -787,7 +630,6 @@ window.ClusterDetailView = {
         // Render header immediately
         document.getElementById('cluster-header').innerHTML = this.renderHeader(c);
         if (this.isBinary) { this.hookNotes(); this.loadInherited(c); }
-        this.renderMedoidCtl();
 
         // Fetch members if not cached
         if (!this.memberCache[uuid]) {
@@ -803,7 +645,8 @@ window.ClusterDetailView = {
 
     async fetchMembers(uuid) {
         try {
-            document.getElementById('cluster-table-loader').style.display = 'block';
+            const ld = document.getElementById('cluster-table-loader');
+            if (ld) ld.hidden = false;
 
             const all = await this.fetchClusters({
                 cluster_uuid: uuid,
@@ -817,26 +660,37 @@ window.ClusterDetailView = {
             this.memberCache[uuid] = [];
         } finally {
             const loader = document.getElementById('cluster-table-loader');
-            if (loader) loader.style.display = 'none';
+            if (loader) loader.hidden = true;
         }
     },
 
     setGroupBy(mode) {
         this.groupBy = mode;
-        document.getElementById('cluster-group-btn-cluster').classList.toggle('active', mode === 'cluster');
-        document.getElementById('cluster-group-btn-none').classList.toggle('active', mode === 'none');
+        ['cluster', 'none'].forEach(m => {
+            const b = document.getElementById(`cluster-group-btn-${m}`);
+            if (b) b.setAttribute('aria-pressed', String(m === mode));
+        });
         this.renderTable();
     },
 
-    switchTab(tab) {
+    /** Shows one tab, its tools, and hands the top-bar box to it (Metadata only lists things it can filter). */
+    showTab(tab) {
         this.tab = tab;
         ['overview', 'members', 'metadata', 'functions', 'medoid'].forEach(t => {
             const btn = document.getElementById(`cluster-tab-btn-${t}`);
             if (!btn) return;
-            btn.classList.toggle('active', t === tab);
-            document.getElementById(`cluster-tab-${t}`).style.display =
-                t === tab ? (t === 'members' || t === 'medoid' || t === 'functions' ? 'flex' : 'block') : 'none';
+            btn.setAttribute('aria-selected', String(t === tab));
+            document.getElementById(`cluster-tab-${t}`).hidden = t !== tab;
+            const tools = document.getElementById(`cluster-tools-${t}`);
+            if (tools) tools.hidden = t !== tab;
         });
+        if (!window.SearchPalette) return;
+        if (tab === 'metadata') SearchPalette.setList({ label: 'Metadata', q: this.metaQuery || '', apply: q => this.filterMetadata(q || '') });
+        else SearchPalette.setList(null);
+    },
+
+    switchTab(tab) {
+        this.showTab(tab);
         const url = new URL(window.location.href);
         if (tab !== this.defaultTab()) url.searchParams.set('tab', tab);
         else url.searchParams.delete('tab');
@@ -849,7 +703,9 @@ window.ClusterDetailView = {
 
     /** File clusters: one card per tab, then the lanes of shared code (cluster_overview.js). */
     renderOverviewTab() {
-        if (window.ClusterOverview) window.ClusterOverview.render(document.getElementById('cluster-tab-overview'), this);
+        if (!window.ClusterOverview) return;
+        window.ClusterOverview.render(document.getElementById('cluster-tab-overview'), this);
+        this.renderMedoidCtl(); // the Main file figure of the stats strip
     },
 
     /** Function clusters: the medoid's code view, embedded as-is (in-iframe mode hides the app chrome). */
@@ -858,8 +714,9 @@ window.ClusterDetailView = {
         const uuid = this.selectedClusterUuid;
         if (!el || !uuid) return;
         let c = this.clusterMapByUuid[uuid];
+        const head = () => (c ? this.renderStats(c) : '');
         if (c && c.medoid === undefined) {
-            el.innerHTML = `<div class="dim" style="padding:20px;"><i class="fa-solid fa-spinner fa-spin"></i> Finding the most central function…</div>`;
+            el.innerHTML = `${head()}<div class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i> Finding the most central function…</div>`;
             try {
                 this.ingest(await this.fetchClusters({ cluster_uuid: uuid, with_medoid: 'true', limit: '1' }));
             } catch (e) {
@@ -869,7 +726,7 @@ window.ClusterDetailView = {
             c = this.clusterMapByUuid[uuid];
         }
         if (!c || !c.medoid) {
-            el.innerHTML = `<div class="dim" style="padding:20px;">No medoid for this cluster.</div>`;
+            el.innerHTML = `${head()}<div class="ui-empty">No medoid for this cluster.</div>`;
             return;
         }
         const f = window.parseFuncId(c.medoid);
@@ -879,7 +736,7 @@ window.ClusterDetailView = {
             if (!res.ok) throw new Error(`Function not found (${res.status})`);
             data = await res.json();
         } catch (e) {
-            el.innerHTML = `<div style="padding:20px; color:var(--error);">${escapeHtml(e.message)}</div>`;
+            el.innerHTML = `${head()}<div class="ui-notice error"><i class="fa-solid fa-circle-xmark"></i><div>${escapeHtml(e.message)}</div></div>`;
             return;
         }
         if (this.tab !== 'medoid' || this.selectedClusterUuid !== uuid) return;
@@ -891,10 +748,11 @@ window.ClusterDetailView = {
             `<div class="code-line"><div class="gutter" contenteditable="false"><div class="line-num">${Number(row.line_idx)}</div></div><div class="line-content">${row.tokens.map(t => window.renderTokenHtml(t)).join('')}</div></div>`
         ).join('');
         el.innerHTML = `
-            <div class="dim" style="font-size:0.78rem; margin-bottom:6px; flex-shrink:0;" title="Mean stored similarity to the other members (a pair BSim never kept counts as 0)">★ Most central function · centrality ${escapeHtml(cen)}</div>
-            <div id="cluster-medoid-meta" style="flex-shrink:0;"></div>
-            <div id="cluster-medoid-code" style="flex:1; min-height:300px; overflow:auto; background:var(--card-bg); border:1px solid var(--border); border-radius:8px;">
-                <div class="c-code-container">${lines}</div>
+            ${head()}
+            <div class="ui-panel cluster-medoid">
+                <div class="ui-section-head" title="Mean stored similarity to the other members (a pair BSim never kept counts as 0)">★ Most central function · centrality ${escapeHtml(cen)}</div>
+                <div id="cluster-medoid-meta"></div>
+                <div id="cluster-medoid-code"><div class="c-code-container">${lines}</div></div>
             </div>`;
         if (window.renderFunctionMetadata) {
             window.renderFunctionMetadata('cluster-medoid-meta', data.meta, c.medoid, { showFeaturesBtn: true, showDiffBtn: true, diffBtnFullText: false, showSimilarBtn: true });
@@ -927,9 +785,7 @@ window.ClusterDetailView = {
         const source = { cluster_uuid: this.selectedClusterUuid, axis: this.axis };
         if (this.params && this.params.pool) source.pool = this.params.pool;
         else source.collection = this.collection;
-        el.innerHTML = `<div style="display:flex; justify-content:flex-end; margin-bottom:6px;">
-            <button class="btn-code-action" title="Open this table on its own page" onclick="ClusterDetailView.openFunctionsFull(event)"><i class="fa-solid fa-expand" style="color:var(--accent)"></i> Full screen</button>
-        </div><div id="cluster-nway-host"></div>`;
+        el.innerHTML = `<div id="cluster-nway-host"></div>`;
         this._nway = new window.NwayPanel(document.getElementById('cluster-nway-host'), {
             source,
             state,
@@ -946,70 +802,79 @@ window.ClusterDetailView = {
         this._nway.load();
     },
 
-    /** Secondary-axis cohesion, outside the main card so its tint doesn't clash. */
+    axisKey() {
+        return { overall: 'score', code: 'score_code', library: 'score_library', content: 'score_content' }[this.axis] || 'score';
+    },
+
+    /** Cohesion of the other score axes, as a small table (Overview's Cohesion panel). */
     renderSecondaryAxes(self) {
         const types = window.BinSimScoreTypes || {};
-        const chips = Object.entries(self.cohesion_axes || {})
-            .filter(([ax]) => types[ax === 'overall' ? 'score' : `score_${ax}`])
+        const rows = Object.entries(self.cohesion_axes || {})
+            .filter(([ax]) => ax !== this.axis && types[ax === 'overall' ? 'score' : `score_${ax}`])
             .sort((a, b) => b[1] - a[1])
             .map(([ax, v]) => {
                 const t = types[ax === 'overall' ? 'score' : `score_${ax}`];
-                return `<div title="${escapeAttr(t.label)} cohesion" style="display:flex; align-items:center; gap:6px; font-size:0.75rem; font-weight:600; color:${t.color};">
-                    <i class="${t.icon}"></i><span>${escapeHtml(t.label)}</span><span>${(v * 100).toFixed(0)}%</span></div>`;
+                return `<tr><td><i class="${t.icon}" style="color:${t.color}"></i> ${escapeHtml(t.label)}</td><td class="num">${(v * 100).toFixed(0)}%</td></tr>`;
             }).join('');
-        return chips ? `<div style="display:flex; flex-direction:column; gap:3px; margin-top:16px;">${chips}</div>` : '';
+        return rows ? `<table class="ui-table compact" title="Cohesion on the other axes"><tbody>${rows}</tbody></table>` : '';
     },
 
-    renderHeader(self) {
-        const stat = (label, value) => `
-            <div style="min-width:110px;">
-                <div class="dim" style="font-size:0.65rem; text-transform:uppercase; letter-spacing:1px;">${label}</div>
-                <div style="font-size:1.1rem; font-weight:bold;">${value}</div>
-            </div>`;
-
-        const axisKey = { overall: 'score', code: 'score_code', library: 'score_library', content: 'score_content' }[this.axis] || 'score';
-        const scoreType = (window.BinSimScoreTypes && window.BinSimScoreTypes[axisKey]) || { color: 'var(--accent)' };
-        return `
-        <style>
-            .cluster-axis-score-card { width:fit-content; min-width:250px; margin-top:16px; padding:12px 16px; border:1px solid color-mix(in srgb, var(--cluster-score-color) 45%, var(--border)); border-left:4px solid var(--cluster-score-color); border-radius:7px; background:color-mix(in srgb, var(--cluster-score-color) 10%, var(--card-bg)); }
-            .cluster-axis-score-card > div > div:first-child { gap:10px !important; }
-            .cluster-axis-score-card > div > div:first-child span:first-of-type { font-size:0.9rem !important; }
-            .cluster-axis-score-card > div > div:first-child span:last-of-type { font-size:2rem !important; transition:font-size 0.25s ease; }
-            .cluster-axis-score-card { transition:margin 0.25s ease, padding 0.25s ease; }
-            /* Folded: the main score stays, just smaller. */
-            .cluster-hero.compact .cluster-axis-score-card { margin-top:8px; padding:5px 14px; min-width:0; }
-            .cluster-hero.compact .cluster-axis-score-card > div > div:first-child span:last-of-type { font-size:1.3rem !important; }
-        </style>
-        <div id="cluster-hero" class="cluster-hero${this.heroCompact ? ' compact' : ''}" style="background:var(--card-bg); border:1px solid var(--border); border-radius:8px; padding:16px 20px;">
-            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-                <i class="fa-solid fa-bullseye" style="color:var(--accent);"></i>
-                <span data-cluster-name="${escapeAttr(self.cluster_uuid || '')}" style="font-size:1.2rem; font-weight:bold;">${escapeHtml(self.cluster_name || `Cluster #${self.cluster_id}`)}</span>${this.isBinary ? clusterNameSource(self, this.axis) : ''}
-                <button class="btn-action" title="Rename cluster (empty name resets)" onclick="ClusterDetailView.rename()"><i class="fa-solid fa-pen"></i></button>
-                <span class="badge">${this.isBinary ? this.axis : 'function'}</span>
-                <span class="hero-mini"><span>${Number(self.count || 0).toLocaleString()} members</span></span>
-                ${EntityRenderer.renderTag(this.isBinary ? 'bin_cluster' : 'cluster', self.tag_id || self.cluster_id, [], self.user_tags || [])}
-                ${this.isBinary && self.cluster_key ? `<span id="cluster-notes-btn" style="display:inline-flex;">${EntityRenderer.renderBinClusterNoteButton(self.cluster_key, self.note_owners || [], { raw_data: self })}</span>` : ''}
-                <span style="margin-left:auto; display:flex; gap:6px; align-items:center;">${this.renderMemberListLink(self)}${this.renderNdiffLink(self)}${this.renderRuleLink(self)}${this.renderSimilaritiesLink(self)}<button class="hero-handle" onclick="ClusterDetailView.toggleHero()" title="Fold / unfold the details (folds by itself while you scroll a table)"><i class="fa-solid fa-chevron-up"></i></button></span>
-            </div>
-            <div id="cluster-inherit"></div>
-            <div class="hero-fold"><div class="hero-fold-in">
-            <div class="mono dim" style="font-size:0.72rem; margin-top:6px;">
-                ${escapeHtml(self.cluster_uuid || '')}
-                <button class="btn-copy" title="Copy UUID" onclick="copyToClipboard(${escapeAttr(jsString(self.cluster_uuid || ''))}, this)"><i class="fa-regular fa-copy"></i></button>
-            </div>
-            <div style="display:flex; gap:26px; flex-wrap:wrap; margin-top:14px;">
-                ${stat('Members', Number(self.count || 0).toLocaleString())}
-                ${stat('Stability', Number(self.avg_stability || 0).toFixed(2))}
-                ${stat('Avg features', Number(self.avg_features || 0).toFixed(0))}
-                ${stat('Cluster ID', escapeHtml(String(self.cluster_id)))}
-            </div>
-            ${this.isBinary ? `<div id="cluster-medoid-ctl" style="font-size:0.8rem; margin-top:12px;"></div>` : ''}
-            </div></div>
-            ${this.isBinary ? `<div style="display:flex; align-items:center; gap:18px; flex-wrap:wrap;">
-                <div class="cluster-axis-score-card" style="--cluster-score-color:${scoreType.color};">${binSimScoreCards({ [axisKey]: self.cohesion_score }, axisKey)}</div>
-                <div class="hero-fold"><div class="hero-fold-in">${this.renderSecondaryAxes(self)}</div></div>
-            </div>` : ''}
+    /** The key figures, once, at the top of the first tab (Overview, or Medoid for function clusters). */
+    renderStats(c) {
+        const stat = (label, value, cls = '', title = '') => `<div class="ui-stat ${cls}"${title ? ` title="${escapeAttr(title)}"` : ''}><b>${value}</b><span>${label}</span></div>`;
+        const coh = c.cohesion_score == null ? '' : stat(`Cohesion · ${escapeHtml(this.isBinary ? this.axis : 'function')}`, Number(c.cohesion_score).toFixed(2), 'ok');
+        const fresh = this.isBinary && c.timeline && c.new_members != null ? stat('New in 30 d', `+${Number(c.new_members).toLocaleString()}`, '', 'Members uploaded in the last 30 days') : '';
+        return `<div class="ui-stats">
+            ${stat('Members', Number(c.count || 0).toLocaleString())}
+            ${coh}
+            ${stat('Stability', Number(c.avg_stability || 0).toFixed(2))}
+            ${stat('Avg features', Number(c.avg_features || 0).toFixed(0))}
+            ${fresh}
+            ${this.isBinary ? `<div class="ui-stat" id="cluster-medoid-ctl"><b>---</b><span>Main file</span></div>` : ''}
         </div>`;
+    },
+
+    /** The one-row page head: name, chips, short uuid, then Cluster | Lineage, notes and the ... menu. */
+    renderHeader(self) {
+        const name = self.cluster_name || UI.shortId(self.cluster_uuid) || `#${self.cluster_id}`;
+        const uuid = self.cluster_uuid || '';
+        const coh = self.cohesion_score == null ? '' : `<span class="ui-chip ${self.cohesion_score >= 0.7 ? 'ok' : 'run'}" title="Cohesion">${Number(self.cohesion_score).toFixed(2)}</span>`;
+        const n = Number(self.count || 0).toLocaleString();
+        const lineage = this.hasFunctionsTab() ? `<span class="ui-seg" role="group" aria-label="View">
+                <button type="button" aria-pressed="true">Cluster</button>
+                <button type="button" aria-pressed="false" title="Who inherited what from whom, on its own page" onclick="ClusterDetailView.openLineage(event)"><i class="fa-solid fa-sitemap"></i> Lineage</button></span>` : '';
+        return `
+        <div class="ui-page-head one-row">
+            <span class="ui-ico"><i class="fa-solid fa-bullseye"></i></span>
+            <h2 data-cluster-name="${escapeAttr(uuid)}" title="${escapeAttr(name)}">${escapeHtml(name)}</h2>${this.isBinary ? clusterNameSource(self, this.axis) : ''}
+            <span class="ui-chip sq" title="${this.isBinary ? 'Score axis' : 'Function cluster'}">${escapeHtml(this.isBinary ? this.axis : 'function')}</span>
+            ${coh}
+            ${EntityRenderer.renderTag(this.isBinary ? 'bin_cluster' : 'cluster', self.tag_id || self.cluster_id, [], self.user_tags || [])}
+            <span class="ui-muted"><span class="mono cluster-uuid" title="${escapeAttr(`${uuid} · #${self.cluster_id} · click to copy`)}" onclick="copyToClipboard(${escapeAttr(jsString(uuid))}, this)">${escapeHtml(UI.shortId(uuid))}</span> · ${n} ${this.isBinary ? 'files' : 'functions'}</span>
+            <span class="end">
+                ${lineage}
+                ${this.isBinary && self.cluster_key ? `<span id="cluster-notes-btn">${EntityRenderer.renderBinClusterNoteButton(self.cluster_key, self.note_owners || [], { raw_data: self })}</span>` : ''}
+                ${UI.MoreMenu.render(this.menuItems(self))}
+            </span>
+        </div>`;
+    },
+
+    /** The ... menu of the head: the links that used to sit in the hero card. */
+    menuItems(self) {
+        const col = this.collection || '';
+        const key = this.isBinary ? 'bin_cluster_uuid' : 'cluster_uuid';
+        const open = (segs) => `Nav.openPath(${jsString(`${Nav.buildUIUrl(col, segs)}?${key}=${encodeURIComponent(self.cluster_uuid)}`)}, event)`;
+        const items = [
+            { label: 'Rename…', icon: 'fa-solid fa-pen', tooltip: 'Empty name resets', onClick: 'ClusterDetailView.rename()' },
+            { label: `${this.isBinary ? 'File' : 'Function'} similarities`, icon: 'fa-solid fa-diagram-project', onClick: open(this.isBinary ? ['files', 'similarities'] : ['functions', 'similarities']) },
+        ];
+        if (!this.isBinary) items.push({ label: 'N-way diff', icon: 'fa-solid fa-table-columns', tooltip: "N-way diff of this cluster's functions", onClick: 'ClusterDetailView.openFunctionNway(event)' });
+        if (this.isBinary && col && !(this.params && this.params.pool) && window.yaraUrl) {
+            items.push({ label: 'YARA', icon: 'fa-solid fa-shield-halved', tooltip: 'Write a YARA rule for the files of this cluster (experimental)', onClick: `Nav.openPath(${jsString(window.yaraUrl(col, [`cluster_uuid=${self.cluster_uuid}&axis=${this.axis || 'overall'}`]))}, event)` });
+        }
+        items.push({ label: `Search member ${this.isBinary ? 'files' : 'functions'}`, icon: 'fa-solid fa-magnifying-glass', onClick: open(this.isBinary ? ['files'] : ['functions']) });
+        items.push('-', { label: 'Copy uuid', icon: 'fa-regular fa-copy', onClick: `copyToClipboard(${jsString(self.cluster_uuid || '')}, this)` });
+        return items;
     },
 
     /** The distributions and the function-count spread of the selected cluster. */
@@ -1049,30 +914,25 @@ window.ClusterDetailView = {
         const cards = dists.map(([title, icon, dist, isTags]) => (isTags ? window.renderTagDist(title, icon, dist) : window.renderDist(title, icon, dist))).join('');
 
         const q = this.metaQuery || '';
-        const tools = cards ? `<div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-                <div class="search-input-wrapper" style="flex:1; min-width:200px;"><i class="fa-solid fa-magnifying-glass"></i><input type="search" id="cluster-meta-q" placeholder="Search metadata and tags..." value="${escapeAttr(q)}" oninput="ClusterDetailView.filterMetadata(this.value)"></div>
-                <span id="cluster-meta-count" class="dim" style="font-size:0.75rem;"></span>
-                ${UI.Button.render({ className: 'btn-code-action', icon: 'fa-solid fa-angles-down', label: 'Expand all', onClick: 'ClusterDetailView.toggleMetadataCards(true)' })}
-                ${UI.Button.render({ className: 'btn-code-action', icon: 'fa-solid fa-angles-up', label: 'Collapse all', onClick: 'ClusterDetailView.toggleMetadataCards(false)' })}
-            </div>` : '';
         panel.innerHTML = `
-            <div style="display:flex; flex-direction:column; gap:14px;">
+            <div class="cluster-meta">
                 ${this.renderFunctionCountCard(c)}
-                ${tools}
                 ${cards
                     ? `<div class="metadata-axis-list">${cards}</div>`
-                    : `<div class="dim" style="padding:20px; text-align:center;">No metadata distributions for this cluster.${this.isBinary ? ' A cluster below the configured min_cohesion reports none.' : ''}</div>`}
+                    : `<div class="ui-empty"${this.isBinary ? ' title="A cluster below the configured min_cohesion reports none."' : ''}>No metadata distributions.</div>`}
             </div>`;
         if (window.initMetadataTables) window.initMetadataTables(panel);
-        if (q) this.filterMetadata(q);
+        this.filterMetadata(q);
     },
 
     filterMetadata(q) {
         this.metaQuery = q;
         const panel = document.getElementById('cluster-tab-metadata');
+        if (!panel) return;
         const shown = window.filterMetadataAxes(panel, q);
+        const total = panel.querySelectorAll('details.metadata-axis').length;
         const count = document.getElementById('cluster-meta-count');
-        if (count) count.textContent = q.trim() ? `${shown} of ${panel.querySelectorAll('details.metadata-axis').length} match` : '';
+        if (count) count.textContent = q.trim() ? `${shown} of ${total}` : total ? String(total) : '';
     },
 
     toggleMetadataCards(open) {
@@ -1084,66 +944,23 @@ window.ClusterDetailView = {
     renderFunctionCountCard(c) {
         const s = c.function_count_stats || {};
         const num = v => (v === null || v === undefined) ? '---' : Number(v).toLocaleString();
-        const cell = (label, value) => `
-            <div style="flex:1; min-width:90px;">
-                <div class="dim" style="font-size:0.62rem; text-transform:uppercase; letter-spacing:1px;">${label}</div>
-                <div style="font-size:1.05rem; font-weight:bold;">${value}</div>
-            </div>`;
-
+        const cell = (label, value) => `<div class="ui-stat"><b>${value}</b><span>${label}</span></div>`;
         const body = (s.min === undefined)
-            ? `<div class="dim" style="font-size:0.75rem;">Not computed for this cluster${this.isBinary ? '' : ' (function clusters group functions, not files)'}.</div>`
-            : `<div style="display:flex; gap:20px; flex-wrap:wrap;">
-                    ${cell('Min', num(s.min))}
-                    ${cell('Average', num(s.avg))}
-                    ${cell('Max', num(s.max))}
-                    ${cell('Files counted', num(s.files))}
-               </div>`;
-
+            ? `<span class="ui-muted"${this.isBinary ? '' : ' title="Function clusters group functions, not files"'}>Not computed for this cluster.</span>`
+            : `<div class="ui-stats">${cell('Min', num(s.min))}${cell('Average', num(s.avg))}${cell('Max', num(s.max))}${cell('Files counted', num(s.files))}</div>`;
         return `
-            <div style="padding:12px 14px; background:var(--card-bg); border:1px solid var(--border); border-radius:6px;">
-                <div style="font-size:0.75rem; color:var(--dim); margin-bottom:10px; display:flex; align-items:center; gap:6px;">
-                    <i class="fa-solid fa-list-ol"></i> Functions per member
-                </div>
+            <div class="ui-panel">
+                <div class="ui-section-head"><i class="fa-solid fa-list-ol"></i> Functions per member</div>
                 ${body}
             </div>`;
     },
 
-    /** The old destination, kept as an explicit action rather than a surprise. */
+    /** The members in the file / function search (the flat list stops at 1000). */
     renderMemberListLink(self) {
-        const col = this.collection || '';
         const segs = this.isBinary ? ['files'] : ['functions'];
         const key = this.isBinary ? 'bin_cluster_uuid' : 'cluster_uuid';
-        const url = `${Nav.buildUIUrl(col, segs)}?${key}=${encodeURIComponent(self.cluster_uuid)}`;
-        return UI.Button.render({
-            className: 'btn-code-action',
-            icon: 'fa-solid fa-magnifying-glass',
-            label: this.isBinary ? 'Files' : 'Functions',
-            tooltip: `Open in ${this.isBinary ? 'file' : 'function'} search`,
-            onClick: `Nav.openPath(${jsString(url)}, event)`,
-        });
-    },
-
-    /** The N-way table on its own page, without the cluster chrome (file clusters only). */
-    renderNdiffLink(self) {
-        if (!this.isBinary) {
-            return UI.Button.render({
-                className: 'btn-code-action',
-                icon: 'fa-solid fa-table-columns',
-                label: 'N-way diff',
-                tooltip: `N-way diff of this cluster's functions`,
-                onClick: 'ClusterDetailView.openFunctionNway(event)',
-            });
-        }
-        const qs = new URLSearchParams({ cluster_uuid: self.cluster_uuid, axis: this.axis });
-        if (this.params && this.params.pool) qs.set('pool', this.params.pool);
-        else qs.set('collection', this.collection || '');
-        return UI.Button.render({
-            className: 'btn-code-action',
-            icon: 'fa-solid fa-table-columns',
-            label: 'Functions',
-            tooltip: 'Open in N-diff view',
-            onClick: `Nav.openPath(${jsString(`/diff/nway?${qs}`)}, event)`,
-        });
+        const url = `${Nav.buildUIUrl(this.collection || '', segs)}?${key}=${encodeURIComponent(self.cluster_uuid)}`;
+        return UI.Button.render({ className: 'sm', icon: 'fa-solid fa-magnifying-glass', label: 'Search all', onClick: `Nav.openPath(${jsString(url)}, event)` });
     },
 
     /** The Functions tab on its own page (/diff/nway), with the tab's current controls, or `state` when given. */
@@ -1173,30 +990,6 @@ window.ClusterDetailView = {
         Nav.openPath(NwayPanel.urlForFunctions([], ref), event, { title: 'N-way diff', type: 'bin_sim' });
     },
 
-    /** Open the YARA workbench with this file cluster as the Must match set (collections only). */
-    renderRuleLink(self) {
-        if (!this.isBinary || !this.collection || (this.params && this.params.pool) || !window.yaraUrl) return '';
-        return UI.Button.render({
-            className: 'btn-code-action',
-            icon: 'fa-solid fa-shield-halved',
-            label: 'YARA',
-            tooltip: 'Write a YARA rule for the files of this cluster (experimental)',
-            onClick: `Nav.openPath(${jsString(window.yaraUrl(this.collection, [`cluster_uuid=${self.cluster_uuid}&axis=${this.axis || 'overall'}`]))}, event)`,
-        });
-    },
-
-    renderSimilaritiesLink(self) {
-        const segs = this.isBinary ? ['files', 'similarities'] : ['functions', 'similarities'];
-        const key = this.isBinary ? 'bin_cluster_uuid' : 'cluster_uuid';
-        const url = `${Nav.buildUIUrl(this.collection || '', segs)}?${key}=${encodeURIComponent(self.cluster_uuid)}`;
-        return UI.Button.render({
-            className: 'btn-code-action',
-            icon: 'fa-solid fa-diagram-project',
-            label: `${this.isBinary ? 'File' : 'Function'} similarities`,
-            onClick: `Nav.openPath(${jsString(url)}, event)`,
-        });
-    },
-
     async toggleGroup(uuid) {
         if (this.expandedGroups.has(uuid)) {
             this.expandedGroups.delete(uuid);
@@ -1213,9 +1006,13 @@ window.ClusterDetailView = {
 
     renderTable() {
         const tbody = document.getElementById('cluster-members-tbody');
+        if (!tbody) return;
         tbody.innerHTML = '';
 
         if (!this.selectedClusterUuid) return;
+        const self = this.clusterMapByUuid[this.selectedClusterUuid];
+        const count = document.getElementById('cluster-members-count');
+        if (count && self) count.textContent = `${Number(self.count || 0).toLocaleString()} ${this.isBinary ? 'files' : 'functions'}`;
 
         if (this.groupBy === 'none') {
             this.renderFlatMembers(tbody);
@@ -1238,7 +1035,7 @@ window.ClusterDetailView = {
         const uuid = this.selectedClusterUuid;
         const medoid = (this.clusterMapByUuid[uuid] || {}).medoid;
         if (!medoid) {
-            el.innerHTML = `<span class="dim">rebuild clusters to compute centrality</span>`;
+            el.innerHTML = `<b>---</b><span title="Rebuild clusters to compute centrality">Main file</span>`;
             return;
         }
         const parts = String(medoid).split(':file:');
@@ -1257,17 +1054,14 @@ window.ClusterDetailView = {
             if (this.selectedClusterUuid !== uuid) return;
         }
         const f = this._medoidFiles[medoid];
-        const bits = [f.language_id, f.executable_format, f.function_count != null ? `${Number(f.function_count).toLocaleString()} functions` : null]
-            .filter(Boolean).map(b => `<span>${escapeHtml(String(b))}</span>`).join(' · ');
-        el.innerHTML = `<span title="Most central file of this cluster" style="display:inline-flex; align-items:center; gap:8px;">
-            <span style="color:var(--accent);">★ Main file</span>
-            ${EntityRenderer.renderFileName(f.file_name || md5, md5, col)}
-            ${EntityRenderer.renderMd5(md5, { collection: col })}
-            <span class="dim">${bits}</span></span>`;
+        const bits = [String(f.language_id || '').split(':')[0], f.function_count != null ? `${Number(f.function_count).toLocaleString()} fn` : null]
+            .filter(Boolean).map(b => escapeHtml(String(b))).join(' · ');
+        el.title = 'Most central file of this cluster';
+        el.innerHTML = `<b>${EntityRenderer.renderFileName(f.file_name || md5, md5, col)}</b><span>★ Main file${bits ? ` · ${bits}` : ''}</span>`;
     },
 
     async renderFlatMembers(tbody) {
-        tbody.innerHTML = `<tr><td colspan="4" class="dim" style="padding:20px; text-align:center;"><i class="fa-solid fa-spinner fa-spin"></i> Loading full membership...</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="4" class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i> Loading full membership...</td></tr>`;
         try {
             const qs = new URLSearchParams();
             if (this.params.pool) qs.set('pool', this.params.pool);
@@ -1283,7 +1077,7 @@ window.ClusterDetailView = {
             tbody.innerHTML = '';
             const items = this.isBinary ? data.files : data.functions;
             if (!items || items.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="4" class="dim" style="padding:20px; text-align:center;">No members found in search index.</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="4" class="ui-empty">No members found in search index.</td></tr>`;
                 return;
             }
 
@@ -1314,13 +1108,13 @@ window.ClusterDetailView = {
 
             if (data.total > 1000) {
                 const tr = document.createElement('tr');
-                tr.innerHTML = `<td colspan="4" class="dim" style="padding:15px; text-align:center; font-style:italic;">Showing first 1000 members out of ${data.total}. ${this.renderMemberListLink(this.clusterMapByUuid[this.selectedClusterUuid])}</td>`;
+                tr.innerHTML = `<td colspan="4" class="ui-muted">First 1000 of ${Number(data.total).toLocaleString()} ${this.renderMemberListLink(this.clusterMapByUuid[this.selectedClusterUuid])}</td>`;
                 tbody.appendChild(tr);
             }
 
         } catch (e) {
             console.error(e);
-            tbody.innerHTML = `<tr><td colspan="4" style="padding:20px; text-align:center; color:var(--error);"><i class="fa-solid fa-circle-exclamation"></i> Error loading members: ${e.message}</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="4"><div class="ui-notice error"><i class="fa-solid fa-circle-exclamation"></i><div>Error loading members: ${escapeHtml(e.message)}</div></div></td></tr>`;
         }
     },
 
@@ -1336,11 +1130,11 @@ window.ClusterDetailView = {
             tr.onclick = () => this.toggleGroup(uuid);
             tr.innerHTML = `
                 <td colspan="4" style="padding-left: ${12 + depth * 20}px;">
-                    <a href="javascript:void(0)" class="btn-action" style="float:right;" title="Open this cluster" onclick="event.stopPropagation(); ClusterDetailView.openNode('${escapeAttr(uuid)}', event)"><i class="fa-solid fa-arrow-up-right-from-square"></i></a>
+                    <button type="button" class="ui-button sm icon ghost cl-grp-open" title="Open this cluster" onclick="event.stopPropagation(); ClusterDetailView.openNode(${escapeAttr(jsString(uuid))}, event)"><i class="fa-solid fa-arrow-up-right-from-square"></i></button>
                     <i class="fa-solid fa-chevron-${isExpanded ? 'down' : 'right'} bsim-caret-btn"></i>
-                    <i class="fa-solid fa-bullseye" style="color:var(--accent); margin:0 6px;"></i>
+                    <i class="fa-solid fa-bullseye cl-node-ico"></i>
                     <b>${escapeHtml(c.cluster_name || `Cluster #${c.cluster_id}`)}</b>${this.isBinary ? clusterNameSource(c, this.axis) : ''}
-                    <span class="dim" style="font-size:0.72rem; margin-left:8px;">(${Number(c.count || 0).toLocaleString()} members in subtree)</span>
+                    <span class="ui-muted" title="Members in subtree">${Number(c.count || 0).toLocaleString()}</span>
                     ${this.cohesionBadge(c)}
                 </td>
             `;
@@ -1372,11 +1166,11 @@ window.ClusterDetailView = {
                      this.renderTable();
                  };
                  tr.innerHTML = `
-                    <td colspan="4" style="padding-left: ${12 + targetDepth * 20}px; opacity: 0.9;">
+                    <td colspan="4" style="padding-left: ${12 + targetDepth * 20}px;">
                         <i class="fa-solid fa-chevron-${isDmExpanded ? 'down' : 'right'} bsim-caret-btn"></i>
-                        <i class="fa-solid fa-users" style="color:var(--dim); margin:0 6px;"></i>
+                        <i class="fa-solid fa-users cl-node-ico dim"></i>
                         <b>Direct Members</b>
-                        <span class="dim" style="font-size:0.72rem; margin-left:8px;">(${members.length})</span>
+                        <span class="ui-muted">${members.length}</span>
                     </td>
                  `;
                  tbody.appendChild(tr);
@@ -1390,7 +1184,7 @@ window.ClusterDetailView = {
         } else if (members.length === 0 && children.length === 0) {
             // Empty leaf
             const tr = document.createElement('tr');
-            tr.innerHTML = `<td colspan="4" class="dim" style="padding-left: ${12 + targetDepth * 20}px; font-style:italic;">No direct members</td>`;
+            tr.innerHTML = `<td colspan="4" class="dim" style="padding-left: ${12 + targetDepth * 20}px;">No direct members</td>`;
             tbody.appendChild(tr);
         }
 
@@ -1406,7 +1200,7 @@ window.ClusterDetailView = {
             const tr = document.createElement('tr');
             tr.className = 'bsim-grp-row';
             tr.onclick = () => this.loadMoreChildren(c.cluster_id);
-            tr.innerHTML = `<td colspan="4" style="padding-left: ${12 + targetDepth * 20}px; color:var(--accent);">+ ${hiddenChildren} more groups…</td>`;
+            tr.innerHTML = `<td colspan="4" class="cl-more" style="padding-left: ${12 + targetDepth * 20}px;">+ ${hiddenChildren} more groups…</td>`;
             tbody.appendChild(tr);
         }
     },
@@ -1429,7 +1223,7 @@ window.ClusterDetailView = {
             let c1, c2, c3;
             if (this.isBinary) {
                 c1 = EntityRenderer.renderFileName(m.name || '', md5, memberCol);
-                if (medoid && m.id === medoid) c1 = `<span title="Main file (medoid)" style="color:var(--accent);">★</span> ${c1}`;
+                if (medoid && m.id === medoid) c1 = `<span class="cl-star" title="Main file (medoid)">★</span> ${c1}`;
                 c2 = EntityRenderer.renderMd5(md5, { collection: memberCol });
                 c3 = `<span class="dim">${escapeHtml(m.language_id || '---')}</span>`;
             } else {
@@ -1454,7 +1248,7 @@ window.ClusterDetailView = {
                 <td style="padding-left: ${12 + depth * 20}px;">${c1}</td>
                 <td>${c2}</td>
                 <td>${c3}</td>
-                ${this.isBinary ? `<td style="text-align:right;" class="dim">${m.centrality == null ? '---' : escapeHtml(Number(m.centrality).toFixed(3))}</td>` : ''}
+                ${this.isBinary ? `<td class="num dim">${m.centrality == null ? '---' : escapeHtml(Number(m.centrality).toFixed(3))}</td>` : ''}
             `;
             tbody.appendChild(tr);
         });

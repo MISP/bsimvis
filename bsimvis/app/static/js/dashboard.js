@@ -4274,12 +4274,11 @@ async function renameAnyCluster(isBin, clusterId, currentName, ctx = {}) {
         body.node_type = ctx.node_type || params.get('node_type') || 'file';
         body.axis = ctx.axis || params.get('axis') || 'overall';
     }
-    // File clusters: pick the level in the near-identical chain; null = no chain, use the prompt.
+    // File clusters: pick the level in the near-identical chain; null = no chain, use the name dialog.
     let pick = isBin && !body.pool ? await pickBinRenameTarget(clusterId, currentName, ctx, body).catch(() => null) : null;
     if (pick === false) return;
     if (!pick) {
-        const label = isBin ? 'binary cluster' : 'cluster';
-        const input = prompt(`New name for ${label} ${ctx.uuid || clusterId} (empty = reset):`, currentName);
+        const input = await askClusterName(isBin ? 'Rename file cluster' : 'Rename cluster', String(ctx.uuid || clusterId), currentName);
         if (input === null) return;
         pick = { name: input.trim(), id: clusterId, uuid: ctx.uuid || '' };
         if (pick.name === (currentName || '')) return;
@@ -4306,9 +4305,30 @@ async function renameAnyCluster(isBin, clusterId, currentName, ctx = {}) {
     }
 }
 
+// Name input in a modal <dialog>: resolves the typed name, or null when cancelled.
+function askClusterName(title, id, value) {
+    const d = document.createElement('dialog');
+    d.className = 'ui-dialog';
+    d.innerHTML = `<form method="dialog">
+        <div class="ui-dialog-head"><b>${escapeHtml(title)}</b><span class="ui-muted mono" title="${escapeAttr(id)}">${escapeHtml(UI.shortId(id))}</span>
+            <button type="button" class="ui-button sm icon ghost end" value="" data-act="cancel" title="Close"><i class="fa-solid fa-xmark"></i></button></div>
+        <label class="ui-field">Name<input type="text" name="name" value="${escapeAttr(value || '')}" placeholder="Empty = automatic name"></label>
+        <div class="ui-row"><span class="end"><button type="button" class="ui-button ghost" data-act="cancel">Cancel</button> <button type="submit" class="ui-button primary" value="ok">Rename</button></span></div>
+    </form>`;
+    document.body.appendChild(d);
+    return new Promise(resolve => {
+        let out = null;
+        d.querySelector('form').addEventListener('submit', () => { out = d.querySelector('input').value; });
+        d.querySelectorAll('[data-act=cancel]').forEach(b => b.onclick = () => d.close());
+        d.addEventListener('close', () => { d.remove(); resolve(out); });
+        d.showModal();
+        d.querySelector('input').select();
+    });
+}
+
 // Rename dialog of a file cluster: the name plus the chain of near-identical clusters
 // around it (GET /api/bin_cluster/chain), so the analyst names the right level.
-// -> {name, id, uuid, byId} | false (cancelled) | null (no chain: caller falls back to prompt).
+// -> {name, id, uuid, byId} | false (cancelled) | null (no chain: caller falls back to askClusterName).
 async function pickBinRenameTarget(clusterId, currentName, ctx, body) {
     const q = new URLSearchParams({ collection: body.collection, axis: body.axis, node_type: body.node_type, algo: body.algo });
     if (clusterId != null && clusterId !== '') q.set('cluster_id', clusterId); else if (ctx.uuid) q.set('cluster_uuid', ctx.uuid); else return null;

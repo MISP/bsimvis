@@ -177,8 +177,10 @@ def create_app():
         )
 
     # Runs after normalize_pool_params: sets g.user, refuses what the role forbids.
+    from .services import log_service
     from .services.access_service import check_request
 
+    log_service.init_app(app)  # before check_request: it needs g.rid
     app.before_request(check_request)
 
     @app.after_request

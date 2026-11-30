@@ -1,6 +1,7 @@
 from flask import request
 
 from bsimvis.app.services import access_service as acc
+from bsimvis.app.services.log_service import audit
 
 
 def get_me():
@@ -68,22 +69,26 @@ def login():
     keys = [f"auth:fail:{request.remote_addr}", f"auth:fail:u:{name}"]
     limit = int(acc.config_service.get("auth.login_max_fails", 10))
     if any(int(q.get(k) or 0) >= limit for k in keys):
+        audit("lockout", None, "429", user=name)
         return {"error": "too many failed logins, retry in 15 minutes"}, 429
     u = us.verify(name, data.get("password"))
     if not u:
         for k in keys:
             q.incr(k)
             q.expire(k, 900)
+        audit("login", None, "fail", user=name)
         return {"error": "wrong user name or password"}, 401
     session.clear()
     session["user"], session["pw_ver"] = name, u.get("pw_ver")
     us.touch_login(name)
+    audit("login", None, "ok", user=name)
     return {"user": name, "admin": acc.is_admin(name)}
 
 
 def logout():
     from flask import session
 
+    audit("logout")
     session.clear()
     return {"status": "signed out"}
 
@@ -97,11 +102,13 @@ def change_password():
     data = request.json or {}
     user = acc.current_user()
     if not us.verify(user, data.get("old")):
+        audit("password_change", user, "fail")
         return {"error": "current password is wrong"}, 403
     try:
         us.set_password(user, data.get("new") or "")
     except ValueError as e:
         return {"error": str(e)}, 400
+    audit("password_change", user)
     session["pw_ver"] = us.get(user).get("pw_ver")  # this session survives, others die
     return {"status": "password changed"}
 
@@ -134,6 +141,14 @@ def bulk_create_users():
         data.get("names") or [], by=acc.current_user(), admin=bool(data.get("admin"))
     )
     made = [x["name"] for x in out if "password" in x]
+    audit(
+        "user_create",
+        ",".join(made),
+        n=len(made),
+        admin=bool(data.get("admin")),
+        collection=coll or None,
+        role=role if coll else None,
+    )
     if coll and made:
         acl = acc.get_access(coll)["acl"]
         acl.update({n: role for n in made})
@@ -165,6 +180,11 @@ def update_user(name):
         us.set_admin(name, bool(data["admin"]))
     if data.get("reset_password"):
         out["password"] = us.set_password(name)
+    audit(
+        "user_update",
+        name,
+        **{k: data[k] for k in ("disabled", "admin", "reset_password") if k in data},
+    )
     return out
 
 
@@ -178,4 +198,5 @@ def delete_user(name):
     if name == acc.current_user():
         return {"error": "you cannot delete yourself"}, 400
     us.delete(name)
+    audit("user_delete", name)
     return {"deleted": name}

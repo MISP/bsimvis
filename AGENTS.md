@@ -147,6 +147,18 @@ below write gets a personal name in `user_names[user]` (shown to them as `my_nam
 External lookups on any TLP but clear / green need `confirm_tlp` (the UI warning dialog accepted), admins included. Self-check:
 `uv run python -I bsimvis/app/services/access_service.py`.
 
+## Logging
+
+`services/log_service.py`, config `[logging]`. `data/logs/access.log`: one JSON line per
+request (`rid`, user, ip, method, path, status, ms; never the query string), also sent
+back as `X-Request-Id`. `data/logs/audit.log`: security events, written only while
+`[auth] enabled`, no-op outside a request. Call `audit(event, target, outcome, **extra)`
+from code that refuses or changes access (`login` ok/fail, `lockout`, `logout`,
+`password_change`, `user_*`, `claim`, `denied`); successful sensitive routes (download,
+`ext_send`, collection create/delete, `acl_change`, `clear`, `scan_commit`) are audited by
+the `AUDIT_ROUTES` table, so a new such route is one line there. Never log passwords,
+cookies, bodies or sample bytes. Self-check: `uv run python -I bsimvis/app/services/log_service.py`.
+
 ## External intel
 
 `ext_intel_service.py` holds the MalwareBazaar / MWDB clients (the `bsimvis fetch` CLI

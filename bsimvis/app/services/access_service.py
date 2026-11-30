@@ -28,6 +28,7 @@ from urllib.parse import urlparse
 from flask import g, redirect, request, session
 
 from bsimvis.app.services.config_service import config_service
+from bsimvis.app.services.log_service import audit
 from bsimvis.app.services.redis_client import get_redis
 
 ROLES = ("none", "read", "annotate", "write", "owner")
@@ -134,7 +135,8 @@ def set_access(coll, tlp=None, acl=None, r=None):
 def claim(coll, user, r=None):
     """Make `user` the owner of a collection that has no acl yet (first upload)."""
     r = r or get_redis()
-    r.hsetnx(_META.format(coll=coll), "acl", json.dumps({user: "owner"}))
+    if r.hsetnx(_META.format(coll=coll), "acl", json.dumps({user: "owner"})):
+        audit("claim", coll)
 
 
 def _pool_members(pool_id, r):
@@ -416,6 +418,7 @@ def _local_user():
     path = request.path
     api = path.startswith("/api")
     if api and request.method not in ("GET", "HEAD", "OPTIONS") and not same_origin():
+        audit("denied", None, "403", user="", path=path, why="cross-origin")
         return "", ({"error": "cross-origin request refused"}, 403)
     user = session_user()
     if user or path in PUBLIC_API:
@@ -480,6 +483,15 @@ def check_request():
     denied = check(user, request.method, request.path, scopes, known, r)
     if denied:
         status, msg = denied
+        audit(
+            "denied",
+            ",".join(sorted(scopes)),
+            str(status),
+            user=user,
+            method=request.method,
+            path=request.path,
+            why=msg,
+        )
         if status == 401 and mode() == "local":  # the UI offers a sign-in dialog
             return {"error": msg}, 401, {"X-Login-Prompt": "1"}
         return {"error": msg}, status

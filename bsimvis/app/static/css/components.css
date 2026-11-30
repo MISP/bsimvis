@@ -395,3 +395,14 @@ body [data-filters=open] tr.filter-row { display: table-row !important; }
 .ui-kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; font-size: 0.8rem; margin: 0; }
 .ui-kv > dt { color: var(--dim); }
 .ui-kv > dd { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ── Link: a bare <a> or .ui-link is accent text, underlined on hover. A link that acts is .ui-button. ── */
+a:where(:not([class])), .ui-link { color: var(--accent); text-decoration: none; cursor: pointer; }
+a:where(:not([class])):visited, .ui-link:visited { color: var(--accent); }
+a:where(:not([class])):hover, .ui-link:hover { text-decoration: underline; text-underline-offset: 2px; }
+a:where(:not([class])):focus-visible, .ui-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: var(--radius-sm); }
+.ui-link { font-weight: 600; }
+
+/* ── Table box: the outline around a table that is not inside a .ui-panel ── */
+.ui-tablebox { border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: auto; min-width: 0; }
+.ui-tablebox > .ui-table { border-radius: var(--radius-lg); }

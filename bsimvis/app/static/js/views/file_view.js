@@ -128,7 +128,7 @@ window.FileView = {
                     </aside>
                     <div style="min-width:0; display:flex; flex-direction:column; gap:6px;">
                         <!-- fitFunctionsScroll() sets max-height to the room left under the tab bar, so the column names and filters stay put while the list scrolls -->
-                        <div id="file-func-scroll" style="overflow-x: auto; max-height: calc(100vh - 260px); min-height: 300px; overflow-y: auto;">
+                        <div id="file-func-scroll" class="ui-tablebox" style="overflow-x: auto; max-height: calc(100vh - 260px); min-height: 300px; overflow-y: auto;">
                             <table class="ui-table compact" id="file-func-table">
                                 <thead>
                                     <tr>
@@ -170,7 +170,7 @@ window.FileView = {
 
                 <!-- Strings -->
                 <div id="file-panel-strings" class="file-view-panel" style="display: none;">
-                    <div style="overflow-x: auto; max-height: calc(100vh - 220px); overflow-y: auto;">
+                    <div class="ui-tablebox" style="overflow-x: auto; max-height: calc(100vh - 220px); overflow-y: auto;">
                         <table id="file-str-table" class="ui-table compact">
                             <thead><tr><th>Address</th><th>Value</th><th>Encoding</th><th>Section</th><th>Len</th><th>Refs</th><th>Tags</th></tr></thead>
                             <tbody id="file-str-body"></tbody>
@@ -181,7 +181,7 @@ window.FileView = {
 
                 <!-- Similar files -->
                 <div id="file-panel-neighbors" class="file-view-panel" style="display: none;">
-                    <div style="overflow-x: auto; max-height: calc(100vh - 220px); overflow-y: auto;">
+                    <div class="ui-tablebox" style="overflow-x: auto; max-height: calc(100vh - 220px); overflow-y: auto;">
                         <table id="nbr-results-table" class="ui-table compact">
                             <thead>
                                 <tr>
@@ -472,7 +472,7 @@ window.FileView = {
                 // The head is drawn once so a filter input keeps its focus while typing.
                 const tbody = document.querySelector('#file-cluster-table tbody');
                 if (tbody) { tbody.innerHTML = body; if (window.TableSelection) new window.TableSelection('file-cluster-table'); return; }
-                document.getElementById('cluster-list').innerHTML = `<div class="ui-scroll"><table id="file-cluster-table" class="ui-table compact"><thead>
+                document.getElementById('cluster-list').innerHTML = `<div class="ui-scroll ui-tablebox"><table id="file-cluster-table" class="ui-table compact"><thead>
                     <tr><th>Cluster</th><th>Name / axis</th><th>Members</th><th>Stability</th><th>Cohesion</th></tr>
                     <tr class="filter-row"><th>${filterInput('uuid', 'UUID...')}</th><th></th><th>${filterInput('minSize', 'Min...', 'type="number" min="0"')}</th><th>${filterInput('minStability', 'Min...', 'type="number" min="0" max="1" step="0.01"')}</th><th>${filterInput('minCohesion', 'Min...', 'type="number" min="0" max="1" step="0.01"')}</th></tr>
                 </thead><tbody>${body}</tbody></table></div>`;

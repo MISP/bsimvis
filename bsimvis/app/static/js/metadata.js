@@ -125,7 +125,7 @@ return `<span class="relation-tag" onclick="event.stopPropagation(); ${clickJs};
     if (options.showCodeLink) {
         headerActionsHtml += `
             <a class="btn-code-compact" href="#" onclick="event.preventDefault(); const f = window.parseFuncId(${escapeAttr(jsString(fullId))}); const url = '/collection/' + encodeURIComponent(f.collection) + '/function/' + encodeURIComponent(f.md5) + '/' + encodeURIComponent(f.address); Nav.openPath(url, event, { title: 'Code: ' + f.address, type: 'function' });" title="Open Code" 
-               style="padding:0 5px; font-size: 0.75rem; border-radius: 3px; text-decoration:none; display:inline-flex; align-items:center; justify-content:center; width:22px; height:22px; margin-left:4px; background: color-mix(in srgb, var(--token-register) 10%, transparent); color: var(--accent); border: 1px solid color-mix(in srgb, var(--token-register) 30%, transparent);">
+               style="padding:0 5px; font-size: 0.75rem; border-radius: 3px; display:inline-flex; align-items:center; justify-content:center; width:22px; height:22px; margin-left:4px; background: color-mix(in srgb, var(--token-register) 10%, transparent); color: var(--accent); border: 1px solid color-mix(in srgb, var(--token-register) 30%, transparent);">
                <i class="fa-solid fa-code"></i>
             </a>`;
     }

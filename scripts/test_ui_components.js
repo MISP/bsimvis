@@ -15,6 +15,8 @@ const RULES = {
     legacy_button: /\b(?:top-action-btn|toggle-btn|home-btn|home-btn-primary|btn-primary|settings-panel-btn|maintenance-btn|hdr-btn)\b/g,
     // Use .ui-panel.
     inline_card: /style="[^"]*border:\s*1px solid var\(--border\)[^"]*border-radius[^"]*"/g,
+    // Links are styled by components.css (bare <a> / .ui-link); an anchor never carries its own text-decoration.
+    inline_link: /<a\b[^>]*style="[^"]*text-decoration[^"]*"/g,
     // Use a token (var(--...)) or a component class.
     inline_hex: /style="[^"]*#[0-9a-fA-F]{3,8}\b[^"]*"/g,
 };

@@ -126,7 +126,7 @@ window.TableRenderers = {
         return data.map(pool => {
             Breadcrumbs.setPoolName(pool.id, pool.name || 'Unnamed Pool');
             const collectionsList = (pool.collections || []).map(c => `
-                <a href="/collections/${encodeURIComponent(c)}" onclick="Nav.openPath(this.href, event)" style="font-size:0.75rem; background:rgba(96,165,250,0.1); border:1px solid rgba(96,165,250,0.3); color:#60a5fa; padding:2px 8px; border-radius:4px; margin-right:4px; text-decoration:none; cursor:pointer;" class="clickable-count">${escapeHtml(c)}</a>
+                <a href="/collections/${encodeURIComponent(c)}" onclick="Nav.openPath(this.href, event)" style="font-size:0.75rem; background:rgba(96,165,250,0.1); border:1px solid rgba(96,165,250,0.3); color:#60a5fa; padding:2px 8px; border-radius:4px; margin-right:4px; cursor:pointer;" class="clickable-count">${escapeHtml(c)}</a>
             `).join('');
 
             const crossCollectionOnlyIndicator = pool.only_cross_collection ? `
@@ -167,10 +167,10 @@ window.TableRenderers = {
                     </div>
                 </td>
                 <td><div style="display:flex; flex-wrap:wrap; gap:4px; align-items:center;">${collectionsList}${crossCollectionOnlyIndicator}</div></td>
-                <td><a href="/pools/${encodeURIComponent(pool.id)}/files" onclick="Nav.openPath(this.href, event)" class="clickable-count" style="color:#60a5fa; font-weight:700; text-decoration:none;">${pool.total_files || 0}</a></td>
-                <td><a href="/pools/${encodeURIComponent(pool.id)}/functions" onclick="Nav.openPath(this.href, event)" class="clickable-count" style="color:#a78bfa; font-weight:700; text-decoration:none;">${pool.total_functions || 0}</a></td>
-                <td><a href="/pools/${encodeURIComponent(pool.id)}/functions/similarities" onclick="Nav.openPath(this.href, event)" class="clickable-count" style="color:var(--info); font-weight:700; text-decoration:none;">${pool.total_func_similarities || 0}</a></td>
-                <td><a href="/pools/${encodeURIComponent(pool.id)}/functions/clusters" onclick="Nav.openPath(this.href, event)" class="clickable-count" style="color:#f59e0b; font-weight:700; text-decoration:none;">${pool.total_func_clusters || 0}</a></td>
+                <td><a href="/pools/${encodeURIComponent(pool.id)}/files" onclick="Nav.openPath(this.href, event)" class="clickable-count" style="color:#60a5fa; font-weight:700;">${pool.total_files || 0}</a></td>
+                <td><a href="/pools/${encodeURIComponent(pool.id)}/functions" onclick="Nav.openPath(this.href, event)" class="clickable-count" style="color:#a78bfa; font-weight:700;">${pool.total_functions || 0}</a></td>
+                <td><a href="/pools/${encodeURIComponent(pool.id)}/functions/similarities" onclick="Nav.openPath(this.href, event)" class="clickable-count" style="color:var(--info); font-weight:700;">${pool.total_func_similarities || 0}</a></td>
+                <td><a href="/pools/${encodeURIComponent(pool.id)}/functions/clusters" onclick="Nav.openPath(this.href, event)" class="clickable-count" style="color:#f59e0b; font-weight:700;">${pool.total_func_clusters || 0}</a></td>
                 <td>
                     <div style="display:inline-flex; align-items:center;">
                         ${syncStatusBadge}
@@ -226,7 +226,7 @@ window.TableRenderers = {
                 <td>${jobStatusCell(col.name)}</td>
                 <td>
                     <div style="display: flex; gap: 15px;">
-                        <a ${createNav('upload', col.name)} class="btn-action" title="Upload" style="color:var(--accent); display: flex; align-items: center; gap: 5px; text-decoration: none;">
+                        <a ${createNav('upload', col.name)} class="btn-action" title="Upload" style="color:var(--accent); display: flex; align-items: center; gap: 5px;">
                             <i class="fa-solid fa-cloud-arrow-up"></i>
                             <span style="font-size: 0.8rem;">Upload</span>
                         </a>

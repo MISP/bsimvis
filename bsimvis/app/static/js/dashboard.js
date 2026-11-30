@@ -3944,7 +3944,7 @@ function renderClusters(items) {
         }))}'
             oncontextmenu="typeof EntityRenderer !== 'undefined' && EntityRenderer.handleContextMenu(event, 'cluster', this)">
             <td class="mono cluster-uuid-id-cell" data-uuid="${escapeAttr(c.cluster_uuid)}" data-id="${escapeAttr(c.cluster_id)}">
-                <a href="javascript:void(0)" onclick="event.preventDefault(); openCluster(${escapeAttr(jsString(c.cluster_uuid))}, false, event)" style="color:var(--accent); text-decoration:none;">
+                <a href="javascript:void(0)" onclick="event.preventDefault(); openCluster(${escapeAttr(jsString(c.cluster_uuid))}, false, event)" style="color:var(--accent);">
                     ${(c.cluster_uuid || '').substring(0, 8)}
                 </a>
                 <div class="dim" style="font-size:0.7rem">ID: ${c.cluster_id}</div>
@@ -4133,7 +4133,7 @@ function renderBinClusters(items) {
         }))}'
             oncontextmenu="typeof EntityRenderer !== 'undefined' && EntityRenderer.handleContextMenu(event, 'bin_cluster', this)">
             <td class="mono cluster-uuid-id-cell" data-uuid="${escapeAttr(c.cluster_uuid)}" data-id="${escapeAttr(c.cluster_id)}">
-                <a href="javascript:void(0)" onclick="event.preventDefault(); openCluster(${escapeAttr(jsString(c.cluster_uuid))}, true, event, ${escapeAttr(jsString(params.get('axis') || window.BINSIM_DEFAULT_AXIS))})" style="color:var(--accent); text-decoration:none;">
+                <a href="javascript:void(0)" onclick="event.preventDefault(); openCluster(${escapeAttr(jsString(c.cluster_uuid))}, true, event, ${escapeAttr(jsString(params.get('axis') || window.BINSIM_DEFAULT_AXIS))})" style="color:var(--accent);">
                     ${(c.cluster_uuid || '').substring(0, 8)}
                 </a>
                 <div class="dim" style="font-size:0.7rem">ID: ${c.cluster_id}</div>

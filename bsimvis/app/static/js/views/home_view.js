@@ -140,7 +140,7 @@ window.HomeView = (function () {
                         </p>
                     </div>
                     <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-                        <a class="home-btn home-btn-primary" href="${esc(uploadUrl(lastCollection))}" onclick="Nav.openPath(this.href, event)" style="text-decoration:none;">
+                        <a class="home-btn home-btn-primary" href="${esc(uploadUrl(lastCollection))}" onclick="Nav.openPath(this.href, event)">
                             <i class="fa-solid fa-cloud-arrow-up"></i> Upload binary
                         </a>
                         <button class="ui-button" onclick="openCreateCollection()">
@@ -177,7 +177,7 @@ window.HomeView = (function () {
     function renderCapabilities(lastCollection) {
         document.getElementById('home-capabilities').innerHTML = CAPABILITIES.map(c => `
             <a href="${c.url(lastCollection)}" onclick="Nav.openPath(this.href, event)"
-               class="home-card" style="text-decoration:none; color:inherit; display:block; padding:14px 16px;">
+               class="home-card" style=" color:inherit; display:block; padding:14px 16px;">
                 <div style="display:flex; align-items:center; gap:10px; margin-bottom:6px;">
                     <i class="fa-solid ${c.icon}" style="color:var(--dim);"></i>
                     <span style="font-weight:600; font-size:0.9rem;">${c.title}</span>
@@ -214,11 +214,11 @@ window.HomeView = (function () {
             `<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:14px;">` +
             tiles.map(x => `<div class="home-card is-clickable" style="padding:14px 16px;">
                 <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:0.72rem; color:var(--dim); text-transform:uppercase; letter-spacing:0.05em; margin-bottom:6px;">
-                    <a href="${x.url}" onclick="Nav.openPath(this.href, event)" style="color:inherit; text-decoration:none;">
+                    <a href="${x.url}" onclick="Nav.openPath(this.href, event)" style="color:inherit;">
                         <i class="fa-solid ${x.icon}"></i> ${x.label}</a>
                     ${tip(x.tip)}
                 </div>
-                <a href="${x.url}" onclick="Nav.openPath(this.href, event)" style="color:inherit; text-decoration:none; display:block; font-size:1.5rem; font-weight:600;">${num(x.value)}</a>
+                <a href="${x.url}" onclick="Nav.openPath(this.href, event)" style="color:inherit; display:block; font-size:1.5rem; font-weight:600;">${num(x.value)}</a>
             </div>`).join('') +
             `</div>`;
     }
@@ -243,7 +243,7 @@ window.HomeView = (function () {
         });
 
         document.getElementById('home-jobs').innerHTML = card(
-            sectionTitle('fa-server', 'Job queue', `<a href="/jobs" onclick="Nav.openPath(this.href, event)" style="color:var(--accent); text-decoration:none;">All jobs →</a>`) +
+            sectionTitle('fa-server', 'Job queue', `<a href="/jobs" onclick="Nav.openPath(this.href, event)" style="color:var(--accent);">All jobs →</a>`) +
             `<div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
                 ${chip('running', j.processing ?? j.running ?? 0, 'running')}
                 ${chip('pending', j.pending ?? 0, 'pending')}
@@ -268,7 +268,7 @@ window.HomeView = (function () {
         });
         document.getElementById('home-recent').innerHTML = card(
             sectionTitle('fa-clock-rotate-left', 'Recently updated collections',
-                `<a href="/collections" onclick="Nav.openPath(this.href, event)" style="color:var(--accent); text-decoration:none;">All collections →</a>`) +
+                `<a href="/collections" onclick="Nav.openPath(this.href, event)" style="color:var(--accent);">All collections →</a>`) +
             table(
                 [{ label: 'Collection' }, { label: 'Files', align: 'right' }, { label: 'Functions', align: 'right' }, { label: 'Updated', align: 'right' }],
                 rows, 'Nothing ingested yet — start from Upload binary.')

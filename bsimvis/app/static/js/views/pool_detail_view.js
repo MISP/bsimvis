@@ -169,10 +169,10 @@ window.PoolDetailView = {
                         const batchesUrl = `/collections/${encodeURIComponent(cname)}/batches`;
                         return `
                         <tr style="border-bottom: 1px solid var(--border); transition:background 0.2s;" onmouseover="this.style.background='var(--border)'" onmouseout="this.style.background='transparent'">
-                            <td style="padding:10px 15px;"><a href="${collUrl}" onclick="Nav.openPath(${escapeAttr(jsString(collUrl))}, event)" style="font-weight:bold; color:var(--text); text-decoration:none;">${escapeHtml(cname)}</a> <button class="btn-action" title="Remove ${escapeAttr(cname)} from pool" onclick="window.poolDetailRemoveCollection(${escapeAttr(jsString(poolId))}, ${escapeAttr(jsString(cname))})"><i class="fa-solid fa-trash-can" style="color:#f87171"></i></button></td>
-                            <td style="padding:10px 15px; text-align:right;"><a href="${batchesUrl}" onclick="Nav.openPath(${escapeAttr(jsString(batchesUrl))}, event)" class="clickable-count" style="color:var(--accent); font-weight:700; text-decoration:none;">${batches}</a></td>
-                            <td style="padding:10px 15px; text-align:right;"><a href="${filesUrl}" onclick="Nav.openPath(${escapeAttr(jsString(filesUrl))}, event)" class="clickable-count" style="color:#60a5fa; font-weight:700; text-decoration:none;">${files}</a></td>
-                            <td style="padding:10px 15px; text-align:right;"><a href="${funcsUrl}" onclick="Nav.openPath(${escapeAttr(jsString(funcsUrl))}, event)" class="clickable-count" style="color:#a78bfa; font-weight:700; text-decoration:none;">${funcs}</a></td>
+                            <td style="padding:10px 15px;"><a href="${collUrl}" onclick="Nav.openPath(${escapeAttr(jsString(collUrl))}, event)" style="font-weight:bold; color:var(--text);">${escapeHtml(cname)}</a> <button class="btn-action" title="Remove ${escapeAttr(cname)} from pool" onclick="window.poolDetailRemoveCollection(${escapeAttr(jsString(poolId))}, ${escapeAttr(jsString(cname))})"><i class="fa-solid fa-trash-can" style="color:#f87171"></i></button></td>
+                            <td style="padding:10px 15px; text-align:right;"><a href="${batchesUrl}" onclick="Nav.openPath(${escapeAttr(jsString(batchesUrl))}, event)" class="clickable-count" style="color:var(--accent); font-weight:700;">${batches}</a></td>
+                            <td style="padding:10px 15px; text-align:right;"><a href="${filesUrl}" onclick="Nav.openPath(${escapeAttr(jsString(filesUrl))}, event)" class="clickable-count" style="color:#60a5fa; font-weight:700;">${files}</a></td>
+                            <td style="padding:10px 15px; text-align:right;"><a href="${funcsUrl}" onclick="Nav.openPath(${escapeAttr(jsString(funcsUrl))}, event)" class="clickable-count" style="color:#a78bfa; font-weight:700;">${funcs}</a></td>
                         </tr>`;
                     }).join('')}
                 </tbody>
@@ -234,27 +234,27 @@ window.PoolDetailView = {
                                     </tr>
                                     <tr style="border-bottom: 1px solid var(--border); transition:background 0.2s;" onmouseover="this.style.background='var(--border)'" onmouseout="this.style.background='transparent'">
                                         <td style="padding:10px 15px; font-weight:600; color:var(--dim);"><i class="fa-solid fa-file-code" style="margin-right:8px; width:16px;"></i>Files</td>
-                                        <td style="padding:10px 15px; text-align:right;"><a href="/pools/${encodeURIComponent(poolId)}/files" onclick="Nav.openPath(this.href, event)" style="color:var(--accent); font-weight:700; text-decoration:none;">${totalPoolFiles}</a></td>
+                                        <td style="padding:10px 15px; text-align:right;"><a href="/pools/${encodeURIComponent(poolId)}/files" onclick="Nav.openPath(this.href, event)" style="color:var(--accent); font-weight:700;">${totalPoolFiles}</a></td>
                                     </tr>
                                     <tr style="border-bottom: 1px solid var(--border); transition:background 0.2s;" onmouseover="this.style.background='var(--border)'" onmouseout="this.style.background='transparent'">
                                         <td style="padding:10px 15px; font-weight:600; color:var(--dim);"><i class="fa-solid fa-right-left" style="margin-right:8px; width:16px;"></i>Similarities</td>
-                                        <td style="padding:10px 15px; text-align:right;"><a href="/pools/${encodeURIComponent(poolId)}/files/similarities" onclick="Nav.openPath(this.href, event)" style="color:var(--accent); font-weight:700; text-decoration:none;">${fileSims}</a></td>
+                                        <td style="padding:10px 15px; text-align:right;"><a href="/pools/${encodeURIComponent(poolId)}/files/similarities" onclick="Nav.openPath(this.href, event)" style="color:var(--accent); font-weight:700;">${fileSims}</a></td>
                                     </tr>
                                     <tr style="border-bottom: 1px solid var(--border); transition:background 0.2s;" onmouseover="this.style.background='var(--border)'" onmouseout="this.style.background='transparent'">
                                         <td style="padding:10px 15px; font-weight:600; color:var(--dim);"><i class="fa-solid fa-bullseye" style="margin-right:8px; width:16px;"></i>Clusters</td>
-                                        <td style="padding:10px 15px; text-align:right;"><a href="/pools/${encodeURIComponent(poolId)}/files/clusters" onclick="Nav.openPath(this.href, event)" style="color:var(--accent); font-weight:700; text-decoration:none;">${fileClusts}</a></td>
+                                        <td style="padding:10px 15px; text-align:right;"><a href="/pools/${encodeURIComponent(poolId)}/files/clusters" onclick="Nav.openPath(this.href, event)" style="color:var(--accent); font-weight:700;">${fileClusts}</a></td>
                                     </tr>
                                     <tr style="border-bottom: 1px solid var(--border); transition:background 0.2s;" onmouseover="this.style.background='var(--border)'" onmouseout="this.style.background='transparent'">
                                         <td style="padding:10px 15px; font-weight:600; color:var(--dim);"><i class="fa-solid fa-code" style="margin-right:8px; width:16px;"></i>Functions</td>
-                                        <td style="padding:10px 15px; text-align:right;"><a href="/pools/${encodeURIComponent(poolId)}/functions" onclick="Nav.openPath(this.href, event)" style="color:var(--accent); font-weight:700; text-decoration:none;">${totalPoolFunctions}</a></td>
+                                        <td style="padding:10px 15px; text-align:right;"><a href="/pools/${encodeURIComponent(poolId)}/functions" onclick="Nav.openPath(this.href, event)" style="color:var(--accent); font-weight:700;">${totalPoolFunctions}</a></td>
                                     </tr>
                                     <tr style="border-bottom: 1px solid var(--border); transition:background 0.2s;" onmouseover="this.style.background='var(--border)'" onmouseout="this.style.background='transparent'">
                                         <td style="padding:10px 15px; font-weight:600; color:var(--dim);"><i class="fa-solid fa-code-compare" style="margin-right:8px; width:16px;"></i>Function Similarities</td>
-                                        <td style="padding:10px 15px; text-align:right;"><a href="/pools/${encodeURIComponent(poolId)}/functions/similarities" onclick="Nav.openPath(this.href, event)" style="color:var(--accent); font-weight:700; text-decoration:none;">${funcSims}</a></td>
+                                        <td style="padding:10px 15px; text-align:right;"><a href="/pools/${encodeURIComponent(poolId)}/functions/similarities" onclick="Nav.openPath(this.href, event)" style="color:var(--accent); font-weight:700;">${funcSims}</a></td>
                                     </tr>
                                     <tr style="transition:background 0.2s;" onmouseover="this.style.background='var(--border)'" onmouseout="this.style.background='transparent'">
                                         <td style="padding:10px 15px; font-weight:600; color:var(--dim);"><i class="fa-solid fa-bullseye" style="margin-right:8px; width:16px;"></i>Function Clusters</td>
-                                        <td style="padding:10px 15px; text-align:right;"><a href="/pools/${encodeURIComponent(poolId)}/functions/clusters" onclick="Nav.openPath(this.href, event)" style="color:var(--accent); font-weight:700; text-decoration:none;">${funcClusts}</a></td>
+                                        <td style="padding:10px 15px; text-align:right;"><a href="/pools/${encodeURIComponent(poolId)}/functions/clusters" onclick="Nav.openPath(this.href, event)" style="color:var(--accent); font-weight:700;">${funcClusts}</a></td>
                                     </tr>
                                 </tbody>
                             </table>
@@ -389,7 +389,7 @@ window.PoolDetailView = {
 
                                 return `
                                 <tr style="border-bottom: 1px solid var(--border); transition:background 0.2s;" onmouseover="this.style.background='var(--border)'" onmouseout="this.style.background='transparent'">
-                                    <td style="padding:10px 15px; font-family:monospace;"><a href="${jobUrl}" onclick="Nav.openPath(${escapeAttr(jsString(jobUrl))}, event)" style="color:var(--accent); text-decoration:none; font-weight:600;">${job.id}</a></td>
+                                    <td style="padding:10px 15px; font-family:monospace;"><a href="${jobUrl}" onclick="Nav.openPath(${escapeAttr(jsString(jobUrl))}, event)" style="color:var(--accent); font-weight:600;">${job.id}</a></td>
                                     <td style="padding:10px 15px; font-weight:600; text-transform:capitalize;">${job.type}</td>
                                     <td style="padding:10px 15px;">${statusBadge}</td>
                                     <td style="padding:10px 15px;">${progressHtml}</td>

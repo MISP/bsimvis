@@ -583,7 +583,7 @@ window.ScanView = {
         const rows = kids.map(child => `
             <tr style="border-bottom:1px solid var(--border);">
                 <td style="padding:8px 12px;">
-                    <a href="/scans/${encodeURIComponent(child.scan_id)}" onclick="Nav.openPath(this.href, event)" style="color:var(--accent); text-decoration:none; font-weight:600;">${escapeHtml(child.file_name || child.file_md5 || '')}</a>
+                    <a href="/scans/${encodeURIComponent(child.scan_id)}" onclick="Nav.openPath(this.href, event)" style="color:var(--accent); font-weight:600;">${escapeHtml(child.file_name || child.file_md5 || '')}</a>
                     <div style="color:var(--dim); font-size:0.72rem;"><code>${escapeHtml(child.file_md5 || '')}</code></div>
                 </td>
                 <td style="padding:8px 12px; color:var(--dim); font-size:0.78rem;">${escapeHtml(child.handler_tag || '')}</td>
@@ -606,7 +606,7 @@ window.ScanView = {
             <tr style="border-bottom:1px solid var(--border); cursor:pointer;" onclick="window.ScanViewInstance.toggleDiff(${escapeAttr(jsString(scope.collection))}, ${escapeAttr(jsString(row.file_md5))})">
                 <td style="padding:8px 12px;"><i class="fa-solid fa-chevron-${open ? 'down' : 'right'}" style="color:var(--dim); font-size:0.7rem;"></i></td>
                 <td style="padding:8px 12px;">
-                    <a href="${escapeAttr(fileUrl)}" onclick="event.stopPropagation(); Nav.openPath(this.href, event)" style="color:var(--accent); text-decoration:none; font-weight:600;">${escapeHtml(row.file_name || row.file_md5)}</a>
+                    <a href="${escapeAttr(fileUrl)}" onclick="event.stopPropagation(); Nav.openPath(this.href, event)" style="color:var(--accent); font-weight:600;">${escapeHtml(row.file_name || row.file_md5)}</a>
                     <div style="color:var(--dim); font-size:0.72rem;"><code>${escapeHtml(row.file_md5)}</code></div>
                 </td>
                 <td style="padding:8px 12px; text-align:right;">${scanScoreCell(row.score)}</td>
@@ -661,7 +661,7 @@ window.ScanView = {
             return `
             <tr style="border-bottom:1px solid var(--border);" data-entity-data='${escapeAttr(JSON.stringify({ cluster_id: c.cluster_id, cluster_uuid: c.cluster_uuid, cluster_name: c.cluster_name, axis, collection: scope.collection, node_type: 'file' }))}' oncontextmenu="EntityRenderer.handleContextMenu(event, 'bin_cluster', this)">
                 <td style="padding:12px; vertical-align:top; font-weight:bold; color:${ax.color}; white-space:nowrap; width:1px;"><i class="${ax.icon}" style="margin-right:6px;"></i>${escapeHtml(ax.label)}</td>
-                <td style="padding:12px; vertical-align:top;"><a data-cluster-name="${escapeAttr(c.cluster_uuid)}" href="${escapeAttr(url)}" onclick="Nav.openPath(this.href, event)" style="color:var(--accent); text-decoration:none; font-weight:600; display:inline-block; word-break:break-word; max-width:250px;">${escapeHtml(c.cluster_name || c.cluster_id || c.cluster_uuid)}</a>${clusterNameSource(c, axis)}<div style="font-size:0.72rem; color:var(--dim); margin-top:4px;">${Number(c.member_count || 0)} members · via ${Number((c.via || []).length)}</div></td>
+                <td style="padding:12px; vertical-align:top;"><a data-cluster-name="${escapeAttr(c.cluster_uuid)}" href="${escapeAttr(url)}" onclick="Nav.openPath(this.href, event)" style="color:var(--accent); font-weight:600; display:inline-block; word-break:break-word; max-width:250px;">${escapeHtml(c.cluster_name || c.cluster_id || c.cluster_uuid)}</a>${clusterNameSource(c, axis)}<div style="font-size:0.72rem; color:var(--dim); margin-top:4px;">${Number(c.member_count || 0)} members · via ${Number((c.via || []).length)}</div></td>
                 <td style="padding:12px; vertical-align:top; text-align:right;">${scanScoreCell(fit)}${c.affinity_exact === false ? `<div style="font-size:0.68rem; color:var(--dim);">sampled ${Number(c.affinity_sample_size || 0)}</div>` : ''}</td>
                 <td style="padding:12px; vertical-align:top; text-align:right;">${scanScoreCell(c.cluster_affinity)}</td>
                 <td style="padding:12px; vertical-align:top; text-align:right;">${scanScoreCell(maxSim)}</td>
@@ -783,7 +783,7 @@ window.ScanView = {
             <tr style="border-bottom:1px solid var(--border);">
                 <td style="padding:6px 12px; font-family:monospace; font-size:0.76rem;">${escapeHtml(r.function_name_a || addr)}</td>
                 <td style="padding:6px 12px;">
-                    <a href="${escapeAttr(partner)}" onclick="Nav.openPath(this.href, event)" style="color:var(--accent); text-decoration:none; font-family:monospace; font-size:0.76rem;">${escapeHtml(r.function_name_b || String(r.func_b || '').split(':').pop())}</a>
+                    <a href="${escapeAttr(partner)}" onclick="Nav.openPath(this.href, event)" style="color:var(--accent); font-family:monospace; font-size:0.76rem;">${escapeHtml(r.function_name_b || String(r.func_b || '').split(':').pop())}</a>
                 </td>
                 <td style="padding:6px 12px; text-align:right;">${scanScoreCell(r.similarity)}</td>
                 <td style="padding:6px 12px; color:var(--dim); font-size:0.76rem;">${cluster ? escapeHtml(String(cluster)) : '—'}</td>

@@ -63,12 +63,16 @@ window.ExtIntel = (() => {
             d.showModal();
         });
     }
+    // true = go on (clear / green, or the user confirmed)
+    const guard = async (coll, site) => {
+        const tlp = coll ? await tlpOf(coll) : 'clear';
+        return !WARN[tlp] || confirmOut(tlp, site);
+    };
     document.addEventListener('click', async (e) => {
         const a = e.target.closest?.('a[data-ext-out]');
         if (!a || a.dataset.extOk) return;
         e.preventDefault();
-        const tlp = a.dataset.coll ? await tlpOf(a.dataset.coll) : 'clear';
-        if (!WARN[tlp] || await confirmOut(tlp, a.dataset.extOut)) {
+        if (await guard(a.dataset.coll, a.dataset.extOut)) {
             a.dataset.extOk = '1'; a.click(); delete a.dataset.extOk;
         }
     }, true);
@@ -246,7 +250,7 @@ window.ExtIntel = (() => {
                     ${['mb', 'mwdb'].map(s => cardHtml(s, st.cards[s], st.configured[s], have(), picks[s])).join('')}
                 </div>`;
             bindCopy(el);
-            el.querySelectorAll('[data-ext-lookup]').forEach(b => b.onclick = () => post('lookup', b));
+            el.querySelectorAll('[data-ext-lookup]').forEach(b => b.onclick = async () => { if (await guard(collection, NAMES[b.dataset.extLookup])) post('lookup', b); });
             el.querySelectorAll('[data-ext-import]').forEach(b => b.onclick = () => post('import', b));
             el.querySelectorAll('[data-ext-pick]').forEach(b => b.onclick = () => {
                 const p = picks[b.dataset.extPick];
@@ -310,6 +314,7 @@ window.ExtIntel = (() => {
 
     // Bulk: an explicit lookup of the files a query matches, as one EXT_LOOKUP job.
     async function bulkLookup(collection) {
+        if (!await guard(collection, 'MalwareBazaar / MWDB')) return;
         const q = window.prompt('Look up the files matching this file search (e.g. tag:recent, name:x). Empty = every file.', '');
         if (q === null) return;
         const params = new URLSearchParams({ collection, q, limit: 1000, bin_clusters: 'false' });

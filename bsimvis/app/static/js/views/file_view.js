@@ -320,7 +320,7 @@ window.FileView = {
             const downloadUrl = `/api/file/${encodeURIComponent(file.file_md5)}/download?collection=${encodeURIComponent(collection)}`;
             const downloadBtn = file.is_container ? '' : `<a class="ui-button primary" href="${escapeAttr(downloadUrl)}" download title="Zip, password: infected"><i class="fa-solid fa-download"></i> Download</a>`;
             const sha = window.ExtIntel ? ExtIntel.sha256Of(file) : (file.sha256 || '');
-            document.getElementById('file-actions-container').innerHTML = (window.ExtIntel ? ExtIntel.linksHtml(file) : '') + downloadBtn
+            document.getElementById('file-actions-container').innerHTML = (window.ExtIntel ? ExtIntel.linksHtml(file, collection) : '') + downloadBtn
                 + '<span id="file-note-btn-container" style="display:inline-flex; align-items:center;"></span>' + UI.MoreMenu.render([
                 { label: 'Analyze with AI', icon: 'fa-solid fa-robot', tooltip: 'Analyze every candidate function of this file with AI', onClick: `openAnalyzeModal({ ${fileScope} })` },
                 { label: 'AI search', icon: 'fa-solid fa-magnifying-glass', tooltip: 'Ask AI which functions of this file match a description', onClick: `openSearchModal({ ${fileScope} })` },

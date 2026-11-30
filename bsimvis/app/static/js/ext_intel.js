@@ -4,11 +4,13 @@
 window.ExtIntel = (() => {
     const NAMES = { mb: 'MalwareBazaar', mwdb: 'MWDB' };
     let mwdbUrl = 'https://mwdb.cert.pl';
+    let curColl = '';
 
     const sha256Of = (file) =>
         (file.sha256 || (file.file_format || {})['Executable SHA256'] || '').toLowerCase();
 
-    function links(file) {
+    function links(file, collection) {
+        if (collection) curColl = collection;
         const md5 = file.file_md5, sha = sha256Of(file), h = sha || md5;
         return [
             { key: 'mb', label: 'MB', title: 'MalwareBazaar',
@@ -21,18 +23,55 @@ window.ExtIntel = (() => {
 
     // no-referrer: the BsimVis URL (collection, md5) must not reach the site.
     const A = (l, cls, inner) =>
-        `<a class="${cls}" href="${escapeAttr(l.url)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"
+        `<a class="${cls}" data-ext-out="${escapeAttr(l.title)}" data-coll="${escapeAttr(curColl)}" href="${escapeAttr(l.url)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"
             title="Open on ${escapeAttr(l.title)} (your browser sends the hash to it)">${inner}</a>`;
 
     // Split button: VirusTotal, the other sites under the chevron.
-    function linksHtml(file) {
-        const all = links(file), vt = all.find(l => l.key === 'vt');
+    function linksHtml(file, collection) {
+        const all = links(file, collection), vt = all.find(l => l.key === 'vt');
         const rest = all.filter(l => l.key !== 'vt').map(l =>
             A(l, '', `<i class="fa-solid fa-arrow-up-right-from-square"></i> ${escapeHtml(l.title)}`)).join('');
         return `<span class="ui-splitbtn">${A(vt, 'ui-button', '<i class="fa-solid fa-arrow-up-right-from-square"></i> Open on VirusTotal')}
             <details class="more-menu"><summary class="ui-button" title="Other sites"><i class="fa-solid fa-chevron-down"></i></summary>
                 <div class="more-menu-list" onclick="this.closest('details').removeAttribute('open')"><div class="menu-label">Open on</div>${rest}</div></details></span>`;
     }
+
+    // TLP:AMBER / RED: a click on an outbound site link asks first (the browser sends the hash out).
+    const WARN = {
+        red: 'TLP:RED: this sample must not leave the instance. Opening the site discloses its hash to a third party, and it cannot be taken back.',
+        amber: 'TLP:AMBER: sharing is limited to your organisation. Opening the site discloses this sample\'s hash to a third party.',
+    };
+    const tlpOf = async (coll) => {
+        try {
+            const r = await fetch(`/api/collection/search?q=${encodeURIComponent(coll)}`);
+            return ((await r.json()).collections || []).find(c => c.name === coll)?.tlp || 'clear';
+        } catch (e) { return 'red'; } // unknown: fail closed
+    };
+    function confirmOut(tlp, site) {
+        return new Promise(resolve => {
+            const d = document.createElement('dialog');
+            d.className = 'ui-dialog';
+            d.innerHTML = `<form method="dialog">
+                <div class="ui-dialog-head">${tlpChip(tlp, true)}<b>Send hash to ${escapeHtml(site)}?</b></div>
+                <div class="ui-notice ${tlp === 'red' ? 'error' : 'warn'}"><i class="fa-solid fa-triangle-exclamation"></i><div>${escapeHtml(WARN[tlp])}</div></div>
+                <div class="ui-row" style="justify-content:flex-end; gap:8px;">
+                    <button type="submit" value="no" class="ui-button" autofocus>Cancel</button>
+                    <button type="submit" value="yes" class="ui-button ${tlp === 'red' ? 'danger' : ''}">Open ${escapeHtml(site)}</button>
+                </div></form>`;
+            d.onclose = () => { resolve(d.returnValue === 'yes'); d.remove(); };
+            document.body.appendChild(d);
+            d.showModal();
+        });
+    }
+    document.addEventListener('click', async (e) => {
+        const a = e.target.closest?.('a[data-ext-out]');
+        if (!a || a.dataset.extOk) return;
+        e.preventDefault();
+        const tlp = a.dataset.coll ? await tlpOf(a.dataset.coll) : 'clear';
+        if (!WARN[tlp] || await confirmOut(tlp, a.dataset.extOut)) {
+            a.dataset.extOk = '1'; a.click(); delete a.dataset.extOk;
+        }
+    }, true);
 
     async function copy(text) {
         try { await navigator.clipboard.writeText(text); window.showToast?.('Copied', 'success'); } catch (e) { /* no clipboard */ }
@@ -129,7 +168,7 @@ window.ExtIntel = (() => {
                     ${todo.length ? `<button type="button" class="ui-button sm" data-ext-import="${source}" ${nPick ? '' : 'disabled'}
                         title="Writes the picked tags on the file as ${source}:&lt;tag&gt;. No network call.">
                         <i class="fa-solid fa-tags"></i> Import ${nPick} tag${nPick === 1 ? '' : 's'}</button>` : ''}
-                    ${card.url ? `<a href="${escapeAttr(card.url)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" style="font-size:0.8rem; margin-left:auto;">Open on ${name} <i class="fa-solid fa-arrow-up-right-from-square"></i></a>` : ''}
+                    ${card.url ? `<a data-ext-out="${name}" data-coll="${escapeAttr(curColl)}" href="${escapeAttr(card.url)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" style="font-size:0.8rem; margin-left:auto;">Open on ${name} <i class="fa-solid fa-arrow-up-right-from-square"></i></a>` : ''}
                 </div>`;
         }
         return `<div class="ui-panel" style="flex:1; min-width:280px;">
@@ -180,6 +219,7 @@ window.ExtIntel = (() => {
     }
 
     async function renderPanel(el, collection, file) {
+        curColl = collection;
         const md5 = file.file_md5;
         const api = `/api/file/${encodeURIComponent(md5)}/ext`;
         el.innerHTML = `<div class="dim" style="padding:12px;"><i class="fa-solid fa-spinner fa-spin"></i></div>`;

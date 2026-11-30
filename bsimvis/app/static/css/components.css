@@ -466,3 +466,7 @@ body.ui-full [data-ui-full] .fa-compress { display: inline; }
     position: fixed; z-index: 10001; display: none; pointer-events: none; max-width: 280px; padding: 6px 9px; font-size: 0.75rem; line-height: 1.4;
     background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius-sm); box-shadow: 0 4px 14px rgba(0,0,0,.35); color: var(--text);
 }
+.fo-list a.fo-t, .fo-list a.fo-t:visited { color: var(--accent); text-decoration: none; }
+.fo-list a.fo-t:hover { text-decoration: underline; }
+.fo-list a.fo-str, .fo-list a.fo-str:visited { color: var(--text); }
+.fo-list a.fo-str:hover { color: var(--accent); }

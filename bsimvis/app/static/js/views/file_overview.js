@@ -17,7 +17,7 @@ const FileOverview = {
         ['Network', ['ip', 'domain', 'url']],
     ],
     SOURCES: { mb: 'MalwareBazaar', mwdb: 'MWDB', vt: 'VirusTotal', kunai: 'Kunai' },
-    STRING_HUE: { url: 'var(--info)', ip: 'var(--danger)', cmd: 'var(--warning)', registry: 'var(--warning)', path: 'var(--dim)', rule: 'var(--ok)' },
+    STRING_HUE: { exploit: 'var(--danger)', dropper: 'var(--danger)', url: 'var(--info)', ip: 'var(--warning)', domain: 'var(--info)', registry: 'var(--warning)', cmd: 'var(--warning)', ua: 'var(--dim)', path: 'var(--dim)', rule: 'var(--ok)' },
 
     async render(fv, host) {
         this.fv = fv;
@@ -325,7 +325,7 @@ const FileOverview = {
         const items = this.strs || [];
         this.set('fo-strings', head + (items.length ? `<div class="fo-list">${items.map((s, i) => `<div>
             <span class="ui-chip sq" style="--c:${this.STRING_HUE[s.kind] || 'var(--dim)'};">${escapeHtml(s.kind)}</span>
-            <a href="#" class="fo-t mono" title="${escapeAttr(s.value)} (open in Strings)" onclick="FileOverview.openString(${i}); return false;">${escapeHtml(s.value)}</a>
+            <a href="#" class="fo-t fo-str mono" title="${escapeAttr(s.value)} (open in Strings)" onclick="FileOverview.openString(${i}); return false;">${escapeHtml(s.value)}</a>
             <span class="ui-muted mono">${escapeHtml(s.addr || '')}</span></div>`).join('')}</div>`
             : '<div class="ui-empty">No urls, addresses, paths or commands.</div>'));
     },

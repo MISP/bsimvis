@@ -198,8 +198,10 @@ def configured():
     return {s: bool(os.environ.get(KEY_ENV[s])) for s in SOURCES}
 
 
-def lookup(r, collection, md5, source, sha256=None, retries=(5, 15)):
-    """Ask `source` about one file, cache and return the card. Sends the hash out."""
+def lookup(r, collection, md5, source, sha256=None, retries=(5, 15), confirmed=False):
+    """Ask `source` about one file, cache and return the card. Sends the hash out.
+
+    AMBER / RED collections need `confirmed` (the user accepted the UI warning)."""
     if source not in SOURCES:
         raise ValueError(f"unknown source {source!r}")
     if not os.environ.get(KEY_ENV[source]):
@@ -207,8 +209,10 @@ def lookup(r, collection, md5, source, sha256=None, retries=(5, 15)):
     from bsimvis.app.services import access_service
 
     tlp = access_service.get_access(collection, r)["tlp"]
-    if tlp not in access_service.EXT_TLPS:
-        raise PermissionError(f"{collection} is TLP:{tlp.upper()}, hashes stay here")
+    if tlp not in access_service.EXT_TLPS and not confirmed:
+        raise PermissionError(
+            f"{collection} is TLP:{tlp.upper()}, hashes stay here (confirm in the UI to override)"
+        )
     client = (Bazaar if source == "mb" else Mwdb)(retries=retries)
     doc = {"source": source, "fetched_at": int(time.time() * 1000)}
     try:

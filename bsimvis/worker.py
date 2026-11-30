@@ -1111,7 +1111,13 @@ class Worker:
                 sha = file_sha256(json.loads(raw))
                 for source in sources:
                     card = ext.lookup(
-                        self.r_data, collection, md5, source, sha, retries=(5, 15, 45)
+                        self.r_data,
+                        collection,
+                        md5,
+                        source,
+                        sha,
+                        retries=(5, 15, 45),
+                        confirmed=bool(payload.get("confirm_tlp")),
                     )
                     found += bool(card.get("found"))
                     if card.get("found") and payload.get("import_tags"):

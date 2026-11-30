@@ -4060,7 +4060,7 @@ html.light-theme .nway-dnode circle { fill: hsl(var(--h, 195) 62% var(--ll, 44%)
 .cluster-tab.cluster-tab-flex { display: flex; flex-direction: column; gap: 10px; }
 .cluster-retired { padding: 24px; max-width: 900px; display: flex; flex-direction: column; gap: 12px; }
 /* Members: hierarchy pane + table */
-#cluster-body { --pane: 280px; flex: 1; min-height: 0; align-items: stretch; }
+#cluster-body { --pane: clamp(290px, 22vw, 380px); flex: 1; min-height: 0; align-items: stretch; }
 #cluster-body > .ui-pane { align-self: start; }
 #cluster-panes { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 #cluster-body.no-pane { grid-template-columns: minmax(0, 1fr); }
@@ -4296,11 +4296,18 @@ body.ui-full #cluster-header { display: none; }
 .cl-mainfile b { color: var(--accent); font-weight: 600; }
 @media (max-width: 900px) { .cl-scorerow { grid-template-columns: minmax(0, 1fr); } }
 
-/* ── Cluster pane: History under the hierarchy ── */
-#cluster-history { padding: 10px; border-top: 1px solid var(--border); font-size: 0.78rem; display: flex; flex-direction: column; gap: 8px; }
+/* ── Cluster pane: History under the hierarchy, as a timeline ── */
+#cluster-history { padding: 14px 14px 16px; border-top: 1px solid var(--border); font-size: 0.8rem; display: flex; flex-direction: column; gap: 12px; }
 #cluster-history .ui-section-head { margin: 0; }
-.cl-hist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-.cl-hist-item { border-left: 2px solid var(--border); padding-left: 8px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.cl-hist-item .h { display: flex; gap: 6px; align-items: center; }
-.cl-hist-item .h i { color: var(--accent); font-size: 0.7rem; }
-.cl-hist-item a { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.cl-hist { list-style: none; margin: 0; padding: 0 0 0 20px; display: flex; flex-direction: column; gap: 16px; position: relative; }
+.cl-hist::before { content: ''; position: absolute; left: 5px; top: 8px; bottom: 8px; width: 2px; background: var(--border); }
+.cl-hist-item { position: relative; display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.cl-hist-item::before { content: ''; position: absolute; left: -20px; top: 4px; width: 12px; height: 12px; box-sizing: border-box; border-radius: 50%; background: var(--card-bg); border: 2px solid var(--c); }
+.cl-hist-item.now::before { background: var(--c); }
+.cl-hist-item .h { display: flex; align-items: center; gap: 8px; }
+.cl-hist-item .when { color: var(--dim); font-size: 0.74rem; margin-left: auto; white-space: nowrap; }
+.cl-hist-item .who { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.cl-hist-item .who > a, .cl-hist-item .who > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cl-hist-item .meta { color: var(--dim); font-size: 0.74rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cl-hist-item .data { color: var(--dim); font-size: 0.7rem; }
+.cl-hist-item .also { color: var(--dim); font-size: 0.74rem; line-height: 1.6; }

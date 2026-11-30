@@ -589,26 +589,27 @@ window.ClusterDetailView = {
             </div></div>`;
     },
 
-    /** History, under the hierarchy: the retired clusters this one descends from, each a link, with its other successors. */
+    /** History, under the hierarchy: a timeline of the retired clusters this one descends from, each a link. */
     renderHistory(c, preds) {
         const el = document.getElementById('cluster-history');
         if (!el || !this.isBinary) return;
         el.hidden = false;
-        const day = ms => (ms ? new Date(Number(ms)).toISOString().slice(0, 10) : '');
-        const KIND = { reshaped: ['fa-rotate', 'Reshaped from'], merged: ['fa-code-merge', 'Merged in'], split: ['fa-code-branch', 'Split from'] };
-        const link = (u, label, tip) => `<a href="${escapeAttr(this.clusterHref(u, this.axis, this.nodeType))}" class="ui-link mono" title="${escapeAttr(tip || u)}" onclick="Nav.openPath(this.href, event); return false;">${escapeHtml(label)}</a>`;
-        const rows = preds.slice(0, 6).map(p => {
-            const [ico, lab] = KIND[p.kind] || ['fa-clock-rotate-left', p.kind || 'Changed'];
+        const day = ms => (ms ? new Date(Number(ms)).toLocaleDateString('en', { month: 'short', day: 'numeric', year: new Date(Number(ms)).getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }) : '');
+        const KIND = { reshaped: ['fa-rotate', 'Reshaped', 'var(--accent)', 'Almost the same files'], merged: ['fa-code-merge', 'Merged', 'var(--info)', 'It was absorbed into this cluster'], split: ['fa-code-branch', 'Split', 'var(--warning)', 'This cluster is part of it'] };
+        const link = (u, label, tip) => `<a href="${escapeAttr(this.clusterHref(u, this.axis, this.nodeType))}" class="ui-link" title="${escapeAttr(tip || u)}" onclick="Nav.openPath(this.href, event); return false;">${escapeHtml(label)}</a>`;
+        const n = x => Number(x || 0).toLocaleString();
+        const items = preds.slice(0, 6).map(p => {
+            const [ico, lab, hue, tip] = KIND[p.kind] || ['fa-clock-rotate-left', p.kind || 'Changed', 'var(--dim)', ''];
             const mine = (p.successors || []).find(x => x.uuid === c.cluster_uuid) || {};
             const others = (p.successors || []).filter(x => x.uuid !== c.cluster_uuid).slice(0, 3);
-            return `<li class="cl-hist-item">
-                <div class="h"><i class="fa-solid ${ico}"></i><b>${lab}</b><span class="ui-muted">${escapeHtml(day(p.retired_at || p.at))}</span></div>
-                <div>${link(p.uuid, p.name || UI.shortId(p.uuid), `${p.name || ''} ${p.uuid}`.trim())} <span class="ui-muted">${Number(p.size || 0).toLocaleString()} files</span>${p.has_data ? ' <span class="ui-chip sq" title="It had tags, notes or a name">data</span>' : ''}</div>
-                ${mine.share != null ? `<div class="ui-muted">${Math.round(mine.share * 100)}% of its files are here</div>` : ''}
-                ${others.length ? `<div class="ui-muted">also in ${others.map(x => `${link(x.uuid, UI.shortId(x.uuid))} (${Number(x.size || 0).toLocaleString()})`).join(', ')}</div>` : ''}
+            return `<li class="cl-hist-item" style="--c:${hue}">
+                <div class="h"><span class="ui-chip" style="--c:${hue}" title="${escapeAttr(tip)}"><i class="fa-solid ${ico}"></i> ${lab}</span><span class="when">${escapeHtml(day(p.retired_at || p.at))}</span></div>
+                <div class="who">${link(p.uuid, p.name || UI.shortId(p.uuid), `${p.name || ''} ${p.uuid}`.trim())}<span class="meta">${n(p.size)}${mine.share != null ? ` · ${Math.round(mine.share * 100)}% here` : ''}</span>${p.has_data ? '<i class="fa-solid fa-note-sticky data" title="It had tags, notes or a name"></i>' : ''}</div>
+                ${others.length ? `<div class="also">also ${others.map(x => `${link(x.uuid, UI.shortId(x.uuid))} <span class="meta">${n(x.size)}</span>`).join(' · ')}</div>` : ''}
             </li>`;
         }).join('');
-        el.innerHTML = `<div class="ui-section-head">History</div>${rows ? `<ul class="cl-hist">${rows}</ul>${preds.length > 6 ? `<div class="ui-muted">+${preds.length - 6} more</div>` : ''}` : '<div class="ui-muted">No rebuild has changed this cluster.</div>'}`;
+        const now = `<li class="cl-hist-item now" style="--c:var(--ok)"><div class="h"><span class="ui-chip" style="--c:var(--ok)"><i class="fa-solid fa-circle-dot"></i> Now</span></div><div class="who"><span>${escapeHtml(c.cluster_name || UI.shortId(c.cluster_uuid))}</span><span class="meta">${n(c.count)}</span></div></li>`;
+        el.innerHTML = `<div class="ui-section-head">History${preds.length ? ` <span class="ui-chip sq">${preds.length}</span>` : ''}</div>${items ? `<ol class="cl-hist">${now}${items}</ol>${preds.length > 6 ? `<div class="ui-muted">+${preds.length - 6} older</div>` : ''}` : '<div class="ui-muted">Unchanged since history began.</div>'}`;
     },
 
     /** Keep the head's note button in step with the shared notes panel. */

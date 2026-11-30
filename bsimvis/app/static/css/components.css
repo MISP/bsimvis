@@ -457,3 +457,12 @@ body.ui-full [data-ui-full] .fa-compress { display: inline; }
 .fo-score { width: 56px; height: 6px; background: var(--hover); border-radius: 3px; overflow: hidden; flex: none; }
 .fo-score > i { display: block; height: 100%; background: var(--accent); }
 .fo-svg text { fill: var(--dim); font-size: 10px; }
+.fo-list > .fo-frow, .fo-list > .fo-srow, .fo-list > .fo-crow { flex-wrap: wrap; row-gap: 2px; }
+.fo-frow > .fo-t, .fo-srow > .fo-t { flex: 1 1 160px; }
+.fo-crow > .fo-span { font-size: 0.7rem; }
+.fo-bar > i[data-tip]:hover { filter: brightness(1.25); }
+.fo-svg [data-tip]:hover { fill: color-mix(in srgb, var(--accent) 12%, transparent); }
+.fo-tip {
+    position: fixed; z-index: 10001; display: none; pointer-events: none; max-width: 280px; padding: 6px 9px; font-size: 0.75rem; line-height: 1.4;
+    background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius-sm); box-shadow: 0 4px 14px rgba(0,0,0,.35); color: var(--text);
+}

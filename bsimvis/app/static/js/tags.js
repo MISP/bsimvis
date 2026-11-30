@@ -505,7 +505,7 @@ window.renderTagEditor = (etype, eid, tagsList, userTagsList, options = {}) => {
 
     return `
         <div class="${editorClass}" data-etype="${escapeAttr(etype)}" data-eid="${escapeAttr(eid)}" style="display:inline-flex; flex-wrap:wrap; gap:2px; align-items:center; vertical-align:middle; max-width:100%;">
-            <button class="bookmark-btn ${isBookmarked ? 'active' : ''}"
+            ${options.bare ? '' : `<button class="bookmark-btn ${isBookmarked ? 'active' : ''}"
                     title="${isBookmarked ? 'Remove Bookmark' : 'Add Bookmark'}"
                     onclick="${escapeAttr(bookmarkOnClick)}">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path></svg>
@@ -514,10 +514,10 @@ window.renderTagEditor = (etype, eid, tagsList, userTagsList, options = {}) => {
                     title="${isIgnored ? 'Remove Ignore' : 'Add Ignore'}"
                     onclick="${escapeAttr(ignoreOnClick)}">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"></line></svg>
-            </button>
+            </button>`}
             ${visibleHtml}
             ${overflowHtml}
-            <button class="add-tag-btn" onclick="${escapeAttr(addOnClick)}">+</button>
+            ${options.bare ? '' : `<button class="add-tag-btn" onclick="${escapeAttr(addOnClick)}">+</button>`}
         </div>
     `;
 };

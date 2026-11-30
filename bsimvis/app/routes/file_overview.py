@@ -7,6 +7,7 @@ lookups.
 
 import json
 import re
+from collections import Counter
 
 from flask import request
 
@@ -21,7 +22,7 @@ from bsimvis.app.services.redis_client import get_redis
 
 SEVERITIES = ("none", "low", "medium", "high")
 MAX_FUNCS = 20000  # ponytail: containers / giant files get no mix, add paging if needed
-NOTABLE = 5
+NOTABLE = 6
 
 # Most telling first: the first pattern a string matches names its kind.
 STRING_KINDS = (
@@ -36,6 +37,9 @@ STRING_KINDS = (
     ),
     ("path", re.compile(r"^(/[\w.-]+){2,}|^[A-Za-z]:\\")),
 )
+
+
+NOISE_IP = re.compile(r"\b(127\.0\.0\.\d+|0\.0\.0\.0|255\.255\.255\.255)\b")
 
 
 def _origin_kind(tags):
@@ -61,6 +65,10 @@ def _severity(tags):
     return best or "none"
 
 
+def _top(counter, n):
+    return [{"tag": t, "n": c} for t, c in counter.most_common(n)]
+
+
 def composition(r, collection, md5):
     ids = [
         i.decode() if isinstance(i, bytes) else i
@@ -73,28 +81,59 @@ def composition(r, collection, md5):
         pipe.get(fid if fid.endswith(":meta") else f"{fid}:meta")
     origin = {"library": 0, "bundle": 0, "original": 0}
     severity = dict.fromkeys(SEVERITIES, 0)
-    notable = []
+    sources, behaviors, notable = Counter(), Counter(), []
     for fid, raw in zip(ids, pipe.execute()):
         if not raw:
             continue
         meta = json.loads(raw)
         tags = list(meta.get("tags") or []) + list(meta.get("user_tags") or [])
-        origin[_origin_kind(tags)] += 1
+        kind = _origin_kind(tags)
+        origin[kind] += 1
         sev = _severity(tags)
         severity[sev] += 1
-        if sev in ("high", "medium"):
-            addr = fid.removesuffix(":meta").rsplit(":", 1)[-1]
+        if kind != "original":
+            for t in tags:
+                if tag_axis(t) == AXIS_ORIGIN:
+                    sources[t.split("#")[0]] += 1
+                    break
+        cats = {":".join(t.split(":")[:3]) for t in tags if t.startswith("category:")}
+        behaviors.update(cats)
+        if sev in ("high", "medium") or kind == "original":
+            fid = fid.removesuffix(":meta")
             notable.append(
-                (SEVERITIES.index(sev), meta.get("function_name") or addr, addr, sev)
+                (
+                    SEVERITIES.index(sev) if sev in ("high", "medium") else -1,
+                    kind != "library",
+                    meta.get("bsim_features_count") or 0,
+                    {
+                        "function_id": fid,
+                        "function_name": meta.get("function_name")
+                        or fid.rsplit(":", 1)[-1],
+                        "namespace": meta.get("namespace"),
+                        "return_type": meta.get("return_type"),
+                        "parameters": meta.get("parameters") or [],
+                        "entrypoint_address": fid.rsplit(":", 1)[-1],
+                        "file_md5": md5,
+                        "collection": collection,
+                        "bsim_features_count": meta.get("bsim_features_count") or 0,
+                        "severity": sev,
+                        "categories": sorted(cats)[:2],
+                    },
+                )
             )
-    notable.sort(key=lambda x: (-x[0], x[1]))
+    notable.sort(key=lambda x: x[:3], reverse=True)
+    # No medium / high function: show the biggest code that is the file's own.
+    by_severity = bool(notable) and notable[0][0] >= 0
+    if by_severity:
+        notable = [n for n in notable if n[0] >= 0]
     return {
         "total": sum(origin.values()),
         "origin": origin,
         "severity": severity,
-        "notable": [
-            {"name": n, "address": a, "severity": s} for _, n, a, s in notable[:NOTABLE]
-        ],
+        "sources": _top(sources, 6),
+        "behaviors": _top(behaviors, 8),
+        "notable": [n[3] for n in notable[:NOTABLE]],
+        "notable_by": "severity" if by_severity else "size",
     }
 
 
@@ -112,6 +151,8 @@ def notable_strings(r, collection, md5):
     out = []
     for s in page["strings"]:
         kind = string_kind(s["value"])
+        if kind == "ip" and NOISE_IP.search(s["value"]):
+            kind = None
         # A string a YARA rule hit is notable even with no recognisable shape.
         if kind or s.get("rules"):
             out.append(

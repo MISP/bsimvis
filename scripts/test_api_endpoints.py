@@ -579,6 +579,13 @@ def test_file_overview():
         str(comp)[:200],
     )
     check(
+        "overview: notable functions carry the fields a function row needs",
+        all(
+            n.get("function_id") and n.get("entrypoint_address")
+            for n in comp.get("notable", [])
+        ),
+    )
+    check(
         "overview: strings carry a kind",
         all(s.get("kind") for s in (ov or {}).get("strings", [])),
     )

@@ -42,7 +42,16 @@ window.ClusterDetailView = {
     treeExpanded: new Set(), // cluster_id
     tab: 'members',
 
+    /** The tab named by the URL: `#members` (also the old `?tab=`), only if this cluster has it. */
+    tabFromUrl() {
+        const t = window.location.hash.slice(1) || new URLSearchParams(window.location.search).get('tab') || '';
+        return t === 'lineage' || document.getElementById(`cluster-tab-btn-${t}`) ? t : '';
+    },
+
     destroy() {
+        UI.Full.set(false);
+        if (this._onHash) window.removeEventListener('hashchange', this._onHash);
+        this._onHash = null;
         this.params = null;
         this.clusterMapById = {};
         this.clusterMapByUuid = {};
@@ -240,7 +249,11 @@ window.ClusterDetailView = {
                         <button type="button" class="ui-button sm ghost" onclick="ClusterDetailView.toggleMetadataCards(false)"><i class="fa-solid fa-angles-up"></i> Collapse</button>
                     </div>
                     <div class="ui-tools" id="cluster-tools-functions" hidden>
-                        <button type="button" class="ui-button sm" title="Open this table on its own page" onclick="ClusterDetailView.openFunctionsFull(event)"><i class="fa-solid fa-expand"></i> Full screen</button>
+                        <span class="ui-seg sm" role="group" aria-label="View">
+                            <button type="button" aria-pressed="true" title="The N-way table">Table</button>
+                            <button type="button" aria-pressed="false" title="Who inherited what from whom, on its own page" onclick="ClusterDetailView.openLineage(event)"><i class="fa-solid fa-sitemap"></i> Lineage</button>
+                        </span>
+                        ${UI.Full.button()}
                     </div>
                 </div>
 
@@ -253,12 +266,13 @@ window.ClusterDetailView = {
                         </aside>
                         <div id="cluster-table-scroll">
                             <table id="cluster-members-table" class="ui-table ui-treetable compact${this.isBinary ? ' is-bin' : ''}">
-                                <colgroup><col class="c-name"><col class="c-md5"><col>${this.isBinary ? '<col class="c-cen">' : ''}</colgroup>
+                                <colgroup><col class="c-name"><col class="c-md5"><col>${this.isBinary ? '<col class="c-cen">' : ''}<col class="c-act"></colgroup>
                                 <thead><tr>
                                     <th>${this.isBinary ? 'File Name' : 'Function'}</th>
                                     <th>MD5</th>
                                     <th>${this.isBinary ? 'Arch' : 'File Name'}</th>
                                     ${this.isBinary ? `<th class="num" id="cluster-centrality-th" onclick="ClusterDetailView.toggleCentralitySort()" title="Mean similarity to the other files of this cluster">Centrality</th>` : ''}
+                                <th class="act"></th>
                                 </tr></thead>
                                 <tbody id="cluster-members-tbody"></tbody>
                             </table>
@@ -301,21 +315,21 @@ window.ClusterDetailView = {
 
             document.getElementById('cluster-loader').hidden = true;
             document.getElementById('cluster-main').hidden = false;
+            const want = this.tabFromUrl();
+            if (want && want !== 'lineage') this.tab = want;
             this.showTab(this.tab);
+            this._onHash = () => { const t = this.tabFromUrl(); if (t && t !== 'lineage' && t !== this.tab) this.switchTab(t); };
+            window.addEventListener('hashchange', this._onHash);
 
             this.renderTree();
             await this.selectNode(this.selectedClusterUuid, true);
 
             if (window.TableSelection) new window.TableSelection('cluster-members-table');
-            const urlTab = urlParams.get('tab');
-            if (urlTab === 'lineage' && this.hasFunctionsTab()) {
-                // Lineage is the head's second view now: drop the key so Back does not bounce here again.
-                const u = new URL(window.location.href);
-                u.searchParams.delete('tab');
-                window.history.replaceState({ path: u.pathname + u.search }, '', u.pathname + u.search);
+            if (want === 'lineage' && this.hasFunctionsTab()) {
+                // an old link: Lineage is on the Functions tab now, so land there and open it
+                this.switchTab('functions');
                 return this.openLineage();
             }
-            if (urlTab && urlTab !== this.tab && document.getElementById(`cluster-tab-btn-${urlTab}`)) this.switchTab(urlTab);
         } catch (e) {
             console.error(e);
             container.innerHTML = `<div class="ui-notice error"><i class="fa-solid fa-circle-exclamation"></i><div>${escapeHtml(e.message)}</div></div>`;
@@ -598,7 +612,7 @@ window.ClusterDetailView = {
         if (this.isBinary && this.axis && this.axis !== 'overall') q.set('axis', this.axis);
         if (this.isBinary && this.nodeType) q.set('node_type', this.nodeType);
         const qs = q.toString();
-        nav.openPath(nav.buildUIUrl(window.getRoutingState().collection || '', segs) + (qs ? '?' + qs : ''), event);
+        nav.openPath(nav.buildUIUrl(window.getRoutingState().collection || '', segs) + (qs ? '?' + qs : '') + `#${this.tab}`, event);
     },
 
     async selectNode(uuid, replace = false) {
@@ -624,7 +638,7 @@ window.ClusterDetailView = {
         const parts = window.location.pathname.replace(/\/+$/, '').split('/');
         const moved = decodeURIComponent(parts[parts.length - 1]) !== uuid;
         parts[parts.length - 1] = encodeURIComponent(uuid);
-        const newUrl = parts.join('/') + '?' + urlParams.toString();
+        const newUrl = parts.join('/') + '?' + urlParams.toString() + `#${this.tab}`;
         window.history[moved && !replace ? 'pushState' : 'replaceState']({ path: newUrl }, '', newUrl);
 
         // Render header immediately
@@ -692,9 +706,9 @@ window.ClusterDetailView = {
     switchTab(tab) {
         this.showTab(tab);
         const url = new URL(window.location.href);
-        if (tab !== this.defaultTab()) url.searchParams.set('tab', tab);
-        else url.searchParams.delete('tab');
-        window.history.replaceState({ path: url.pathname + url.search }, '', url.pathname + url.search);
+        url.searchParams.delete('tab');
+        url.hash = tab;
+        window.history.replaceState({ path: url.pathname + url.search + url.hash }, '', url.pathname + url.search + url.hash);
         if (tab === 'overview') this.renderOverviewTab();
         if (tab === 'metadata') this.renderMetadataTab();
         if (tab === 'functions') this.renderFunctionsTab();
@@ -849,9 +863,7 @@ window.ClusterDetailView = {
         const uuid = self.cluster_uuid || '';
         const coh = self.cohesion_score == null ? '' : `<span class="ui-chip ${self.cohesion_score >= 0.7 ? 'ok' : 'run'}" title="Cohesion">${Number(self.cohesion_score).toFixed(2)}</span>`;
         const n = Number(self.count || 0).toLocaleString();
-        const lineage = this.hasFunctionsTab() ? `<span class="ui-seg" role="group" aria-label="View">
-                <button type="button" aria-pressed="true">Cluster</button>
-                <button type="button" aria-pressed="false" title="Who inherited what from whom, on its own page" onclick="ClusterDetailView.openLineage(event)"><i class="fa-solid fa-sitemap"></i> Lineage</button></span>` : '';
+
         return `
         <div class="ui-page-head one-row">
             <span class="ui-ico"${look ? ` style="--c:${look.color}"` : ''}><i class="${look ? look.icon : 'fa-solid fa-bullseye'}"></i></span>
@@ -862,7 +874,6 @@ window.ClusterDetailView = {
             ${EntityRenderer.renderTag(this.isBinary ? 'bin_cluster' : 'cluster', self.tag_id || self.cluster_id, [], self.user_tags || [])}
             <span class="ui-muted"><span class="mono cluster-uuid" title="${escapeAttr(`${uuid} · #${self.cluster_id} · click to copy`)}" onclick="copyToClipboard(${escapeAttr(jsString(uuid))}, this)">${escapeHtml(UI.shortId(uuid))}</span> · ${n} ${this.isBinary ? 'files' : 'functions'}</span>
             <span class="end">
-                ${lineage}
                 ${this.isBinary && self.cluster_key ? `<span id="cluster-notes-btn">${EntityRenderer.renderBinClusterNoteButton(self.cluster_key, self.note_owners || [], { raw_data: self })}</span>` : ''}
                 ${UI.MoreMenu.render(this.menuItems(self))}
             </span>
@@ -973,18 +984,6 @@ window.ClusterDetailView = {
         return UI.Button.render({ className: 'sm', icon: 'fa-solid fa-magnifying-glass', label: 'Search all', onClick: `Nav.openPath(${jsString(url)}, event)` });
     },
 
-    /** The Functions tab on its own page (/diff/nway), with the tab's current controls, or `state` when given. */
-    openFunctionsFull(event, state) {
-        const qs = new URLSearchParams({ cluster_uuid: this.selectedClusterUuid, axis: this.axis });
-        if (this.params && this.params.pool) qs.set('pool', this.params.pool);
-        else qs.set('collection', this.collection || '');
-        const def = window.NwayPanel.DEFAULTS;
-        Object.entries(state || (this._nway && this._nway.state) || {}).forEach(([k, v]) => {
-            if (v != null && String(v) !== String(def[k] ?? '')) qs.set(k, v);
-        });
-        Nav.openPath(`/diff/nway?${qs}`, event);
-    },
-
     /** The lineage page of the selected cluster's files (no panel here: it opens on its own page). */
     openLineage(event) {
         const qs = new URLSearchParams({ cluster_uuid: this.selectedClusterUuid, axis: this.axis });
@@ -1031,7 +1030,7 @@ window.ClusterDetailView = {
             if (this._dmOpen !== this.selectedClusterUuid) { this._dmOpen = this.selectedClusterUuid; this.expandedGroups.add(this.selectedClusterUuid + '_direct'); }
             const rows = [];
             this.hierarchyRows(rows, this.selectedClusterUuid, 0);
-            UI.TreeTable.fill(tbody, rows, this.memberCols());
+            UI.TreeTable.fill(tbody, rows, this.memberCols() + 1, { act: true });
         }
     },
 
@@ -1075,7 +1074,7 @@ window.ClusterDetailView = {
     },
 
     async renderFlatMembers(tbody) {
-        tbody.innerHTML = `<tr><td colspan="4" class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i> Loading full membership...</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="5" class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i> Loading full membership...</td></tr>`;
         try {
             const qs = new URLSearchParams();
             if (this.params.pool) qs.set('pool', this.params.pool);
@@ -1091,7 +1090,7 @@ window.ClusterDetailView = {
             tbody.innerHTML = '';
             const items = this.isBinary ? data.files : data.functions;
             if (!items || items.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="4" class="ui-empty">No members found in search index.</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="5" class="ui-empty">No members found in search index.</td></tr>`;
                 return;
             }
 
@@ -1120,17 +1119,17 @@ window.ClusterDetailView = {
 
             const rows = [];
             this.memberRows(rows, members, 0);
-            UI.TreeTable.fill(tbody, rows, this.memberCols());
+            UI.TreeTable.fill(tbody, rows, this.memberCols() + 1, { act: true });
 
             if (data.total > 1000) {
                 const tr = document.createElement('tr');
-                tr.innerHTML = `<td colspan="4" class="ui-muted">First 1000 of ${Number(data.total).toLocaleString()} ${this.renderMemberListLink(this.clusterMapByUuid[this.selectedClusterUuid])}</td>`;
+                tr.innerHTML = `<td colspan="5" class="ui-muted">First 1000 of ${Number(data.total).toLocaleString()} ${this.renderMemberListLink(this.clusterMapByUuid[this.selectedClusterUuid])}</td>`;
                 tbody.appendChild(tr);
             }
 
         } catch (e) {
             console.error(e);
-            tbody.innerHTML = `<tr><td colspan="4"><div class="ui-notice error"><i class="fa-solid fa-circle-exclamation"></i><div>Error loading members: ${escapeHtml(e.message)}</div></div></td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="5"><div class="ui-notice error"><i class="fa-solid fa-circle-exclamation"></i><div>Error loading members: ${escapeHtml(e.message)}</div></div></td></tr>`;
         }
     },
 
@@ -1147,7 +1146,8 @@ window.ClusterDetailView = {
                 id: uuid, depth, kind: 'group', open, icon: 'fa-bullseye', openable: true, openTitle: 'Open this cluster', count: c.count,
                 countTitle: 'Members in subtree',
                 label: `${escapeHtml(c.cluster_name || `Cluster #${c.cluster_id}`)}${this.isBinary ? clusterNameSource(c, this.axis) : ''}`,
-                cells: [...pad(cols - 2), this.cohesionBadge(c)],
+                cells: [...pad(cols - 2), c.cohesion_score == null ? '' : Number(c.cohesion_score).toFixed(2)],
+                cellCls: this.isBinary ? ['', '', 'num'] : [],
             });
             if (!open) return;
         }

@@ -276,7 +276,7 @@ window.UI = {
      * open / closed state and calls fill() again.  UI.TreeTable.bind(tbody, { toggle, open, more }) once.
      */
     TreeTable: {
-        row(r, cols) {
+        row(r, cols, opts = {}) {
             const d = Number(r.depth) || 0, id = escapeAttr(String(r.id ?? ''));
             const attrs = Object.entries(r.attrs || {}).map(([k, v]) => ` ${k}="${escapeAttr(String(v))}"`).join('');
             if (r.kind === 'more' || r.kind === 'note') {
@@ -287,11 +287,12 @@ window.UI = {
             const ico = r.icon ? `<i class="fa-solid ${escapeAttr(r.icon)} tt-ico${r.dim ? ' dim' : ''}"></i>` : '';
             const n = r.count != null ? `<span class="tt-n" title="${escapeAttr(r.countTitle || 'Members')}">${escapeHtml(Number(r.count).toLocaleString())}</span>` : '';
             const open = group && r.openable ? `<button type="button" class="ui-button sm icon ghost tt-open" title="${escapeAttr(r.openTitle || 'Open')}"><i class="fa-solid fa-arrow-up-right-from-square"></i></button>` : '';
+            const act = opts.act ? `<td class="act">${open}</td>` : '';
             const cells = (r.cells || []).map((c, i) => `<td${r.cellCls && r.cellCls[i] ? ` class="${escapeAttr(r.cellCls[i])}"` : ''}>${c ?? ''}</td>`).join('');
-            const pad = '<td></td>'.repeat(Math.max(0, cols - 1 - (r.cells || []).length));
-            return `<tr class="tt-${group ? 'group' : 'leaf'}${r.cls ? ' ' + escapeAttr(r.cls) : ''}" data-tt="${id}" data-kind="${r.kind || 'leaf'}"${attrs}><td class="tt-label" style="--d:${d}">${caret}${ico}${r.label}${n}${open}</td>${cells}${pad}</tr>`;
+            const pad = '<td></td>'.repeat(Math.max(0, cols - 1 - (opts.act ? 1 : 0) - (r.cells || []).length));
+            return `<tr class="tt-${group ? 'group' : 'leaf'}${r.cls ? ' ' + escapeAttr(r.cls) : ''}" data-tt="${id}" data-kind="${r.kind || 'leaf'}"${attrs}><td class="tt-label" style="--d:${d}">${caret}${ico}${r.label}${n}${opts.act ? '' : open}</td>${cells}${pad}${act}</tr>`;
         },
-        fill(tbody, rows, cols) { tbody.innerHTML = rows.map(r => UI.TreeTable.row(r, cols)).join(''); },
+        fill(tbody, rows, cols, opts) { tbody.innerHTML = rows.map(r => UI.TreeTable.row(r, cols, opts)).join(''); },
         bind(tbody, h) {
             if (tbody._tt) return;
             tbody._tt = true;
@@ -304,6 +305,31 @@ window.UI = {
                 if (tr.dataset.kind === 'more') return h.more && h.more(tr.dataset.tt, e);
             });
         },
+    },
+
+    /**
+     * Full screen: one switch for the whole app. On, the top bar and the tabs row are hidden and the browser goes
+     * full screen when it allows it; off, both come back. Esc (the browser's) and Ctrl+K also leave it.
+     * Put UI.Full.button() in a head or a tab's tools; a view that leaves calls UI.Full.set(false).
+     */
+    Full: {
+        is() { return document.body.classList.contains('ui-full'); },
+        button() {
+            const on = UI.Full.is();
+            return `<button type="button" class="ui-button icon" data-ui-full aria-pressed="${on}" title="${on ? 'Small screen' : 'Full screen'}"><i class="fa-solid fa-expand"></i><i class="fa-solid fa-compress"></i></button>`;
+        },
+        set(on) {
+            on = !!on;
+            if (on === UI.Full.is()) return;
+            document.body.classList.toggle('ui-full', on);
+            document.querySelectorAll('[data-ui-full]').forEach(b => { b.setAttribute('aria-pressed', String(on)); b.title = on ? 'Small screen' : 'Full screen'; });
+            try {
+                if (on && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => { });
+                else if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => { });
+            } catch (e) { /* the hidden bars alone are enough */ }
+            setTimeout(() => window.dispatchEvent(new Event('resize')), 60);
+        },
+        toggle() { UI.Full.set(!UI.Full.is()); },
     },
 
     /** A long id shortened for a page head or crumb; put the full one in title="". */
@@ -422,3 +448,7 @@ window.UI = {
 
 // Close any open header overflow menu on an outside click.
 document.addEventListener("click", e => document.querySelectorAll("details.more-menu[open]").forEach(d => d.contains(e.target) || d.removeAttribute("open")));
+
+document.addEventListener('click', e => { if (e.target.closest('[data-ui-full]')) UI.Full.toggle(); });
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) UI.Full.set(false); });
+document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') UI.Full.set(false); }, true);

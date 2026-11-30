@@ -625,6 +625,11 @@ new or touched views follow it.
   - One actionable notice (`.ui-notice`, closable) may sit under the head; more than one fold
     into an "N notes" button. Rename is a dialog from the ... menu, never `prompt()`.
   - A main action with variants (Open on VirusTotal, MalwareBazaar, MWDB) is a `.ui-splitbtn`.
+  - A tab of a detail page lives in the URL hash (`#members`, set with `replaceState`, read on load and on
+    `hashchange`), never `?tab=`; moving to another entity (parent to child cluster) keeps the hash.
+  - Full screen is `UI.Full` (one `UI.Full.button()` in a head or a tab's tools, one state: app bars hidden and the
+    browser full screen, or neither). A view that leaves calls `UI.Full.set(false)`. No view keeps its own.
+  - A view switch that exists for one tab (Table | Lineage of the Functions tab) sits in that tab's tools, not in the head.
 - **Global menu** lists global places only and never changes with the scope (Jobs = all jobs;
   a collection's jobs are its Jobs tab). No "search this collection" cards: the top-bar box
   does that.

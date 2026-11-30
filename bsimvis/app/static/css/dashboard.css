@@ -4067,6 +4067,7 @@ html.light-theme .nway-dnode circle { fill: hsl(var(--h, 195) 62% var(--ll, 44%)
 #cluster-members-table.is-bin col.c-name { width: 40%; }
 #cluster-members-table col.c-md5 { width: 270px; }
 #cluster-members-table col.c-cen { width: 100px; }
+#cluster-members-table col.c-act { width: 44px; }
 #cluster-members-table td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #cluster-members-table td > * { max-width: 100%; }
 #cluster-centrality-th { cursor: pointer; user-select: none; }
@@ -4270,8 +4271,3 @@ button.lin-chip{background:transparent;color:inherit;cursor:pointer;font-family:
 /* File head: tag chips stay on one line beside the title */
 #file-tags-container { overflow: hidden; }
 #file-tags-container, #file-tags-container * { flex-wrap: nowrap !important; }
-
-/* ── N-way: full screen hides the app's top bar and tabs; the head's button brings them back ── */
-body.nway-full #breadcrumbs-container, body.nway-full #tabs-row { display: none; }
-[data-nway-full] .fa-compress, body.nway-full [data-nway-full] .fa-expand { display: none; }
-body.nway-full [data-nway-full] .fa-compress { display: inline; }

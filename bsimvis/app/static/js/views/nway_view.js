@@ -16,7 +16,7 @@ window.NwayView = {
     _collections: null,
 
     destroy() {
-        if (!this._swapping) this.setFull(false);
+        if (!this._swapping) UI.Full.set(false);
         if (this._panel) this._panel.destroy();
         this._panel = null;
         if (this._functionPanel) this._functionPanel.destroy();
@@ -536,7 +536,7 @@ window.NwayView = {
         if (st && st.scored < st.total) warns.push([`${st.total - st.scored} unscored`, `${st.total - st.scored} file pairs have no score`]);
         const meta = [plural(files.length, 'file'), plural(funcs, 'function')].join(' · ');
         const metaTip = [full, plural(colls.length, 'collection'), colls.join(', '), archs.join(' · ')].filter(Boolean).join(' · ');
-        const fsBtn = `<button type="button" class="ui-button icon" data-nway-full aria-pressed="${this.isFull()}" title="${this.isFull() ? 'Small screen' : 'Full screen'}"><i class="fa-solid fa-expand"></i><i class="fa-solid fa-compress"></i></button>`;
+        const fsBtn = UI.Full.button();
         const sw = `<span class="ui-seg" role="group" aria-label="View"><button type="button" data-nway-page="table" aria-pressed="${page === 'table'}" title="The N-way table"><i class="fa-solid fa-table"></i> Table</button><button type="button" data-nway-page="lineage" aria-pressed="${page === 'lineage'}" title="The lineage of these files: who inherited what from whom"><i class="fa-solid fa-sitemap"></i> Lineage</button></span>`;
         const edit = page === 'table' && !s.cluster_uuid ? `<button type="button" class="ui-button" data-nway-edit title="${escapeAttr(`${s.md5s.length} files${s.batch ? ' + 1 batch' : ''}`)}"><i class="fa-solid fa-pen"></i> Edit set</button>` : '';
         return `<span class="ui-ico"><i class="fa-solid fa-table-columns"></i></span><h2 title="${escapeAttr(full)}">${escapeHtml(name)}</h2>
@@ -580,21 +580,6 @@ window.NwayView = {
         }
         window.dispatchEvent(new Event('resize'));
     },
-
-    // Full screen: the browser's full screen when it allows it, and the app's top bar and tabs hidden either way.
-    isFull() { return document.body.classList.contains('nway-full'); },
-    setFull(on) {
-        on = !!on;
-        if (on === this.isFull()) return;
-        document.body.classList.toggle('nway-full', on);
-        document.querySelectorAll('[data-nway-full]').forEach(b => { b.setAttribute('aria-pressed', String(on)); b.title = on ? 'Small screen' : 'Full screen'; });
-        try {
-            if (on && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => { });
-            else if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => { });
-        } catch (e) { /* the hidden bars alone are enough */ }
-        setTimeout(() => window.dispatchEvent(new Event('resize')), 60);
-    },
-    toggleFull() { this.setFull(!this.isFull()); },
 
     _openEdit() {
         const dlg = document.getElementById('nway-edit-dlg');
@@ -689,9 +674,3 @@ window.NwayView = {
         if (useBasket) useBasket.addEventListener('click', () => { this.destroy(); addTokens(basket); });
     },
 };
-
-// One listener for the full screen button (it lives in the page head of both pages); Esc leaves the browser's
-// full screen, Ctrl+K needs the top bar back.
-document.addEventListener('click', e => { if (e.target.closest('[data-nway-full]')) window.NwayView.toggleFull(); });
-document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) window.NwayView.setFull(false); });
-document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') window.NwayView.setFull(false); }, true);

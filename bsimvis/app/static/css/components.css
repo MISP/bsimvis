@@ -421,7 +421,12 @@ a:where(:not([class])):focus-visible, .ui-link:focus-visible { outline: 2px soli
 .ui-treetable .tt-ico { color: var(--accent); font-size: 0.75rem; margin: 0 6px 0 2px; }
 .ui-treetable .tt-ico.dim { color: var(--dim); }
 .ui-treetable .tt-n { margin-left: 8px; font: 600 0.7rem 'JetBrains Mono', Consolas, monospace; color: var(--dim); }
-.ui-treetable .tt-open { margin-left: auto; float: right; }
 .ui-treetable tr.tt-more > td, .ui-treetable tr.tt-note > td { color: var(--dim); font-weight: 400; }
 .ui-treetable tr.tt-more > td { color: var(--accent); cursor: pointer; }
 .ui-treetable tr.tt-more:hover > td { background: var(--hover); }
+
+/* ── Full screen (UI.Full): the app's top bar and tabs row go; one button, one state ── */
+body.ui-full #breadcrumbs-container, body.ui-full #tabs-row { display: none; }
+[data-ui-full] .fa-compress, body.ui-full [data-ui-full] .fa-expand { display: none; }
+body.ui-full [data-ui-full] .fa-compress { display: inline; }
+.ui-treetable td.act, .ui-treetable th.act { width: 40px; padding-left: 4px; padding-right: 8px; text-align: right; }

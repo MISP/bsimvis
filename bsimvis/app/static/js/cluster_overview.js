@@ -30,26 +30,14 @@
 
     const CSS = `
 .cov { display:flex; flex-direction:column; gap:14px; padding-bottom:20px; }
-.cov-hub { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; align-items:start; }
+.cov-A { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; align-items:start; }
+.cov-main, .cov-rail { display:flex; flex-direction:column; gap:12px; min-width:0; }
 .cov-dists { display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:12px 18px; }
+.cov-rail .cov-dists { grid-template-columns:minmax(0,1fr); }
 @media (min-width:1000px) {
-  .cov-hub { grid-template-columns:repeat(12, minmax(0,1fr)); }
-  .cov-hub > .cov-c-coh { grid-column:span 4; }
-  .cov-hub > .cov-c-mem { grid-column:span 8; }
-  .cov-hub > .cov-c-meta { grid-column:span 7; }
-  .cov-hub > .cov-c-tl { grid-column:span 5; }
-  .cov-hub > .cov-c-fn { grid-column:span 12; }
-  .cov-hub > .cov-c-mem .cov-list { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); column-gap:16px; }
+  .cov-A { grid-template-columns:minmax(0,1fr) 320px; }
+  .cov-main .cov-c-mem .cov-list { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); column-gap:16px; }
 }
-.cov-card { background:var(--card-bg); border:1px solid var(--border); border-radius:10px; padding:14px 16px; display:flex; flex-direction:column; gap:12px; min-width:0; }
-.cov-title { display:flex; align-items:center; gap:9px; min-width:0; flex-wrap:wrap; }
-.cov-title b { font-size:0.95rem; }
-.cov-ico { width:28px; height:28px; border-radius:7px; display:grid; place-items:center; flex-shrink:0; color:var(--c); background:color-mix(in srgb, var(--c) 16%, transparent); font-size:0.85rem; }
-.cov-info { color:var(--dim); font-size:0.78rem; cursor:help; }
-.cov-info:hover { color:var(--text); }
-.cov-big { margin-left:auto; font-size:1.35rem; font-weight:700; font-variant-numeric:tabular-nums; }
-.ui-panel-head > .cov-big + .end { margin-left:8px; }
-.cov-big small { font-size:0.7rem; color:var(--dim); font-weight:400; margin-left:4px; }
 .cov-duo { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; align-items:start; }
 @media (min-width:1500px) { .cov-duo { grid-template-columns:minmax(0,1fr) minmax(0,1fr); } .cov-duo > .cov-card, .cov-duo > .ui-panel { grid-column:2; grid-row:1; position:sticky; top:8px; } .cov-duo > #cov-lanes { grid-column:1; grid-row:1; } .cov-duo .cov-lin { height:480px; } }
 .cov-lin { height:300px; border:1px solid var(--border); border-radius:8px; overflow:hidden; display:flex; flex-direction:column; }
@@ -581,9 +569,12 @@
             const fn = v.hasFunctionsTab();
             el.innerHTML = `<div class="cov">
                 ${v.renderStats(c)}
-                <div class="cov-hub">${cohesionCard(v, c)}${membersCard(v, c)}${metadataCard(c)}${timelineCard(v, c)}${fn ? functionsCard(c) : ''}</div>
-                ${fn ? `<div class="cov-duo">${lineageCard()}<div id="cov-lanes" style="display:flex; flex-direction:column; gap:14px; min-width:0;"></div></div>
-                <div id="cov-map" style="display:flex; flex-direction:column; gap:14px;"></div>` : ''}
+                <div class="cov-A">
+                    <div class="cov-main">${fn ? functionsCard(c) : ''}${membersCard(v, c)}
+                        ${fn ? `<div class="cov-duo">${lineageCard()}<div id="cov-lanes" style="display:flex; flex-direction:column; gap:14px; min-width:0;"></div></div>
+                        <div id="cov-map" style="display:flex; flex-direction:column; gap:14px;"></div>` : ''}</div>
+                    <aside class="cov-rail">${cohesionCard(v, c)}${metadataCard(c)}${timelineCard(v, c)}</aside>
+                </div>
             </div>`;
             if (linInst) { linInst.destroy(); linInst = null; }
             if (fn) loadLanes(el, v, c).then(() => loadLineage(el, v, c)); // after lanes: same /nway build, so it hits the cache instead of racing it

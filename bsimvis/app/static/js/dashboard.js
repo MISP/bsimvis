@@ -670,7 +670,6 @@ function clearFilters() {
 
     currentOffset = 0;
     isEndOfResults = false;
-    window.isClearingFilters = true;
     navigate(viewKey, newParams);
 
     // Re-apply sim view defaults when clearing within the sim view
@@ -1097,7 +1096,6 @@ async function refreshData(appendArg = false, force = false, skipHeader = false)
 
     // Save search filters state (only if not collections view)
     if (viewKey !== 'collections') {
-        localStorage.setItem(`savedFilters:${collection}:${viewKey}`, params.toString() || `collection=${collection}`);
         addToHistory(viewKey, params.toString());
     }
 
@@ -1374,8 +1372,6 @@ function updateNavbarLinks(col) {
     const updateNavLink = (id, targetView) => {
         const el = document.getElementById(id);
         if (!el) return;
-        const saved = localStorage.getItem(`savedFilters:${col}:${targetView}`);
-
         let url;
         if (pool) {
             const poolId = pool;
@@ -1430,12 +1426,6 @@ function updateNavbarLinks(col) {
             }
         }
 
-        if (saved && targetView !== 'jobs') {
-            const savedParams = new URLSearchParams(saved);
-            savedParams.delete('collection'); // Already in path
-            savedParams.delete('pool'); // Already in path
-            if (savedParams.toString()) url += `?${savedParams.toString()}`;
-        }
         el.href = url;
 
         // Intercept click for SPA navigation
@@ -1883,7 +1873,7 @@ function updateUI(viewKey, collection, params, route, force = false) {
             const viewMode = params.get('view') || 'table';
             const countLimit = params.get('limit') || (viewMode === 'graph' ? DEFAULT_GRAPH_LIMIT : DEFAULT_PAGE_LIMIT);
             const seg = (fn, opts) => `<span class="ui-seg">${opts.map(([v, label]) =>
-                `<button class="view-btn" aria-pressed="${viewMode === v}" onclick="${fn}('${v}')">${label}</button>`).join('')}</span>`;
+                `<button aria-pressed="${viewMode === v}" onclick="${fn}('${v}')">${label}</button>`).join('')}</span>`;
 
             if (path === 'function-similarity') {
                 settingsHtml += seg('switchSimView', [['table', 'Table'], ['graph', 'Graph']]);
@@ -2259,7 +2249,7 @@ ${showExtraFileCols() ? `                        <th><input type="text" id="flt-
 
         // Sync view mode buttons active state
         const viewMode = params.get('view') || 'table';
-        document.querySelectorAll('.view-btn').forEach(btn => {
+        document.querySelectorAll('.view-btn, .ui-seg > button[onclick*="View("]').forEach(btn => {
             const onclickStr = btn.getAttribute('onclick') || '';
             const btnModeMatch = onclickStr.match(/switch.*View\('([^']+)'\)/);
             if (btnModeMatch) {
@@ -3507,11 +3497,6 @@ window.addEventListener('popstate', (e) => {
 
     const { viewKey, collection } = getRoutingState();
 
-    if (window.isClearingFilters) {
-        window.isClearingFilters = false;
-        const queryString = window.location.search;
-        localStorage.setItem(`savedFilters:${collection}:${viewKey}`, queryString || `collection=${collection}`);
-    }
 
     // Update rebuild buttons state immediately
     if (window.updateJobStatusIcon) window.updateJobStatusIcon();

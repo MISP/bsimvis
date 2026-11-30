@@ -35,7 +35,6 @@ window.ExtIntel = (() => {
             <details class="more-menu"><summary class="ui-button" title="Other sites"><i class="fa-solid fa-chevron-down"></i></summary>
                 <div class="more-menu-list" onclick="this.closest('details').removeAttribute('open')"><div class="menu-label">Open on</div>${rest}</div></details></span>`;
     }
-
     // TLP:AMBER / RED: a click on an outbound site link asks first (the browser sends the hash out).
     const WARN = {
         red: 'TLP:RED: this sample must not leave the instance. Opening the site discloses its hash to a third party, and it cannot be taken back.',

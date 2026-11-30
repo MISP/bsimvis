@@ -126,7 +126,7 @@ LLM) < write < owner; `[auth] admins` own everything. TLP:RED ignores `*` and
 `default_role`. `[auth] anonymous = true` lets a caller with no session in as the
 read-only `anonymous` user (reserved name): the acl's `anonymous` entry (none / read),
 else `anonymous_role` on clear / green collections, never `*` / `default_role`;
-`ANON_DENY` routes (LLM, YARA, scan) and every mutation answer 401 to it. A pool's role is the lowest over its members. A first upload or scan
+`ANON_DENY` routes (LLM, YARA, scan, sample download) and every mutation answer 401 to it. A pool's role is the lowest over its members. A first upload or scan
 commit into an unowned collection makes the caller owner (`claim`).
 
 One `before_request` hook (`check_request`) finds the scopes a request touches

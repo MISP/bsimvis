@@ -40,7 +40,13 @@ LOCAL_USER = "local"
 ANON = "anonymous"  # reserved in user_service; the key in an acl too
 ANON_ROLES = ("none", "read")
 # No anonymous caller reaches these, whatever the method.
-ANON_DENY = ("/api/llm/", "/api/yara/", "/api/scan", "/api/notes/rename/suggest")
+ANON_DENY = (
+    "/api/llm/",
+    "/api/yara/",
+    "/api/scan",
+    "/api/file/<md5>/download",
+    "/api/notes/rename/suggest",
+)
 
 _META = "global:collection:{coll}:meta"
 
@@ -565,6 +571,8 @@ def demo():
     assert check(ANON, "GET", "/api/function/search", {"pub"}, known, r) is None
     assert check(ANON, "POST", "/api/notes/add", {"pub"}, known, r)[0] == 401
     assert check(ANON, "POST", "/api/llm/chat", set(), known, r)[0] == 401
+    dl = "/api/file/" + "a" * 32 + "/download"
+    assert check(ANON, "GET", dl, {"pub"}, known, r)[0] == 401
     assert check(ANON, "GET", "/api/function/search", {"amb"}, known, r)[0] == 404
     try:
         set_access("pub", acl={ANON: "write"}, r=r)

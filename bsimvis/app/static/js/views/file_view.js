@@ -755,7 +755,7 @@ window.FileView = {
         }
         host.innerHTML = html;
         const box = document.getElementById('fv-fbox');
-        if (box && window.UI && UI.FilterBox) UI.FilterBox.bind(box, document.getElementById(`file-panel-${tab}`), `file-${tab}`);
+        if (box && window.UI && UI.FilterBox) UI.FilterBox.bind(box, document.getElementById(`file-panel-${tab}`), `file-${tab}`, () => { if (this.fvSelectedTag) this.clearTreeSelection(); });
         this.registerSearch();
     },
 
@@ -1294,7 +1294,8 @@ window.FileView = {
             const out = [];
             const rest = new Set(this.functions);
             nodes.forEach(n => {
-                const matches = this.functions.filter(f => (f.tags || []).some(t => t.startsWith(n.prefix)));
+                // An axis head's id is the axis name, not a tag prefix (origin = fid:, boilerplate:, ...).
+                const matches = this.functions.filter(f => (f.tags || []).some(t => n.axisHead ? TagColor.axisOf(t) === n.id : t.startsWith(n.prefix)));
                 matches.forEach(f => rest.delete(f));
                 const open = this.fvOpen.has(n.id);
                 out.push(`
@@ -1762,6 +1763,9 @@ window.FileView = {
     // catch `fid:libc:2.31#memcpy`, because the functions carrying a library's
     // mass are tagged with the symbol they matched on.
     selectTreeNode(id) {
+        // An axis head is not a tag: `origin*` would match nothing, so it only folds.
+        const head = this.fvTree().find(n => n.id === id);
+        if (head && head.axisHead) return this.toggleTreeNode(id);
         this.fvSelectedTag = id;
         const input = document.getElementById('flt-func-tag');
         if (input) input.value = `${id}*`;

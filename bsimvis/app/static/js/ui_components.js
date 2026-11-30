@@ -204,8 +204,9 @@ window.UI = {
     FilterBox: {
         isOpen(key) { try { return localStorage.getItem(`ui.filters.${key}`) === '1'; } catch (e) { return false; } },
         html(key) { return `<span class="ui-filterbox" data-fbox="${escapeAttr(key)}"></span>`; },
-        bind(box, scope, key) {
+        bind(box, scope, key, onClear) {
             if (!box || !scope) return;
+            box._fboxClear = onClear;
             const refresh = () => UI.FilterBox.render(box, scope, key);
             if (scope._fboxOff) scope._fboxOff();
             let t = null;
@@ -237,7 +238,10 @@ window.UI = {
             cells.forEach(c => c.th && c.th.classList.add('filtered'));
             box.classList.toggle('open', open);
             box.innerHTML = `<span class="chips">${cells.map((c, i) => `<span class="ui-chip" title="${escapeAttr(c.label + ': ' + c.v)}">${escapeHtml(c.label)}: ${escapeHtml(c.v)}<button type="button" class="x" data-i="${i}" title="Remove">&times;</button></span>`).join('')}</span>
-                <button type="button" class="toggle" aria-expanded="${open}" title="${open ? 'Hide' : 'Show'} column filters">${cells.length ? `<span class="cnt">${cells.length}</span>` : 'Filters'}<i class="fa-solid fa-chevron-down"></i></button>`;
+                <button type="button" class="toggle" aria-expanded="${open}" title="${open ? 'Hide' : 'Show'} column filters">${cells.length ? `<span class="cnt">${cells.length}</span>` : 'Filters'}<i class="fa-solid fa-chevron-down"></i></button>
+                ${cells.length ? '<button type="button" class="ui-button sm ghost" data-clear title="Clear all filters">Clear</button>' : ''}`;
+            const all = box.querySelector('[data-clear]');
+            if (all) all.onclick = () => { cells.forEach(c => UI.FilterBox.clear(c.td)); if (box._fboxClear) box._fboxClear(); };
             box.querySelector('.toggle').onclick = () => {
                 try { localStorage.setItem(`ui.filters.${key}`, open ? '0' : '1'); } catch (e) { /* storage blocked */ }
                 UI.FilterBox.render(box, scope, key);

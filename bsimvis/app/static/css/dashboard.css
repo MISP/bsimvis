@@ -4060,7 +4060,11 @@ html.light-theme .nway-dnode circle { fill: hsl(var(--h, 195) 62% var(--ll, 44%)
 .cluster-tab.cluster-tab-flex { display: flex; flex-direction: column; gap: 10px; }
 .cluster-retired { padding: 24px; max-width: 900px; display: flex; flex-direction: column; gap: 12px; }
 /* Members: hierarchy pane + table */
-#cluster-tab-members > .ui-split { --pane: 300px; }
+#cluster-body { --pane: 280px; flex: 1; min-height: 0; align-items: stretch; }
+#cluster-body > .ui-pane { align-self: start; }
+#cluster-panes { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+#cluster-body.no-pane { grid-template-columns: minmax(0, 1fr); }
+#cluster-body.no-pane > .ui-pane { display: none; }
 #cluster-table-scroll { overflow: auto; max-height: calc(100vh - 210px); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--card-bg); min-width: 0; }
 #cluster-members-table { table-layout: fixed; }
 #cluster-members-table col.c-name { width: 50%; }
@@ -4271,3 +4275,6 @@ button.lin-chip{background:transparent;color:inherit;cursor:pointer;font-family:
 /* File head: tag chips stay on one line beside the title */
 #file-tags-container { overflow: hidden; }
 #file-tags-container, #file-tags-container * { flex-wrap: nowrap !important; }
+
+/* ── Cluster view: full screen leaves the tab bar (with its button) and the tab ── */
+body.ui-full #cluster-header { display: none; }

@@ -3926,9 +3926,9 @@
         }
         const pool = q.get('pool');
         const base = pool ? `/pools/${encodeURIComponent(pool)}/files/clusters/${encodeURIComponent(uuid)}` : window.Nav.buildUIUrl(q.get('collection'), ['files', 'clusters', uuid]);
-        const out = new URLSearchParams({ tab: 'functions' });
+        const out = new URLSearchParams();
         for (const k of ['axis', 'scope', 'min_edge', 'mode', 'columns', 'child_presence', 'twin_depth', 'twin_link']) if (q.has(k)) out.set(k, q.get(k));
-        return `${base}?${out.toString()}`;
+        return `${base}${out.toString() ? `?${out.toString()}` : ''}#functions`;
     };
 
     // The N-way TABLE a lineage URL came from: /diff/nway with every filter; a cluster_uuid stays a plain param.

@@ -26,11 +26,16 @@ window.NwayLineageView = {
         this._inst = null;
     },
 
-    async init(params, containerId) {
+    async init(params, containerId, opts) {
         this.destroy();
         const host = document.getElementById(containerId);
         if (!host) return;
         const tok = this._tok;
+        // embedded (the cluster's Functions tab): the cluster page owns the header and the URL; the set and the
+        // page's state live in emb.search instead of window.location
+        const emb = opts && opts.embedded;
+        const locSearch = () => (emb ? emb.search : window.location.search);
+        const setSearch = qs => { if (emb) emb.search = `?${qs}`; else history.replaceState(history.state, '', `${window.location.pathname}?${qs}`); };
         const NL = window.NwayLineage;
         NL.ensureCss();
         // the table's defaults: a value equal to one stays out of the URL, as the table does
@@ -39,7 +44,7 @@ window.NwayLineageView = {
         // bgrp, baxis, bsel, bcol: the Births view's grouping (file | week | month), axis (rank | cal), selected birth and colour (lens | birth)
         // tmove: the Timeline's moved files (`a,b;c,d` = a placed before b's day), in the answer only, never stored
         const KEYS = ['q', 'scope', 'tab', 'group', 'columns', 'track', 'lview', 'tfield', 'rnest', 'rarc', 'rmin', 'rlist', 'rtier', 'rbundle', 'bgrp', 'baxis', 'bsel', 'bcol', 'table', 'tmove'];
-        const q = new URLSearchParams(window.location.search);
+        const q = new URLSearchParams(locSearch());
         // `order` is the table's column order and passes through; an old link's order=tree|chain|star is the layout
         const legacy = ['tree', 'chain', 'star'].includes(q.get('order')) ? q.get('order') : '';
         const st = { layout: q.get('layout') || legacy || 'tree', root: q.get('root') || '', column: q.get('column') || '' };
@@ -65,13 +70,13 @@ window.NwayLineageView = {
         };
         let twinsOk = true, childrenOk = true;
         // Merge files: Cluster needs a cluster to open (the table's rule: the page's cluster_uuid or the shared cluster the panel found)
-        const hasCluster = () => !!new URLSearchParams(window.location.search).get('cluster_uuid') || !!(this._panel && this._panel.data && this._panel.data.shared_cluster);
+        const hasCluster = () => !!new URLSearchParams(locSearch()).get('cluster_uuid') || !!(this._panel && this._panel.data && this._panel.data.shared_cluster);
         const cols = () => (st.columns === 'children' && childrenOk && hasCluster() ? 'children' : st.columns === 'twins' && twinsOk ? 'twins' : 'files');
         // what the panel's Merge files menu may offer: only what the server answered for
         const modes = () => ['files', ...(childrenOk ? ['children'] : []), ...(twinsOk ? ['twins'] : [])];
         const timed = () => st.lview === 'timeline' || st.lview === 'births';
         const apiQs = extra => {
-            const out = new URLSearchParams(window.location.search);
+            const out = new URLSearchParams(locSearch());
             for (const k of ['order', 'layout', 'lview', 'tfield', 'rhold', 'rnest', 'rfocus', 'rarc', 'rmin', 'rlist', 'rtier', 'rbundle', 'tfocus', 'track_only', 'root', 'file', 'offset', 'track', 'lane_names', 'lane_graph', 'bgrp', 'baxis', 'bsel', 'bcol', 'table', 'tmove']) out.delete(k);
             for (const k of ['q', 'scope', 'tab', 'group']) if (st[k]) out.set(k, st[k]); else out.delete(k);
             // match, columns and groups must be the table's: the server's own defaults differ (tab=core, no twin tree, no merge)
@@ -114,20 +119,20 @@ window.NwayLineageView = {
             tfieldSel.append(o);
         }
         const backHref = () => {
-            const bq = NL.tableQs(window.location.search);
+            const bq = NL.tableQs(locSearch());
             return window.NwayPanel ? window.NwayPanel.tableUrl(bq) : `/diff/nway?${bq.toString()}`;
         };
 
         this.tableHref = backHref;
         const writeUrl = () => {
-            const u = new URLSearchParams(window.location.search);
+            const u = new URLSearchParams(locSearch());
             if (st.layout !== 'tree') u.set('layout', st.layout); else u.delete('layout');
             if (u.get('order') !== 'lineage') u.delete('order');
             if (st.root) u.set('root', st.root); else u.delete('root');
             // an explicit view always goes into the URL, Tree included (without it the link would be auto-chosen); the automatic one writes nothing
             for (const k of KEYS) if (k === 'lview' ? !st.auto : st[k] !== String(D[k] ?? '')) u.set(k, st[k]); else u.delete(k);
             u.delete('rhold'); u.delete('rfocus');
-            history.replaceState(history.state, '', `${window.location.pathname}?${u.toString()}`);
+            setSearch(u.toString());
         };
 
         // ---- the view picker: a .ui-seg in the tab bar's tools; "auto" while the page chose for you ----
@@ -171,12 +176,12 @@ window.NwayLineageView = {
         head.hidden = true;
         head.style.cssText = 'padding:0 12px';
         head.addEventListener('click', ev => { const pg = ev.target.closest('[data-nway-page]'); if (pg && pg.dataset.nwayPage === 'table') window.NwayView.go('table', ev); });
-        const headSet = () => { const u = new URLSearchParams(window.location.search); return { md5s: (u.get('md5s') || '').split(',').filter(Boolean), batch: u.get('batch_uuid') || '', cluster_uuid: u.get('cluster_uuid') || '' }; };
+        const headSet = () => { const u = new URLSearchParams(locSearch()); return { md5s: (u.get('md5s') || '').split(',').filter(Boolean), batch: u.get('batch_uuid') || '', cluster_uuid: u.get('cluster_uuid') || '' }; };
         const menuLinks = () => {
-            const u = new URLSearchParams(window.location.search), b = u.get('batch_uuid');
+            const u = new URLSearchParams(locSearch()), b = u.get('batch_uuid');
             return b ? [['Batch files', `${window.Nav.buildUIUrl(u.get('collection') || (u.get('md5s') || '').split(',')[0].split(':')[0], ['files'])}?batch_uuid=${encodeURIComponent(b)}`, 'fa-solid fa-boxes-stacked']] : [];
         };
-        host.append(head);
+        if (!emb) host.append(head);
         host.append(panelHost);
         wrap.append(chart);
         chart.append(msg);
@@ -198,9 +203,9 @@ window.NwayLineageView = {
         // the panel's state is the page's (URL), read the way its Lineage tab hands it over (with the
         // columns it auto-opened); a filter or column change refetches the tree
         const fromTable = () => {
-            const p = this._panel, s = p.state, u = p._lineageQs(), cur = new URLSearchParams(window.location.search);
+            const p = this._panel, s = p.state, u = p._lineageQs(), cur = new URLSearchParams(locSearch());
             for (const k of ['layout', 'lview', 'tfield', 'rnest', 'rarc', 'rmin', 'rlist', 'rtier', 'rbundle', 'bgrp', 'baxis', 'bsel', 'bcol', 'table', 'tmove', 'root']) if (cur.get(k)) u.set(k, cur.get(k));
-            history.replaceState(history.state, '', `${window.location.pathname}?${u.toString()}`);
+            setSearch(u.toString());
             for (const k of ['q', 'scope', 'tab', 'group', 'columns', 'track']) st[k] = String(s[k] ?? D[k] ?? '');
             st.column = s.column || '';
             if (!started) return;
@@ -218,7 +223,7 @@ window.NwayLineageView = {
         let ready;
         const stageReady = new Promise(r => { ready = r; });
         const mountPanel = () => {
-            const u = new URLSearchParams(window.location.search), source = {}, state = {};
+            const u = new URLSearchParams(locSearch()), source = {}, state = {};
             for (const k of ['md5s', 'batch_uuid', 'collection', 'pool', 'cluster_uuid', 'axis']) if (u.get(k)) source[k] = u.get(k);
             for (const k of Object.keys(window.NwayPanel.DEFAULTS)) if (u.has(k)) state[k] = u.get(k);
             for (const k of KEYS) if (u.has(k) && !['lview', 'tfield', 'rnest', 'rarc', 'rmin', 'rlist', 'rtier', 'rbundle', 'bgrp', 'baxis', 'bsel', 'bcol', 'table', 'tmove'].includes(k)) state[k] = u.get(k);
@@ -277,9 +282,9 @@ window.NwayLineageView = {
             const colOpen = JSON.stringify([...open]);
             const doc = await get({ col_open: colOpen });
             doc.scope = st.scope;
-            const u = new URLSearchParams(window.location.search);
+            const u = new URLSearchParams(locSearch());
             u.set('col_open', colOpen);
-            history.replaceState(history.state, '', `${window.location.pathname}?${u.toString()}`);
+            setSearch(u.toString());
             if (this._panel) this._panel.state.col_open = colOpen;
             loadedQs = apiQs().toString();
             return doc;

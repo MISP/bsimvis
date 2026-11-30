@@ -42,14 +42,31 @@ window.ClusterDetailView = {
     treeExpanded: new Set(), // cluster_id
     tab: 'members',
 
-    /** The tab named by the URL: `#members` (also the old `?tab=`), only if this cluster has it. */
+    /** The tab named by the URL: `#members`, `#functions/lineage` (also the old `?tab=`), only if this cluster has it. */
     tabFromUrl() {
-        const t = window.location.hash.slice(1) || new URLSearchParams(window.location.search).get('tab') || '';
+        const raw = window.location.hash.slice(1) || new URLSearchParams(window.location.search).get('tab') || '';
+        const [t, sub] = raw.split('/');
+        if (t === 'functions') this._hashView = sub === 'lineage' ? 'lineage' : '';
         return t === 'lineage' || document.getElementById(`cluster-tab-btn-${t}`) ? t : '';
     },
 
+    /** `members`, or `functions/lineage`: what goes after the # for the open tab. */
+    hashFor() { return this.tab === 'functions' && this.fnView === 'lineage' ? 'functions/lineage' : this.tab; },
+    setHash() {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('tab');
+        url.hash = this.hashFor();
+        window.history.replaceState({ path: url.pathname + url.search + url.hash }, '', url.pathname + url.search + url.hash);
+    },
+
+    /** Table controls the cluster URL carries (and a lineage switch hands over). */
+    fnKeys() { return ['scope', 'k', 'min_edge', 'mode', 'columns', 'child_presence', 'focus', 'focus_rule', 'side', 'q', 'tags', 'offset', 'group', 'group_axis', 'group_axis_b', 'group_merge', 'group_min_link', 'group_sort', 'group_lane_min', 'group_lane_fit', 'group_prefix_min', 'col_open']; },
+
     destroy() {
         UI.Full.set(false);
+        this.fnView = 'table';
+        this._fnCarry = null;
+        if (window.NwayLineageView) window.NwayLineageView.destroy();
         if (this._onHash) window.removeEventListener('hashchange', this._onHash);
         this._onHash = null;
         this.params = null;
@@ -249,42 +266,43 @@ window.ClusterDetailView = {
                         <button type="button" class="ui-button sm ghost" onclick="ClusterDetailView.toggleMetadataCards(false)"><i class="fa-solid fa-angles-up"></i> Collapse</button>
                     </div>
                     <div class="ui-tools" id="cluster-tools-functions" hidden>
-                        <span class="ui-seg sm" role="group" aria-label="View">
-                            <button type="button" aria-pressed="true" title="The N-way table">Table</button>
-                            <button type="button" aria-pressed="false" title="Who inherited what from whom, on its own page" onclick="ClusterDetailView.openLineage(event)"><i class="fa-solid fa-sitemap"></i> Lineage</button>
+                        <span class="ui-seg sm" id="cluster-fnview" role="group" aria-label="View">
+                            <button type="button" data-v="table" aria-pressed="true" title="The N-way table" onclick="ClusterDetailView.switchFnView('table')">Table</button>
+                            <button type="button" data-v="lineage" aria-pressed="false" title="Who inherited what from whom" onclick="ClusterDetailView.switchFnView('lineage')"><i class="fa-solid fa-sitemap"></i> Lineage</button>
                         </span>
                         ${UI.Full.button()}
                     </div>
                 </div>
 
-                <div id="cluster-tab-members" class="cluster-tab" hidden>
-                    <div class="${UI.Pane.cls('cluster-members')}">
-                        <aside class="ui-pane">
+                <div id="cluster-body" class="${UI.Pane.cls('cluster-members')}">
+                    <aside class="ui-pane">
                             <div class="ui-pane-head"><span class="ui-section-head">Hierarchy</span>
                                 <span class="end"><button type="button" class="ui-button sm icon ghost" onclick="ClusterDetailView.collapseTreeAll()" title="Collapse back to this cluster"><i class="fa-solid fa-compress"></i></button>${UI.Pane.toggleBtn('cluster-members')}</span></div>
                             <div id="cluster-tree" class="bsim-tree"></div>
                         </aside>
-                        <div id="cluster-table-scroll">
-                            <table id="cluster-members-table" class="ui-table ui-treetable compact${this.isBinary ? ' is-bin' : ''}">
-                                <colgroup><col class="c-name"><col class="c-md5"><col>${this.isBinary ? '<col class="c-cen">' : ''}<col class="c-act"></colgroup>
-                                <thead><tr>
-                                    <th>${this.isBinary ? 'File Name' : 'Function'}</th>
-                                    <th>MD5</th>
-                                    <th>${this.isBinary ? 'Arch' : 'File Name'}</th>
-                                    ${this.isBinary ? `<th class="num" id="cluster-centrality-th" onclick="ClusterDetailView.toggleCentralitySort()" title="Mean similarity to the other files of this cluster">Centrality</th>` : ''}
-                                <th class="act"></th>
-                                </tr></thead>
-                                <tbody id="cluster-members-tbody"></tbody>
-                            </table>
-                            <div id="cluster-table-loader" class="ui-empty" hidden><i class="fa-solid fa-spinner fa-spin"></i> Loading members...</div>
-                        </div>
+                    <div id="cluster-panes">
+                <div id="cluster-tab-members" class="cluster-tab" hidden>
+                    <div id="cluster-table-scroll">
+                        <table id="cluster-members-table" class="ui-table ui-treetable compact${this.isBinary ? ' is-bin' : ''}">
+                            <colgroup><col class="c-name"><col class="c-md5"><col>${this.isBinary ? '<col class="c-cen">' : ''}<col class="c-act"></colgroup>
+                            <thead><tr>
+                                <th>${this.isBinary ? 'File Name' : 'Function'}</th>
+                                <th>MD5</th>
+                                <th>${this.isBinary ? 'Arch' : 'File Name'}</th>
+                                ${this.isBinary ? `<th class="num" id="cluster-centrality-th" onclick="ClusterDetailView.toggleCentralitySort()" title="Mean similarity to the other files of this cluster">Centrality</th>` : ''}
+                            <th class="act"></th>
+                            </tr></thead>
+                            <tbody id="cluster-members-tbody"></tbody>
+                        </table>
+                        <div id="cluster-table-loader" class="ui-empty" hidden><i class="fa-solid fa-spinner fa-spin"></i> Loading members...</div>
                     </div>
                 </div>
-
                 <div id="cluster-tab-overview" class="cluster-tab" hidden></div>
                 <div id="cluster-tab-metadata" class="cluster-tab" hidden></div>
                 <div id="cluster-tab-functions" class="cluster-tab cluster-tab-flex" hidden></div>
                 <div id="cluster-tab-medoid" class="cluster-tab cluster-tab-flex" hidden></div>
+                    </div>
+                </div>
             </div>
         `;
 
@@ -317,19 +335,25 @@ window.ClusterDetailView = {
             document.getElementById('cluster-main').hidden = false;
             const want = this.tabFromUrl();
             if (want && want !== 'lineage') this.tab = want;
+            this.fnView = this._hashView === 'lineage' ? 'lineage' : 'table';
             this.showTab(this.tab);
-            this._onHash = () => { const t = this.tabFromUrl(); if (t && t !== 'lineage' && t !== this.tab) this.switchTab(t); };
+            this._onHash = () => {
+                const t = this.tabFromUrl();
+                if (!t || t === 'lineage') return;
+                if (t === 'functions') {
+                    const v = this._hashView === 'lineage' ? 'lineage' : 'table';
+                    if (t === this.tab && v !== this.fnView) { this.fnView = v; this.renderFunctionsTab(); return; }
+                    this.fnView = v;
+                }
+                if (t !== this.tab) this.switchTab(t);
+            };
             window.addEventListener('hashchange', this._onHash);
 
             this.renderTree();
             await this.selectNode(this.selectedClusterUuid, true);
 
             if (window.TableSelection) new window.TableSelection('cluster-members-table');
-            if (want === 'lineage' && this.hasFunctionsTab()) {
-                // an old link: Lineage is on the Functions tab now, so land there and open it
-                this.switchTab('functions');
-                return this.openLineage();
-            }
+            if (want === 'lineage' && this.hasFunctionsTab()) this.showFunctions(null, 'lineage'); // an old link
         } catch (e) {
             console.error(e);
             container.innerHTML = `<div class="ui-notice error"><i class="fa-solid fa-circle-exclamation"></i><div>${escapeHtml(e.message)}</div></div>`;
@@ -612,7 +636,7 @@ window.ClusterDetailView = {
         if (this.isBinary && this.axis && this.axis !== 'overall') q.set('axis', this.axis);
         if (this.isBinary && this.nodeType) q.set('node_type', this.nodeType);
         const qs = q.toString();
-        nav.openPath(nav.buildUIUrl(window.getRoutingState().collection || '', segs) + (qs ? '?' + qs : '') + `#${this.tab}`, event);
+        nav.openPath(nav.buildUIUrl(window.getRoutingState().collection || '', segs) + (qs ? '?' + qs : '') + `#${this.hashFor()}`, event);
     },
 
     async selectNode(uuid, replace = false) {
@@ -638,7 +662,7 @@ window.ClusterDetailView = {
         const parts = window.location.pathname.replace(/\/+$/, '').split('/');
         const moved = decodeURIComponent(parts[parts.length - 1]) !== uuid;
         parts[parts.length - 1] = encodeURIComponent(uuid);
-        const newUrl = parts.join('/') + '?' + urlParams.toString() + `#${this.tab}`;
+        const newUrl = parts.join('/') + '?' + urlParams.toString() + `#${this.hashFor()}`;
         window.history[moved && !replace ? 'pushState' : 'replaceState']({ path: newUrl }, '', newUrl);
 
         // Render header immediately
@@ -690,6 +714,8 @@ window.ClusterDetailView = {
     /** Shows one tab, its tools, and hands the top-bar box to it (Metadata only lists things it can filter). */
     showTab(tab) {
         this.tab = tab;
+        const body = document.getElementById('cluster-body');
+        if (body) body.classList.toggle('no-pane', tab === 'functions'); // the N-way table needs the width
         ['overview', 'members', 'metadata', 'functions', 'medoid'].forEach(t => {
             const btn = document.getElementById(`cluster-tab-btn-${t}`);
             if (!btn) return;
@@ -705,10 +731,7 @@ window.ClusterDetailView = {
 
     switchTab(tab) {
         this.showTab(tab);
-        const url = new URL(window.location.href);
-        url.searchParams.delete('tab');
-        url.hash = tab;
-        window.history.replaceState({ path: url.pathname + url.search + url.hash }, '', url.pathname + url.search + url.hash);
+        this.setHash();
         if (tab === 'overview') this.renderOverviewTab();
         if (tab === 'metadata') this.renderMetadataTab();
         if (tab === 'functions') this.renderFunctionsTab();
@@ -791,29 +814,73 @@ window.ClusterDetailView = {
         const el = document.getElementById('cluster-tab-functions');
         if (!el || !this.selectedClusterUuid || !window.NwayPanel) return;
         if (this._nway) this._nway.destroy();
-        const url = new URLSearchParams(window.location.search);
-        const keys = ['scope', 'k', 'min_edge', 'mode', 'columns', 'child_presence', 'focus', 'focus_rule', 'side', 'q', 'tags', 'offset', 'group', 'group_axis', 'group_axis_b', 'group_merge', 'group_min_link', 'group_sort', 'group_lane_min', 'group_lane_fit', 'group_prefix_min', 'col_open'];
-        const state = {};
-        keys.forEach(k => { if (url.has(k)) state[k] = url.get(k); });
-        if (url.get('ntab')) state.tab = url.get('ntab');
+        this._nway = null;
+        if (window.NwayLineageView) window.NwayLineageView.destroy();
+        const view = this.fnView === 'lineage' && window.NwayLineageView ? 'lineage' : 'table';
+        this.fnView = view;
+        document.querySelectorAll('#cluster-fnview > button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === view)));
+        this.setHash();
+        const carry = this._fnCarry;
+        this._fnCarry = null;
         const source = { cluster_uuid: this.selectedClusterUuid, axis: this.axis };
         if (this.params && this.params.pool) source.pool = this.params.pool;
         else source.collection = this.collection;
+
+        if (view === 'lineage') {
+            // the lineage page, inside this tab: the set is this cluster, the state is the table's (or the last lineage's)
+            const q = carry instanceof URLSearchParams ? carry : new URLSearchParams();
+            Object.entries(source).forEach(([k, v]) => q.set(k, v));
+            el.innerHTML = '<div id="cluster-lin-host" style="flex:1; min-height:0; display:flex; flex-direction:column;"></div>';
+            window.NwayLineageView.init({}, 'cluster-lin-host', { embedded: { search: `?${q}` } });
+            return;
+        }
+        const url = new URLSearchParams(window.location.search);
+        const keys = this.fnKeys();
+        const state = {};
+        keys.forEach(k => { if (url.has(k)) state[k] = url.get(k); });
+        if (url.get('ntab')) state.tab = url.get('ntab');
+        if (carry && !(carry instanceof URLSearchParams)) Object.assign(state, carry);
         el.innerHTML = `<div id="cluster-nway-host"></div>`;
         this._nway = new window.NwayPanel(document.getElementById('cluster-nway-host'), {
             source,
             state,
             onState: s => {
                 const u = new URL(window.location.href);
-                u.searchParams.set('tab', 'functions');
                 u.searchParams.set('ntab', s.tab);
                 // Only what differs from the panel default; an emptied default (group off) is kept as `key=`.
                 keys.forEach(k => (s[k] == null || String(s[k]) === String(window.NwayPanel.DEFAULTS[k] ?? '') ? u.searchParams.delete(k) : u.searchParams.set(k, s[k])));
-                window.history.replaceState({ path: u.pathname + u.search }, '', u.pathname + u.search);
+                window.history.replaceState({ path: u.pathname + u.search + u.hash }, '', u.pathname + u.search + u.hash);
             },
             onOpenCluster: uuid => this.selectNode(uuid),
         });
         this._nway.load();
+    },
+
+    /** The Functions tab with these table controls (`state`), in place; `view` is 'table' or 'lineage'. */
+    showFunctions(state, view) {
+        this._fnCarry = state || null;
+        this.fnView = view || 'table';
+        this.switchTab('functions');
+    },
+
+    /** Table | Lineage of the Functions tab: same tab, same header; the filters and the track go along. */
+    switchFnView(view) {
+        if (view === (this.fnView || 'table')) return;
+        let carry = null;
+        if (view === 'lineage') {
+            if (this._nway) carry = this._nway._lineageQs();
+        } else {
+            const href = window.NwayLineageView && window.NwayLineageView.tableHref && window.NwayLineageView.tableHref();
+            if (href) {
+                const q = new URL(href, window.location.origin).searchParams;
+                carry = {};
+                this.fnKeys().forEach(k => { if (q.has(k)) carry[k] = q.get(k); });
+                if (q.get('tab')) carry.tab = q.get('tab');
+            }
+        }
+        this.fnView = view;
+        this._fnCarry = carry;
+        this.renderFunctionsTab();
     },
 
     axisKey() {
@@ -984,13 +1051,8 @@ window.ClusterDetailView = {
         return UI.Button.render({ className: 'sm', icon: 'fa-solid fa-magnifying-glass', label: 'Search all', onClick: `Nav.openPath(${jsString(url)}, event)` });
     },
 
-    /** The lineage page of the selected cluster's files (no panel here: it opens on its own page). */
-    openLineage(event) {
-        const qs = new URLSearchParams({ cluster_uuid: this.selectedClusterUuid, axis: this.axis });
-        if (this.params && this.params.pool) qs.set('pool', this.params.pool);
-        else qs.set('collection', this.collection || '');
-        Nav.openPath(`/diff/nway/lineage?${qs}`, event);
-    },
+    /** The lineage of this cluster's files: the Functions tab, Lineage view. */
+    openLineage() { this.showFunctions(null, 'lineage'); },
 
     /** N-way diff of a function cluster's members (family view): the server resolves the members from the cluster. */
     openFunctionNway(event) {

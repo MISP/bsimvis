@@ -34,7 +34,7 @@
 .cov-main, .cov-rail { display:flex; flex-direction:column; gap:12px; min-width:0; }
 .cov-dists { display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:12px 18px; }
 .cov-rail .cov-dists { grid-template-columns:minmax(0,1fr); }
-@media (min-width:1000px) {
+@media (min-width:1250px) {
   .cov-A { grid-template-columns:minmax(0,1fr) 320px; }
   .cov-main .cov-c-mem .cov-list { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); column-gap:16px; }
 }
@@ -587,11 +587,11 @@
             document.querySelectorAll('#cov-tl-seg > button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.f === field)));
         },
 
-        /** The N-way table on its own page with these controls (`tab` is its All / Core / Partial / Unique). */
+        /** The Functions tab with these controls (`tab` is its All / Core / Partial / Unique). */
         openFunctions(state) {
             const out = { tab: state.tab || 'all' };
             PIVOT_KEYS.forEach(k => { if (state[k] != null) out[k] = state[k]; });
-            window.ClusterDetailView.openFunctionsFull(window.event, out);
+            window.ClusterDetailView.showFunctions(out, 'table');
         },
 
         /** A lane's functions: the table with that lane tracked. */

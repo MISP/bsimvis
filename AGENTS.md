@@ -618,6 +618,8 @@ new or touched views follow it.
     carries at most three dim facts.
   - A tree beside a table is a `.ui-split` + `.ui-pane` (`UI.Pane`), never a hand-made sidebar,
     with no search input.
+    The cluster's hierarchy pane stands beside every tab but Functions (the N-way table needs the width), so the
+    Overview has a left and a right rail.
   - Two views of one thing (Table / Lineage, Cluster / Lineage) are a `.ui-seg` at the right of
     the head. A tab never navigates away.
   - Settings that apply live (sliders, presets) open a `<dialog class="ui-dialog dock">` with
@@ -629,7 +631,11 @@ new or touched views follow it.
     `hashchange`), never `?tab=`; moving to another entity (parent to child cluster) keeps the hash.
   - Full screen is `UI.Full` (one `UI.Full.button()` in a head or a tab's tools, one state: app bars hidden and the
     browser full screen, or neither). A view that leaves calls `UI.Full.set(false)`. No view keeps its own.
-  - A view switch that exists for one tab (Table | Lineage of the Functions tab) sits in that tab's tools, not in the head.
+  - A view switch that exists for one tab (Table | Lineage of the Functions tab) sits in that tab's tools, not in the head,
+    and swaps in place under the same header: the cluster's Functions tab hosts the N-way table or
+    `NwayLineageView.init(..., { embedded })` (`#functions/lineage`), never a second page head.
+  - An N-way page that comes from a cluster (`cluster_uuid`, or `fx_ref=cluster:...`) has its crumb in that cluster's
+    namespace: Files / Functions > Clusters > <cluster> > the page (`Breadcrumbs.nwayClusterTrail`).
 - **Global menu** lists global places only and never changes with the scope (Jobs = all jobs;
   a collection's jobs are its Jobs tab). No "search this collection" cards: the top-bar box
   does that.

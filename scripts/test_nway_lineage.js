@@ -749,7 +749,7 @@ global.fetch = async () => { posts++; return { ok: true, json: async () => ({ st
             delete global.document; delete global.cancelAnimationFrame;
             // the view: the request lists the groups already open plus the files to open, the URL is rewritten without navigation
             const vs = fs.readFileSync(__dirname + '/../bsimvis/app/static/js/views/nway_lineage_view.js', 'utf8');
-            assert.ok(/for \(const g of n\.path \|\| \[\]\) open\.add\(g\.id\)/.test(vs) && /get\(\{ col_open: colOpen \}\)/.test(vs) && /history\.replaceState\(history\.state, '', `\$\{window\.location\.pathname\}\?\$\{u\.toString\(\)\}`\)/.test(vs) && /u\.set\('col_open', colOpen\)/.test(vs), 'openNodes sends the open groups plus the ids and writes col_open into the URL');
+            assert.ok(/for \(const g of n\.path \|\| \[\]\) open\.add\(g\.id\)/.test(vs) && /get\(\{ col_open: colOpen \}\)/.test(vs) && /setSearch\(u\.toString\(\)\)/.test(vs) && /u\.set\('col_open', colOpen\)/.test(vs), 'openNodes sends the open groups plus the ids and writes col_open into the URL');
         }
         // the default view: Ring for many builds in several clusters, Tree for one family or a few builds; URL and remembered picks win
         {

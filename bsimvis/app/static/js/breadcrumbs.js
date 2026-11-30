@@ -14,6 +14,28 @@ window.Breadcrumbs = {
     setClusterName: function(uuid, name) {
         if (uuid) this.clusterNameCache[uuid] = name;
     },
+    /**
+     * An N-way page that comes from a cluster (a file cluster's set, a function cluster's family) runs its trail
+     * down that cluster's namespace: Files (or Functions) > Clusters > <cluster>. Returns whether it did.
+     */
+    nwayClusterTrail(q, collection, segments) {
+        const nav = window.Nav || window.parent.Nav;
+        let uuid = q.get('cluster_uuid') || '', kind = ['files', 'clusters'], coll = q.get('collection') || collection, pool = q.get('pool') || '';
+        const ref = (q.get('fx_ref') || '').split(':');
+        if (!uuid && ref.length >= 3 && (ref[0] === 'cluster' || ref[0] === 'pool')) {
+            kind = ['functions', 'clusters'];
+            if (ref[0] === 'cluster') coll = ref[1]; else pool = ref[1];
+            uuid = ref.slice(2).join(':');
+        }
+        if (!uuid) return false;
+        const at = parts => (pool ? `/pools/${encodeURIComponent(pool)}/${parts.map(encodeURIComponent).join('/')}` : nav.buildUIUrl(coll, parts));
+        const files = kind[0] === 'files';
+        segments.push({ label: files ? 'Files' : 'Functions', url: at([kind[0]]), icon: files ? 'fa-solid fa-file-code' : 'fa-solid fa-code' });
+        segments.push({ label: 'Clusters', url: at(kind), icon: 'fa-solid fa-bullseye' });
+        segments.push({ label: this.getClusterLabel(uuid), url: at([...kind, uuid]) + (files ? '#functions' : ''), icon: 'fa-solid fa-bullseye' });
+        return true;
+    },
+
     getClusterLabel: function(uuid) {
         if (!uuid) return 'Cluster';
         // The view fills the cache once it has loaded; until then show a short
@@ -301,7 +323,7 @@ window.Breadcrumbs = {
                 if (window.location.pathname.endsWith('/nway/function') && window.NwayPanel) {
                     const q = new URLSearchParams(window.location.search);
                     const back = q.get('fx_back') || '';
-                    if (q.get('scope') !== 'functions') segments.push({
+                    if (!this.nwayClusterTrail(q, collection, segments) && q.get('scope') !== 'functions') segments.push({
                         label: 'N-way diff',
                         url: back.startsWith('/') && !back.startsWith('//') ? back : window.NwayPanel.backUrl(q),
                         icon: 'fa-solid fa-code-compare'
@@ -316,13 +338,13 @@ window.Breadcrumbs = {
                 if (window.location.pathname.endsWith('/nway/lineage') && window.NwayPanel) {
                     const q = new URLSearchParams(window.location.search);
                     q.delete('order'); q.delete('root');
-                    segments.push({ label: 'N-way diff', url: window.NwayPanel.backUrl(q), icon: 'fa-solid fa-code-compare' });
+                    if (!this.nwayClusterTrail(q, collection, segments)) segments.push({ label: 'N-way diff', url: window.NwayPanel.backUrl(q), icon: 'fa-solid fa-code-compare' });
                     segments.push({ label: 'Lineage', url: window.location.pathname + window.location.search, icon: 'fa-solid fa-sitemap' });
                     break;
                 }
                 if (window.location.pathname.endsWith('/nway/graph') && window.NwayPanel) {
                     const q = new URLSearchParams(window.location.search);
-                    segments.push({
+                    if (!this.nwayClusterTrail(q, collection, segments)) segments.push({
                         label: 'N-way diff',
                         url: window.NwayPanel.backUrl(q),
                         icon: 'fa-solid fa-code-compare'
@@ -336,15 +358,9 @@ window.Breadcrumbs = {
                 }
                 {
                     // From a cluster the trail runs down the cluster; a bare set sits under Files.
-                    const nav = (window.Nav || window.parent.Nav);
-                    const cuuid = params.get('cluster_uuid');
-                    const base = params.get('pool') ? null : collection;
-                    if (base || cuuid) {
-                        segments.push({ label: 'Files', url: nav.buildUIUrl(collection, ['files']), icon: 'fa-solid fa-file-code' });
-                        if (cuuid) {
-                            segments.push({ label: 'Clusters', url: nav.buildUIUrl(collection, ['files', 'clusters']), icon: 'fa-solid fa-bullseye' });
-                            segments.push({ label: this.getClusterLabel(cuuid), url: nav.buildUIUrl(collection, ['files', 'clusters', cuuid]), icon: 'fa-solid fa-bullseye' });
-                        }
+                    const q = new URLSearchParams(window.location.search);
+                    if (!this.nwayClusterTrail(q, collection, segments) && !params.get('pool') && collection) {
+                        segments.push({ label: 'Files', url: (window.Nav || window.parent.Nav).buildUIUrl(collection, ['files']), icon: 'fa-solid fa-file-code' });
                     }
                 }
                 segments.push({

@@ -4319,6 +4319,8 @@ body.ui-full #cluster-header { display: none; }
 .cl-rail > .cl-tree-card > #cluster-tree { flex: 1; min-height: 0; overflow: auto; }
 .cl-rail > #cluster-metarail { flex: 0 1 auto; max-height: 56%; overflow: auto; }
 #cluster-metarail > .ui-panel { border: 0; border-radius: 0; background: none; padding: 12px 14px; }
+/* Functions (table and lineage) needs the width: no rail there */
+#cluster-body.no-pane > .ui-pane.cl-rail { display: none; }
 /* collapsed: only the hierarchy card's head with the toggle stays */
 .ui-split.closed > .ui-pane.cl-rail > .cl-card { display: block; }
 .ui-split.closed > .cl-rail > #cluster-metarail { display: none; }

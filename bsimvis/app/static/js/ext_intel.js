@@ -6,6 +6,7 @@ window.ExtIntel = (() => {
     const KEYS = { mb: 'MB_API_KEY', mwdb: 'MWDB_API_KEY', vt: 'VT_API_KEY' };
     const SANDBOX = ['vt', 'kunai']; // sources that also take the file itself
     let mwdbUrl = 'https://mwdb.cert.pl';
+    let kunaiUrl = 'https://sandbox.kunai.rocks';
     let curColl = '';
 
     const sha256Of = (file) =>
@@ -19,6 +20,7 @@ window.ExtIntel = (() => {
               url: sha ? `https://bazaar.abuse.ch/sample/${sha}/`
                        : `https://bazaar.abuse.ch/browse.php?search=md5%3A${md5}` },
             { key: 'mwdb', label: 'MWDB', title: 'MWDB', url: `${mwdbUrl}/file/${h}` },
+            { key: 'kunai', label: 'Kunai', title: 'Kunai Sandbox', url: `${kunaiUrl}/analysis/list?search=${h}` },
             { key: 'vt', label: 'VT', title: 'VirusTotal', url: `https://www.virustotal.com/gui/file/${h}` },
         ];
     }
@@ -274,6 +276,7 @@ window.ExtIntel = (() => {
             return;
         }
         if (st.mwdb_url) mwdbUrl = st.mwdb_url;
+        if (st.kunai_url) kunaiUrl = st.kunai_url;
         const tlp = await tlpOf(collection);
         const canSubmit = tlp !== 'red';
         const have = () => new Set(file.user_tags || []);

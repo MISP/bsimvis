@@ -3473,6 +3473,8 @@ function navigate(viewKey, queryParams = null, collection = null, replace = fals
         window.hideAllTooltips();
     }
 
+    // The chips read the URL, so repaint them now rather than on the next toggle.
+    renderFilterBox();
     refreshData();
 }
 

@@ -215,7 +215,17 @@ window.UI = {
             scope._fboxOff = () => { scope.removeEventListener('input', on); scope.removeEventListener('change', on); };
             box._fboxRefresh = refresh;
             refresh();
+            // Inputs filled by code (URL restore, saved state) fire no event: watch the active set.
+            // ponytail: 400 ms poll, stops when the box leaves the page; use a MutationObserver if it ever costs.
+            clearInterval(box._fboxTimer);
+            let sig = UI.FilterBox.sig(scope);
+            box._fboxTimer = setInterval(() => {
+                if (!box.isConnected || !scope.isConnected) return clearInterval(box._fboxTimer);
+                const now = UI.FilterBox.sig(scope);
+                if (now !== sig) { sig = now; refresh(); }
+            }, 400);
         },
+        sig(scope) { return UI.FilterBox.cells(scope).map(c => c.label + '=' + c.v).join('|'); },
         cells(scope) {
             const out = [];
             scope.querySelectorAll('tr.filter-row').forEach(row => {

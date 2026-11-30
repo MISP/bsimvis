@@ -4312,8 +4312,18 @@ body.ui-full #cluster-header { display: none; }
 .cl-hist-item .data { color: var(--dim); font-size: 0.7rem; }
 .cl-hist-item .also { color: var(--dim); font-size: 0.74rem; line-height: 1.6; }
 
-/* ── Cluster rail: the hierarchy and the Metadata summary split the height, each scrolls on its own ── */
-#cluster-body > .ui-pane { display: flex; flex-direction: column; overflow: hidden; max-height: calc(100vh - 170px); }
-#cluster-body > .ui-pane > #cluster-tree { flex: 1 1 300px; min-height: 160px; overflow: auto; }
-#cluster-metarail { flex: 0 1 auto; max-height: 56%; overflow: auto; border-top: 1px solid var(--border); }
+/* ── Cluster rail: two cards (Hierarchy, Metadata) that split the height, each scrolls on its own ── */
+#cluster-body > .ui-pane.cl-rail { background: none; border: 0; border-radius: 0; overflow: visible; display: flex; flex-direction: column; gap: 10px; max-height: calc(100vh - 170px); }
+.cl-rail > .cl-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
+.cl-rail > .cl-tree-card { flex: 1 1 300px; min-height: 180px; }
+.cl-rail > .cl-tree-card > #cluster-tree { flex: 1; min-height: 0; overflow: auto; }
+.cl-rail > #cluster-metarail { flex: 0 1 auto; max-height: 56%; overflow: auto; }
 #cluster-metarail > .ui-panel { border: 0; border-radius: 0; background: none; padding: 12px 14px; }
+/* collapsed: only the hierarchy card's head with the toggle stays */
+.ui-split.closed > .ui-pane.cl-rail > .cl-card { display: block; }
+.ui-split.closed > .cl-rail > #cluster-metarail { display: none; }
+.ui-split.closed > .cl-rail > .cl-tree-card { min-height: 0; flex: none; }
+.ui-split.closed > .cl-rail > .cl-tree-card > :not(.ui-pane-head) { display: none; }
+.ui-split.closed > .cl-rail > .cl-tree-card > .ui-pane-head { padding: 3px; border-bottom: 0; }
+.ui-split.closed > .cl-rail > .cl-tree-card > .ui-pane-head > :not(.end) { display: none; }
+.ui-split.closed > .cl-rail > .cl-tree-card > .ui-pane-head > .end > :not(.ui-pane-toggle) { display: none; }

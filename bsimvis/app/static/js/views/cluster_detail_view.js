@@ -275,12 +275,14 @@ window.ClusterDetailView = {
                 </div>
 
                 <div id="cluster-body" class="${UI.Pane.cls('cluster-members')}">
-                    <aside class="ui-pane">
+                    <aside class="ui-pane cl-rail">
+                        <div class="cl-card cl-tree-card">
                             <div class="ui-pane-head"><span class="ui-section-head">Hierarchy</span>
                                 <span class="end"><button type="button" class="ui-button sm icon ghost" onclick="ClusterDetailView.collapseTreeAll()" title="Collapse back to this cluster"><i class="fa-solid fa-compress"></i></button>${UI.Pane.toggleBtn('cluster-members')}</span></div>
                             <div id="cluster-tree" class="bsim-tree"></div>
-                        <div id="cluster-metarail" hidden></div>
-                        </aside>
+                        </div>
+                        <div id="cluster-metarail" class="cl-card" hidden></div>
+                    </aside>
                     <div id="cluster-panes">
                 <div id="cluster-tab-members" class="cluster-tab" hidden>
                     <div id="cluster-table-scroll">

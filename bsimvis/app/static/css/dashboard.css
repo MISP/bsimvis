@@ -4297,7 +4297,7 @@ body.ui-full #cluster-header { display: none; }
 @media (max-width: 900px) { .cl-scorerow { grid-template-columns: minmax(0, 1fr); } }
 
 /* ── Cluster pane: History under the hierarchy, as a timeline ── */
-#cluster-history { padding: 14px 14px 16px; border-top: 1px solid var(--border); font-size: 0.8rem; display: flex; flex-direction: column; gap: 12px; }
+#cluster-history { max-width: 520px; font-size: 0.8rem; margin-bottom: 12px; }
 #cluster-history .ui-section-head { margin: 0; }
 .cl-hist { list-style: none; margin: 0; padding: 0 0 0 20px; display: flex; flex-direction: column; gap: 16px; position: relative; }
 .cl-hist::before { content: ''; position: absolute; left: 5px; top: 8px; bottom: 8px; width: 2px; background: var(--border); }
@@ -4311,3 +4311,9 @@ body.ui-full #cluster-header { display: none; }
 .cl-hist-item .meta { color: var(--dim); font-size: 0.74rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .cl-hist-item .data { color: var(--dim); font-size: 0.7rem; }
 .cl-hist-item .also { color: var(--dim); font-size: 0.74rem; line-height: 1.6; }
+
+/* ── Cluster rail: the hierarchy and the Metadata summary split the height, each scrolls on its own ── */
+#cluster-body > .ui-pane { display: flex; flex-direction: column; overflow: hidden; max-height: calc(100vh - 170px); }
+#cluster-body > .ui-pane > #cluster-tree { flex: 1 1 300px; min-height: 160px; overflow: auto; }
+#cluster-metarail { flex: 0 1 auto; max-height: 56%; overflow: auto; border-top: 1px solid var(--border); }
+#cluster-metarail > .ui-panel { border: 0; border-radius: 0; background: none; padding: 12px 14px; }

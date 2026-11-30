@@ -279,7 +279,7 @@ window.ClusterDetailView = {
                             <div class="ui-pane-head"><span class="ui-section-head">Hierarchy</span>
                                 <span class="end"><button type="button" class="ui-button sm icon ghost" onclick="ClusterDetailView.collapseTreeAll()" title="Collapse back to this cluster"><i class="fa-solid fa-compress"></i></button>${UI.Pane.toggleBtn('cluster-members')}</span></div>
                             <div id="cluster-tree" class="bsim-tree"></div>
-                        <div id="cluster-history" hidden></div>
+                        <div id="cluster-metarail" hidden></div>
                         </aside>
                     <div id="cluster-panes">
                 <div id="cluster-tab-members" class="cluster-tab" hidden>
@@ -299,7 +299,7 @@ window.ClusterDetailView = {
                     </div>
                 </div>
                 <div id="cluster-tab-overview" class="cluster-tab" hidden></div>
-                <div id="cluster-tab-metadata" class="cluster-tab" hidden></div>
+                <div id="cluster-tab-metadata" class="cluster-tab" hidden><div id="cluster-history" class="ui-panel" hidden></div><div id="cluster-meta-panel"></div></div>
                 <div id="cluster-tab-functions" class="cluster-tab cluster-tab-flex" hidden></div>
                 <div id="cluster-tab-medoid" class="cluster-tab cluster-tab-flex" hidden></div>
                     </div>
@@ -589,7 +589,15 @@ window.ClusterDetailView = {
             </div></div>`;
     },
 
-    /** History, under the hierarchy: a timeline of the retired clusters this one descends from, each a link. */
+    /** The Metadata summary under the hierarchy: always in view, so Members (and every tab) has the cluster's makeup beside it. */
+    renderMetaRail(c) {
+        const el = document.getElementById('cluster-metarail');
+        if (!el || !this.isBinary || !window.ClusterOverview) return;
+        el.hidden = false;
+        el.innerHTML = window.ClusterOverview.metadataHtml(c);
+    },
+
+    /** History, on the Metadata tab: a timeline of the retired clusters this one descends from, each a link. */
     renderHistory(c, preds) {
         const el = document.getElementById('cluster-history');
         if (!el || !this.isBinary) return;
@@ -694,7 +702,7 @@ window.ClusterDetailView = {
 
         // Render header immediately
         document.getElementById('cluster-header').innerHTML = this.renderHeader(c);
-        if (this.isBinary) { this.hookNotes(); this.loadInherited(c); }
+        if (this.isBinary) { this.hookNotes(); this.loadInherited(c); this.renderMetaRail(c); }
 
         // Fetch members if not cached
         if (!this.memberCache[uuid]) {
@@ -1012,7 +1020,7 @@ window.ClusterDetailView = {
 
     /** The distributions and the function-count spread of the selected cluster. */
     async renderMetadataTab() {
-        const panel = document.getElementById('cluster-tab-metadata');
+        const panel = document.getElementById('cluster-meta-panel');
         if (!panel) return;
         const uuid = this.selectedClusterUuid;
         let c = this.clusterMapByUuid[uuid];
@@ -1026,6 +1034,7 @@ window.ClusterDetailView = {
             try {
                 this.ingest(await this.fetchClusters({ cluster_uuid: uuid, with_stats: 'true', limit: '1' }));
                 c = this.clusterMapByUuid[uuid];
+                if (this.selectedClusterUuid === uuid) this.renderMetaRail(c); // the rail card gains the functions-per-file line
             } catch (e) {
                 console.error('Failed to load cluster stats', e);
             }
@@ -1060,7 +1069,7 @@ window.ClusterDetailView = {
 
     filterMetadata(q) {
         this.metaQuery = q;
-        const panel = document.getElementById('cluster-tab-metadata');
+        const panel = document.getElementById('cluster-meta-panel');
         if (!panel) return;
         const shown = window.filterMetadataAxes(panel, q);
         const total = panel.querySelectorAll('details.metadata-axis').length;

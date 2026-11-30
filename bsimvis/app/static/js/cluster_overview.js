@@ -563,6 +563,8 @@
 
     window.ClusterOverview = {
         ensureCss: css, // the cov-* cards, reused by the collection overview
+        /** The Metadata card, for the cluster page's left rail (it is always in view there). */
+        metadataHtml(c) { css(); return metadataCard(c); },
         render(el, v) {
             const c = v.clusterMapByUuid[v.selectedClusterUuid];
             if (!el || !c) return;
@@ -571,7 +573,7 @@
             const fn = v.hasFunctionsTab();
             el.innerHTML = `<div class="cov">
                 ${v.renderScoreRow(c)}
-                <div class="cov-eq ${fn ? (hasDates(c) ? 'e4' : 'e3') : (hasDates(c) ? 'e3' : 'e2')}">${membersCard(v, c)}${metadataCard(c)}${hasDates(c) ? timelineCard(v, c) : ''}${fn ? functionsCard(c) : ''}</div>
+                <div class="cov-eq e${[true, hasDates(c), fn].filter(Boolean).length}">${membersCard(v, c)}${hasDates(c) ? timelineCard(v, c) : ''}${fn ? functionsCard(c) : ''}</div>
                 ${fn ? `<div class="cov-eq e2"><div id="cov-lanes" style="display:flex; flex-direction:column; gap:14px; min-width:0;"></div>${lineageCard()}</div>
                 <div id="cov-map" style="display:flex; flex-direction:column; gap:14px;"></div>` : ''}
             </div>`;

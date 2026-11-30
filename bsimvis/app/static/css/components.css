@@ -357,7 +357,9 @@ th.filtered { color: var(--accent) !important; }
 .ui-split { display: grid; grid-template-columns: var(--pane, 240px) minmax(0, 1fr); gap: 12px; align-items: start; min-width: 0; }
 .ui-split.closed { grid-template-columns: 30px minmax(0, 1fr); }
 .ui-split.closed > .ui-pane > :not(.ui-pane-head) { display: none; }
-.ui-split.closed > .ui-pane > .ui-pane-head > :not(.ui-pane-toggle) { display: none; }
+.ui-split.closed > .ui-pane > .ui-pane-head > :not(.ui-pane-toggle):not(.end) { display: none; }
+.ui-split.closed > .ui-pane > .ui-pane-head > .end > :not(.ui-pane-toggle) { display: none; }
+.ui-split.closed > .ui-pane > .ui-pane-head > .end { margin: 0; }
 .ui-split.closed > .ui-pane > .ui-pane-head { padding: 3px; border-bottom: 0; }
 .ui-pane {
     border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--card-bg);

@@ -316,7 +316,8 @@ function setListActions(viewKey) {
     const el = document.getElementById('list-actions');
     if (!el) return;
     el.innerHTML = viewKey === 'collections'
-        ? `<a href="/upload" onclick="Nav.openPath(this.href, event)" class="ui-button primary"><i class="fa-solid fa-cloud-arrow-up"></i> Upload</a>`
+        ? `<button class="ui-button primary" onclick="openCreateCollection()"><i class="fa-solid fa-plus"></i> New collection</button>
+           <a href="/upload" onclick="Nav.openPath(this.href, event)" class="ui-button"><i class="fa-solid fa-cloud-arrow-up"></i> Upload</a>`
         : viewKey === 'pools' ? `<button class="ui-button primary" onclick="openListDialog('New pool', renderPoolCreationForm)"><i class="fa-solid fa-plus"></i> New pool</button>`
         : viewKey === 'tags' ? `<button class="ui-button primary" onclick="openListDialog('New tag', renderTagCreationForm)"><i class="fa-solid fa-plus"></i> New tag</button>`
         : '';
@@ -338,6 +339,53 @@ function openListDialog(title, render) {
     render();
 }
 window.openListDialog = openListDialog;
+
+function openCreateCollection() {
+    openListDialog('New collection', renderCollectionCreationForm);
+}
+window.openCreateCollection = openCreateCollection;
+
+async function renderCollectionCreationForm() {
+    const body = listDialogBody();
+    if (!body) return;
+    let sim = {};
+    try { sim = (await (await fetch('/api/index/config')).json()).similarity || {}; } catch (e) { /* defaults */ }
+    await SimAlgos.load();
+    const algo = sim.algo || SimAlgos.default;
+    body.innerHTML = `
+        <div class="ui-field"><label>Name</label><input id="cc-name" maxlength="64" placeholder="my_collection" autocomplete="off"></div>
+        <div class="ui-field"><label>TLP</label><select id="cc-tlp">
+            ${['clear', 'green', 'amber', 'red'].map(t => `<option value="${t}">${t.toUpperCase()}</option>`).join('')}</select></div>
+        <div class="ui-field"><label>Algorithm</label><select id="cc-algo">${SimAlgos.optionsHtml(algo, { buildable: true })}</select></div>
+        <div class="ui-row">
+            <div class="ui-field"><label>Min features</label><input id="cc-minf" type="number" min="0" max="10000" value="${sim.min_features ?? 0}"></div>
+            <div class="ui-field"><label>Min score</label><input id="cc-mins" type="number" min="0" max="1" step="0.05" value="${sim.min_score ?? 0.9}"></div>
+        </div>
+        <div id="cc-err" class="ui-notice error" hidden></div>
+        <div class="ui-row"><button type="button" class="ui-button primary" id="cc-go">Create</button></div>`;
+    const go = document.getElementById('cc-go');
+    const err = document.getElementById('cc-err');
+    document.getElementById('cc-name').focus();
+    go.onclick = async () => {
+        const name = document.getElementById('cc-name').value.trim();
+        go.disabled = true;
+        const res = await fetch('/api/collection/create', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                name, tlp: document.getElementById('cc-tlp').value,
+                algo: document.getElementById('cc-algo').value,
+                min_features: document.getElementById('cc-minf').value,
+                min_score: document.getElementById('cc-mins').value,
+            }),
+        });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) { err.textContent = d.error || res.statusText; err.hidden = false; go.disabled = false; return; }
+        document.getElementById('list-dialog').close();
+        showToast(`Created ${name}`);
+        Nav.openPath(`/collections/${encodeURIComponent(name)}`);
+    };
+}
+window.renderCollectionCreationForm = renderCollectionCreationForm;
 
 function listDialogBody() {
     return document.getElementById('list-dialog-body');

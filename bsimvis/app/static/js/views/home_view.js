@@ -143,6 +143,9 @@ window.HomeView = (function () {
                         <a class="home-btn home-btn-primary" href="${esc(uploadUrl(lastCollection))}" onclick="Nav.openPath(this.href, event)" style="text-decoration:none;">
                             <i class="fa-solid fa-cloud-arrow-up"></i> Upload binary
                         </a>
+                        <button class="ui-button" onclick="openCreateCollection()">
+                            <i class="fa-solid fa-plus"></i> New collection
+                        </button>
                         <button class="home-btn" onclick="Nav.openPath('/collections')">
                             <i class="fa-solid fa-layer-group"></i> Collections
                         </button>

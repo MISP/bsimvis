@@ -788,7 +788,7 @@ global.fetch = async () => { posts++; return { ok: true, json: async () => ({ st
             const href = tableUrl(new URLSearchParams('collection=more_mirai_yara&cluster_uuid=bc27&group=lane,region&track=lanes:3&cg_x=1&columns=twins'));
             assert.ok(href.startsWith('/diff/nway?') && /cluster_uuid=bc27/.test(href) && /track=lanes%3A3/.test(href) && !/cg_x/.test(href) && !/\/files\/clusters\//.test(href), `back goes to the table: ${href}`);
             assert.ok(/NwayPanel\.tableUrl\(bq\)/.test(viewS), 'the lineage page uses it for its back link');
-            assert.ok(/data-lineage[^>]*><i class="fa-solid fa-sitemap"><\/i> Lineage<\/button>/.test(panelSrc), 'a visible Lineage tab among the lenses');
+            assert.ok(/data-nway-page="lineage"/.test(fs.readFileSync(__dirname + '/../bsimvis/app/static/js/views/nway_view.js', 'utf8')) && /row\('data-lineage', 'fa-solid fa-sitemap', 'Lineage'/.test(panelSrc), 'Table | Lineage in the page head; Lineage in the embedded table\'s ... menu');
             assert.ok(/localStorage\.getItem\('nway\.lview'\)[\s\S]{0,200}qs\.set\('lview', v\)/.test(panelSrc) && /localStorage\.getItem\('nway\.ring'\)/.test(panelSrc), 'the table opens the lineage page in the remembered view');
             assert.ok(/store\.set\('nway\.lview', k\)/.test(viewS) && /store\.set\('nway\.ring'/.test(viewS) && /get: k => \{ try \{ return localStorage\.getItem\(k\)/.test(viewS), 'a pick is remembered, storage wrapped in try/catch');
         }
@@ -826,8 +826,9 @@ global.fetch = async () => { posts++; return { ok: true, json: async () => ({ st
             // 3: painted: scrolled to the first tracked row, the tracked rows pulse, the table shows only them
             const trs = [mkEl(['nway-grow'], { gtoggle: 'tier:rare' }), mkEl(), mkEl(), mkEl()], tds = trs.slice(1).map((tr, i) => Object.assign(mkEl(), { parentElement: tr, i }));
             const table = Object.assign(mkEl(), { querySelector: sel => (sel === 'tr.nway-trk' ? trs.find(t3 => t3.cls.has('nway-trk')) || null : null), querySelectorAll: sel => (sel === 'td[data-fn-open]' ? tds : sel === 'tr.nway-grow' ? [trs[0]] : sel === 'tr' ? trs : sel === 'tr.nway-trk' ? trs.filter(t3 => t3.cls.has('nway-trk')) : []) });
-            const chipHost = { outerHTML: '' };
-            P1.el = { querySelector: sel => (sel === '#nway-table' ? table : sel === '[data-trk-chip]' ? chipHost : null) };
+            // the Track chip sits in the filter box, Show all / Only these and the row count in the filter row
+            const chipHost = { outerHTML: '' }, rowHost = { outerHTML: '' };
+            P1.el = { querySelector: sel => (sel === '#nway-table' ? table : sel === '[data-trk-chip]' ? chipHost : sel === '[data-trk-row]' ? rowHost : null) };
             const timers = []; const realST = global.setTimeout; global.setTimeout = f => timers.push(f);
             P1._trackFocusStep();
             global.setTimeout = realST;
@@ -836,10 +837,10 @@ global.fetch = async () => { posts++; return { ok: true, json: async () => ({ st
             assert.deepStrictEqual(trs[0].scrolled && trs[0].scrolled.block, 'center', 'the first tracked row is scrolled to the middle');
             assert.ok(trs[0].cls.has('nway-pulse') && trs[1].cls.has('nway-pulse') && !trs[3].cls.has('nway-pulse'), 'the tracked rows pulse'); timers.forEach(f => f()); assert.ok(!trs[0].cls.has('nway-pulse'), 'and stop');
             assert.ok(table.cls.has('nway-only'), 'the table hides the rest');
-            assert.ok(/data-trk-only[^>]*>.*Show all/.test(chipHost.outerHTML) && /2 of 3 rows/.test(chipHost.outerHTML), 'the chip says Show all and 2 of 3 rows');
+            assert.ok(/data-trk-only[^>]*>.*Show all/.test(rowHost.outerHTML) && /2 of 3 rows/.test(rowHost.outerHTML) && /Track: /.test(chipHost.outerHTML), 'the filter row offers Show all and says 2 of 3 rows; the chip says Track');
             // Show all / Only these toggles the state and the class
             P1._trackOnly(); assert.strictEqual(P1.state.track_only, ''); assert.ok(!table.cls.has('nway-only'), 'Show all');
-            assert.ok(/data-trk-only[^>]*>.*Only these/.test(chipHost.outerHTML));
+            assert.ok(/data-trk-only[^>]*>.*Only these/.test(rowHost.outerHTML));
             // a function track skips the loading and just shows
             const PF = mkPanel(groups, rowsData); PF.state.track = 'fn:f1'; PF.state.tfocus = '1'; PF._takePivot(); assert.strictEqual(PF.state.track_only, '', 'a function track is not filtered'); PF.el = P1.el; PF._trackFocusStep(); assert.strictEqual(PF.loads, 0);
             // the css: only-these, pulse, reduced motion
@@ -921,9 +922,9 @@ global.fetch = async () => { posts++; return { ok: true, json: async () => ({ st
             };
             const bar = mountBar({});
             assert.ok(!bar.els.some(e => e.tag === 'select'), 'no <select> in the Ring toolbar');
-            const segs = bar.els.filter(e => e.cn === 'lin-seg');
+            const segs = bar.els.filter(e => e.cn === 'ui-seg sm');
             assert.deepStrictEqual(segs.map(e => e.attrs['aria-label']), ['Min size', 'Arcs', 'Nested clusters', 'Bundle ribbons', 'Tier buckets', 'Module list'], 'the controls, in order');
-            for (const sg of segs) {   // the markup of the lineage page's own seg (view buttons, Group view): div.lin-seg[role=group][aria-label] > button[type=button][aria-pressed]
+            for (const sg of segs) {   // the markup of the lineage page's own seg (view buttons, Group view): div.ui-seg.sm[role=group][aria-label] > button[type=button][aria-pressed]
                 assert.strictEqual(sg.tag, 'div'); assert.strictEqual(sg.attrs.role, 'group'); assert.ok(sg.attrs.title, 'a tooltip');
                 assert.ok(sg.children.length >= 2 && sg.children.every(k => k.tag === 'button' && k.attrs.type === 'button' && /^(true|false)$/.test(k.attrs['aria-pressed'])), 'buttons carry aria-pressed');
                 assert.strictEqual(sg.children.filter(k => k.attrs['aria-pressed'] === 'true').length, 1, 'exactly one pressed');
@@ -934,22 +935,21 @@ global.fetch = async () => { posts++; return { ok: true, json: async () => ({ st
             assert.deepStrictEqual(bar.c1.children.map(k => (k.tag === 'span' ? k.children[0].textContent : k.textContent)), ['Min size', 'Reset layout'], 'the Ring keeps Min size and Reset layout in view; the page adds View, search, zoom and More');
             // the page's "More" (the same for every view): closed by default, opens by click or for a non-default key
             const NB = window.NwayLineage._bar, m0 = NB.moreToggle(false), m1 = NB.moreToggle(true);
-            assert.deepStrictEqual([m0.btn.attrs['aria-expanded'], m0.btn.className === undefined ? m0.btn.attrs.class : m0.btn.className, m0.row.attrs.style.includes('display:none')], ['false', 'lin-btn', true], 'More starts closed, a .lin-btn');
+            assert.deepStrictEqual([m0.btn.attrs['aria-expanded'], m0.btn.className === undefined ? m0.btn.attrs.class : m0.btn.className, m0.row.attrs.style.includes('display:none')], ['false', 'ui-button sm', true], 'More starts closed, a .ui-button');
             assert.strictEqual(m1.btn.attrs['aria-expanded'], 'true'); assert.ok(m1.row.attrs.style.includes('display:flex'), 'starts open when asked to');
             assert.ok(/fa-chevron-down/.test(m0.btn.children[0].attrs.class) && /fa-chevron-up/.test(m1.btn.children[0].attrs.class), 'a chevron');
             m0.btn.ls.click[0]();
             assert.strictEqual(m0.btn.attrs['aria-expanded'], 'true'); assert.ok(m0.row.attrs.style.includes('display:flex'), 'a click opens the row'); assert.ok(/chevron-up/.test(m0.btn.children[0].attrs.class));
             const sw = NB.segSwitch('Reuse layer', 'tip', [[false, 'Off'], [true, 'On']], () => true, () => {});
-            assert.deepStrictEqual([sw.el.children[1].attrs.class, sw.el.children[1].attrs.role, sw.el.children[1].attrs['aria-label'], sw.el.children[1].children.map(b2 => [b2.tag, b2.attrs.type, b2.attrs['aria-pressed']])], ['lin-seg', 'group', 'Reuse layer', [['button', 'button', 'false'], ['button', 'button', 'true']]], 'the on/off switch is the lineage .lin-seg markup');
+            assert.deepStrictEqual([sw.el.children[1].attrs.class, sw.el.children[1].attrs.role, sw.el.children[1].attrs['aria-label'], sw.el.children[1].children.map(b2 => [b2.tag, b2.attrs.type, b2.attrs['aria-pressed']])], ['ui-seg sm', 'group', 'Reuse layer', [['button', 'button', 'false'], ['button', 'button', 'true']]], 'the on/off switch is the .ui-seg markup');
             // the same controls in every view, the picker in the table pickers' markup, the advanced keys that open More
             const ps = fs.readFileSync(__dirname + '/../bsimvis/app/static/js/nway_panel.js', 'utf8'), vv = fs.readFileSync(__dirname + '/../bsimvis/app/static/js/views/nway_lineage_view.js', 'utf8'), lin = fs.readFileSync(__dirname + '/../bsimvis/app/static/js/nway_lineage.js', 'utf8');
-            assert.ok(/NP\.prototype\._dd\.call\(\{ _tip: NP\.prototype\._tip \}, 'View'/.test(vv) && !/'aria-label': 'View'/.test(vv), 'the view picker is NwayPanel._dd, not a button group');
-            assert.ok(/<span class="nway-ctlwrap"><span class="nway-lbl">[^`]*<details class="nway-ddl"><summary>[^`]*<div class="nway-ddl-menu">/.test(ps), 'the markup _dd produces: .nway-ctlwrap > details.nway-ddl > .nway-ddl-menu');
+            assert.ok(/<span class="ui-seg sm" role="group" aria-label="View"[\s\S]{0,200}data-view="\$\{k\}" aria-pressed=/.test(vv) && /onTools: \(slot, chips\)/.test(vv) && /onTools\(xt, xc\)|this\.onTools\(/.test(ps), 'the view picker is a .ui-seg in the tab bar tools');
             assert.ok(/\['tree', 'Tree', 'fa-solid fa-sitemap'[^\]]*\],\s*\['tracks', 'Tracks', 'fa-solid fa-route'[^\]]*\],\s*\['ring', 'Ring', 'fa-solid fa-circle-nodes'/.test(vv) && !/\['split', 'Split'/.test(vv), 'the views with icons and tips; Split is the Table toggle, not a view');
             assert.ok(/if \(st\.lview === 'split'\) \{ st\.lview = 'tree'; st\.table = '1'; \}/.test(vv) && /const split = \(\) => st\.table === '1';/.test(vv), 'an old lview=split link opens the tree with the table');
-            assert.ok(/toolbar: \[viewPick, tableBtn, tfieldSel, status\]/.test(vv) && /more: \[layoutSel, rootSel\]/.test(vv) && /moreOpen: advanced\(\)/.test(vv), 'picker + status in view, layout and root behind More');
+            assert.ok(/replaceChildren\(viewPick, tfieldSel, tableBtn, status/.test(vv) && /more: \[layoutSel, rootSel\]/.test(vv) && /moreOpen: advanced\(\)/.test(vv), 'picker + status in the tab tools, layout and root behind More');
             assert.ok(/st\.layout !== 'tree' \|\| !!st\.root \|\| st\.rnest === '0' \|\| st\.rarc !== R\.ARC_DEFAULT \|\| st\.rlist === '1' \|\| st\.rtier === 'hide' \|\| st\.rbundle === '0'/.test(vv), 'a non-default advanced key opens More');
-            assert.ok(/tb\.append\(trackBox, legendBox, ringBox, birthBox, more\.btn, more\.row\)/.test(lin) && /more\.row\.append\(\.\.\.\(opts\.more \|\| \[\]\),[\s\S]*'Collapse deep'[\s\S]*'Expand all'[\s\S]*'100%'[\s\S]*'Selection'/.test(lin), 'Collapse deep, Expand all, 100% and Selection stay reachable behind More');
+            assert.ok(/tb\.append\(trackBox, ringBox, birthBox, zgrp, more\.btn, more\.row\)/.test(lin) && /legendHost\.append\(legendBox\)/.test(lin) && /more\.row\.append\(\.\.\.\(opts\.more \|\| \[\]\),[\s\S]*'Collapse deep'[\s\S]*'Expand all'[\s\S]*'100%'[\s\S]*'Selection'/.test(lin), 'Collapse deep, Expand all, 100% and Selection stay reachable behind More');
             assert.ok(/zbtn\('−'/.test(lin) && /zbtn\('\+'/.test(lin) && /zbtn\('Fit'/.test(lin) && !/zbtn\('100%'/.test(lin), 'zoom in view: − + Fit');
             assert.ok(/\(st\.view === 'tree' \|\| st\.view === 'births' \? reuseSlot : more\.row\)\.append\(reuse\.el\)/.test(lin), 'Reuse layer: in view for Tree and Births, behind More for Tracks and Split');
             const lst = segs.find(e => e.attrs['aria-label'] === 'Module list');

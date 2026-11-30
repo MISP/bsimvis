@@ -31,11 +31,6 @@
  "js/diff_queue.js": {
   "inline_hex": 6
  },
- "js/ext_intel.js": {
-  "legacy_button": 6,
-  "inline_card": 2,
-  "inline_hex": 2
- },
  "js/function_rename.js": {
   "inline_hex": 2
  },
@@ -52,7 +47,7 @@
   "inline_hex": 4
  },
  "js/nway_panel.js": {
-  "inline_hex": 4
+  "inline_hex": 2
  },
  "js/paging.js": {
   "legacy_button": 2
@@ -85,10 +80,6 @@
  "js/views/call_graph_view.js": {
   "inline_hex": 2
  },
- "js/views/cluster_detail_view.js": {
-  "inline_card": 6,
-  "inline_hex": 8
- },
  "js/views/collection_detail_view.js": {
   "legacy_button": 7,
   "inline_card": 9,
@@ -101,11 +92,6 @@
  "js/views/feature_view.js": {
   "inline_card": 2,
   "inline_hex": 2
- },
- "js/views/file_view.js": {
-  "legacy_button": 2,
-  "inline_card": 8,
-  "inline_hex": 7
  },
  "js/views/function_features_view.js": {
   "inline_card": 1,
@@ -120,9 +106,6 @@
   "legacy_button": 4,
   "inline_card": 1,
   "inline_hex": 2
- },
- "js/views/nway_view.js": {
-  "legacy_button": 3
  },
  "js/views/pool_detail_view.js": {
   "legacy_button": 6,

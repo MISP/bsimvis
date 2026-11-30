@@ -57,7 +57,7 @@ window.FunctionView = {
                     <i class="fa-solid fa-spinner fa-spin"></i> Loading Function Code...
                 </div>
                 <div id="function-content" style="display:none; flex:1; flex-direction:column; overflow:hidden; height:100%;">
-                    <div class="ui-page-head one-row" style="margin-bottom:10px;"><i class="fa-solid fa-code"></i><h2 id="function-page-name">Function</h2><span id="function-page-address" class="ui-muted mono"></span></div>
+                    <div class="ui-page-head one-row" style="margin-bottom:10px;"><i class="fa-solid fa-code"></i><h2 id="function-page-name" class="mono">Function</h2><span id="function-page-address" class="ui-muted mono"></span></div>
                     <div class="bsim-tabbar" id="function-view-tabs">
                         <button class="bsim-tab active" id="function-tab-btn-code" onclick="FunctionView.switchTab('code')">Code</button>
                         <button class="bsim-tab" id="function-tab-btn-overview" onclick="FunctionView.switchTab('overview')">Overview</button>
@@ -65,10 +65,18 @@ window.FunctionView = {
                         <button class="bsim-tab" id="function-tab-btn-callgraph" onclick="FunctionView.switchTab('callgraph')">Call Graph</button>
                         <button class="bsim-tab" id="function-tab-btn-cfg" onclick="FunctionView.switchTab('cfg')">CFG</button>
                         <button class="bsim-tab" id="function-tab-btn-strings" onclick="FunctionView.switchTab('strings')">Strings<span id="fn-str-count-wrap" style="display:none;"> (<span id="fn-str-count">0</span>)</span></button>
+                        <div class="ui-tools"><span class="ui-seg sm" id="fn-layout-seg" title="Function page layout"><button type="button" data-l="rail" onclick="FunctionView.setLayout('rail')">Rail</button><button type="button" data-l="overview" onclick="FunctionView.setLayout('overview')">Overview</button></span></div>
                     </div>
 
-                    <div id="function-panel-overview" class="function-view-panel" style="display:none; flex:1; overflow:auto;"><div id="meta-container"></div></div>
-                    <div id="function-panel-code" class="function-view-panel" style="display:flex; flex-direction:column; flex:1; overflow:hidden;">
+                    <div id="function-panel-overview" class="function-view-panel" style="display:none; flex:1; overflow:auto;">
+                        <div id="fn-ov" class="fn-ov" style="display:none;">
+                            <div id="fn-ov-stats"></div>
+                            <div id="fn-ov-cards" class="fn-cards"></div>
+                            <div class="ui-panel" style="padding:0;"><div class="ui-panel-head" style="padding:6px 10px;"><b>Code</b><span class="end"><button type="button" class="ui-button sm" id="fn-peek-grow" onclick="FunctionView.growPeek()">Full code</button><button type="button" class="ui-button sm" onclick="FunctionView.switchTab('code')">Open Code tab</button></span></div><div id="fn-ov-code" class="fn-peek" style="border:0; border-radius:0;"></div></div>
+                        </div>
+                        <details class="ui-panel" id="fn-ov-old" style="margin:10px 12px;"><summary>All metadata</summary><div id="meta-container"></div></details>
+                    </div>
+                    <div id="function-panel-code" class="function-view-panel" style="display:flex; flex-direction:row; flex:1; overflow:hidden;">
                         <div id="code-scroll" style="flex: 1; position: relative; overflow-y: auto; background: var(--card-bg);">
                             <div id="v-height" style="position: absolute; width: 1px; top: 0; left: 0; z-index: -1;"></div>
                             <div id="v-content" class="c-code-container" style="position: sticky; top: 0; width: 100%;"></div>
@@ -76,6 +84,7 @@ window.FunctionView = {
                                 <i class="fas fa-copy"></i>
                             </button>
                         </div>
+                        <aside id="fn-rail" class="fn-rail"></aside>
                     </div>
 
                     <div id="function-panel-cfg" class="function-view-panel" style="display:none; flex:1; overflow:auto; padding:6px;"></div>
@@ -245,7 +254,7 @@ window.FunctionView = {
             Breadcrumbs.setFilename(file_md5, data.meta?.file_name || 'File');
             Breadcrumbs.setFuncName(collection, file_md5, address, window.currentFuncName);
             Breadcrumbs.refresh();
-            document.getElementById('function-page-name').textContent = window.currentFuncName;
+            document.getElementById('function-page-name').innerHTML = FnFacts.sig(data.meta) || escapeHtml(window.currentFuncName);
             document.getElementById('function-page-address').textContent = `@ ${address}`;
 
             const loader = document.getElementById('function-loader');
@@ -268,6 +277,8 @@ window.FunctionView = {
                 await window.fetchTagMetadata(collection);
             }
             if (!this.vHeightEl) return; // destroyed while loading
+
+            this.fillFacts(data.meta);
 
             // Set virtual height
             this.vHeightEl.style.height = (this.funcRows.length * this.rowH) + 'px';
@@ -660,7 +671,56 @@ window.FunctionView = {
         tip.style.top = Math.max(4, Math.min(e.clientY + 14, innerHeight - r.height - 8)) + 'px';
     },
 
+    // Stats and cards for the rail and for the overview layout, built once per load.
+    fillFacts(m) {
+        const id = window.currentFuncId;
+        const cards = FnFacts.cards(m, id);
+        document.getElementById('fn-rail').innerHTML = FnFacts.stats(m) + cards;
+        document.getElementById('fn-ov-stats').innerHTML = FnFacts.stats(m);
+        document.getElementById('fn-ov-cards').innerHTML = cards;
+        this.applyLayout(true);
+    },
+
+    setLayout(l) {
+        if (window.setUIParam) window.setUIParam('fnLayout', l);
+        this.applyLayout(true);
+    },
+
+    // Rail: code with the facts beside it. Overview: facts first, the same code view mounted as a peek.
+    applyLayout(arrive) {
+        this.layout = (window.UIParams && UIParams.fnLayout === 'overview') ? 'overview' : 'rail';
+        document.querySelectorAll('#fn-layout-seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.l === this.layout));
+        const ov = this.layout === 'overview';
+        document.getElementById('fn-ov').style.display = ov ? 'flex' : 'none';
+        document.getElementById('fn-ov-old').open = !ov;
+        if (arrive && !/^#L/.test(location.hash)) this.switchTab(ov ? 'overview' : 'code');
+        else this.mountCode();
+    },
+
+    // The code view lives in the Code tab, or in the Overview's peek while that tab is open.
+    mountCode() {
+        const code = document.getElementById('code-scroll');
+        const rail = document.getElementById('fn-rail');
+        if (!code || !rail) return;
+        const peek = this.layout === 'overview' && this.curTab === 'overview';
+        const target = peek ? document.getElementById('fn-ov-code') : document.getElementById('function-panel-code');
+        rail.style.display = this.layout === 'rail' ? 'flex' : 'none';
+        if (code.parentNode !== target) {
+            const top = code.scrollTop;
+            if (peek) target.appendChild(code); else target.insertBefore(code, rail);
+            code.scrollTop = top;
+        }
+        this.onScroll();
+    },
+
+    growPeek() {
+        const tall = document.getElementById('fn-ov-code').classList.toggle('tall');
+        document.getElementById('fn-peek-grow').textContent = tall ? 'Collapse' : 'Full code';
+        this.onScroll();
+    },
+
     switchTab(tabId) {
+        this.curTab = tabId;
         document.querySelectorAll('#function-view-tabs .bsim-tab').forEach(btn => btn.classList.remove('active'));
         document.querySelectorAll('.function-view-panel').forEach(panel => panel.style.display = 'none');
 
@@ -670,6 +730,7 @@ window.FunctionView = {
         const panel = document.getElementById(`function-panel-${tabId}`);
         if (panel) panel.style.display = (tabId === 'code') ? 'flex' : 'block';
 
+        if (document.getElementById('fn-rail')) this.mountCode();
         // ponytail: no hash-routing for tabs here -- #L<line> hash is already owned by scrollToLine()
         if (tabId === 'neighbors') {
             this.loadNeighborsPanel();

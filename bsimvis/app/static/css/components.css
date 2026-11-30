@@ -470,3 +470,17 @@ body.ui-full [data-ui-full] .fa-compress { display: inline; }
 .fo-list a.fo-t:hover { text-decoration: underline; }
 .fo-list a.fo-str, .fo-list a.fo-str:visited { color: var(--text); }
 .fo-list a.fo-str:hover { color: var(--accent); }
+
+/* Function facts (FnFacts): code with a facts rail, overview with a code peek, A | B compare */
+.fn-rail { width: 300px; flex: none; display: flex; flex-direction: column; gap: 8px; overflow: auto; min-height: 0; padding: 0 0 0 10px; }
+.fn-rail .ui-stats { grid-template-columns: 1fr 1fr; }
+.fn-ov { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; }
+.fn-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; align-items: start; }
+.fn-peek { display: flex; flex-direction: column; height: 340px; min-height: 0; border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
+.fn-peek.tall { height: 72vh; }
+.fn-diffrow td { background: color-mix(in srgb, var(--warning) 14%, transparent); }
+#diff-code-row { display: contents; }
+#diff-code-row.railed { display: flex; flex: 1; min-height: 0; }
+#diff-code-row.railed > #bsim-scroll { min-width: 0; }
+#diff-code-row:not(.railed) > #diff-rail { display: none; }
+#diff-code-row.railed:has(> #bsim-scroll[style*="none"]) { display: none; }

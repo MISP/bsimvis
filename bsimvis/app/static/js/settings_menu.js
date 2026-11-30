@@ -8,6 +8,8 @@ window.UI_SETTINGS = [
     { id: 'colorByTag', label: 'Colour by tags', type: 'switch', tip: 'Tint rows with their top tag colour' },
     { id: 'useFloatingWindows', label: 'Floating windows', type: 'switch', tip: 'Open previews in movable windows' },
     { id: 'includeHeaders', label: 'Copy with headers', type: 'switch', tip: 'Table copies include the column names' },
+    { id: 'fnLayout', label: 'Function page', type: 'seg', options: [['rail', 'Rail'], ['overview', 'Overview']], tip: 'Code with a facts rail, or an overview with a code peek' },
+    { id: 'diffLayout', label: 'Diff page', type: 'seg', options: [['rail', 'Compare'], ['strip', 'Paired']], tip: 'Compare rail beside the code, or paired stats above it' },
     { id: 'pagingMode', label: 'Long lists', type: 'seg', options: [['page', 'Pages'], ['scroll', 'Scroll']] },
 ];
 

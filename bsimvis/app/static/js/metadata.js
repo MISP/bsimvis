@@ -117,6 +117,9 @@ return `<span class="relation-tag" onclick="event.stopPropagation(); ${clickJs};
     const callersHtml = renderRelationList(m['callers'], 'Callers', 'fa-right-to-bracket');
     const calleesHtml = renderRelationList(m['callees'], 'Callees', 'fa-right-from-bracket');
 
+    // FnFacts builds its own cards from these pieces.
+    if (options.parts) return { tagsHtml, fileTagsHtml, clustersHtml, callersHtml, calleesHtml, addr };
+
     // Action Buttons - Compact versions for header
     let headerActionsHtml = '';
     

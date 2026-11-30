@@ -318,3 +318,9 @@ anonymous = false
 anonymous_role = "none"
 # A first upload into a collection nobody owns makes the uploader its owner.
 create_collections = true
+
+[logging]
+dir = "data/logs"       # access.log (every request) and audit.log (security events)
+access = true
+max_mb = 50             # per file before rotating
+backups = 10            # access.log; audit.log keeps 5x as many

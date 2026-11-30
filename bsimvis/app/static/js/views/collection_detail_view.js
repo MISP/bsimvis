@@ -525,7 +525,7 @@ window.CollectionDetailView = {
         if (!acc || !me || !me.auth) return;  // sign-in off: nothing to show
         const slot = document.getElementById('coll-tlp-slot');
         if (slot) slot.innerHTML = tlpChip(acc.tlp, true);
-        this._access = { name, tlp: acc.tlp, role: acc.role, acl: { ...(acc.acl || {}) }, err: '', defaultRole: me.default_role || 'read' };
+        this._access = { name, tlp: acc.tlp, role: acc.role, acl: { ...(acc.acl || {}) }, err: '', defaultRole: me.default_role || 'read', anonOn: !!me.anonymous_on, anonRole: me.anonymous_role || 'none' };
         this._drawAccess();
     },
 
@@ -536,8 +536,9 @@ window.CollectionDetailView = {
         const owner = a.role === 'owner';
         const roles = ['none', 'read', 'annotate', 'write', 'owner'];
         const tlpC = { clear: 'var(--dim)', green: 'var(--ok)', amber: 'var(--warning)', red: 'var(--danger)' };
-        const roleSel = (u, r) => `<select aria-label="Role of ${escapeAttr(u)}" data-u="${escapeAttr(u)}" onchange="collectionAccessEdit('role', this.dataset.u, this.value)">${u === '*' ? `<option value="" ${r ? '' : 'selected'}>default (${escapeHtml(a.defaultRole)})</option>` : ''}${roles.map(x => `<option ${x === r ? 'selected' : ''}>${x}</option>`).join('')}</select>`;
-        const users = Object.keys(a.acl).filter(u => u !== '*').sort();
+        const anon = u => u === 'anonymous';
+        const roleSel = (u, r) => `<select aria-label="Role of ${escapeAttr(u)}" data-u="${escapeAttr(u)}" onchange="collectionAccessEdit('role', this.dataset.u, this.value)">${u === '*' ? `<option value="" ${r ? '' : 'selected'}>default (${escapeHtml(a.defaultRole)})</option>` : ''}${anon(u) ? `<option value="" ${r ? '' : 'selected'}>default (${['clear', 'green'].includes(a.tlp) ? escapeHtml(a.anonRole) : 'none'})</option>` : ''}${(anon(u) ? ['none', 'read'] : roles).map(x => `<option ${x === r ? 'selected' : ''}>${x}</option>`).join('')}</select>`;
+        const users = Object.keys(a.acl).filter(u => u !== '*' && !anon(u)).sort();
         const row = (u, label, removable) => `<tr><td><span class="who"><span class="ui-avatar">${escapeHtml(u === '*' ? '*' : u.slice(0, 1).toUpperCase())}</span>${label}</span></td>
             <td>${roleSel(u, a.acl[u] || '')}</td>
             <td class="act">${removable ? `<button class="ui-button sm icon ghost" data-u="${escapeAttr(u)}" title="Remove ${escapeAttr(u)}" onclick="collectionAccessEdit('remove', this.dataset.u)"><i class="fa-solid fa-xmark"></i></button>` : ''}</td></tr>`;
@@ -550,6 +551,7 @@ window.CollectionDetailView = {
                 <span class="ui-seg" style="width:max-content">${['clear', 'green', 'amber', 'red'].map(t => `<button type="button" style="--c:${tlpC[t]}" aria-pressed="${t === a.tlp}" onclick="collectionAccessEdit('tlp', '${t}')">${t.toUpperCase()}</button>`).join('')}</span></div>
             <div class="ui-scroll"><table class="ui-table compact"><thead><tr><th>Who</th><th>Role</th><th class="act"></th></tr></thead><tbody>
                 ${row('*', 'Everyone signed in', false)}
+                ${a.anonOn ? row('anonymous', 'Not signed in', false) : ''}
                 ${users.map(u => row(u, escapeHtml(u), true)).join('')}
             </tbody></table></div>
             <form class="ui-row" onsubmit="event.preventDefault(); collectionAccessEdit('add', this.u.value.trim(), this.r.value)">

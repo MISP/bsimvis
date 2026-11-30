@@ -32,6 +32,10 @@ window.SettingsMenu = {
     _account(me) {
         const local = me.mode === 'local';
         const name = me.user || '';
+        if (me.anonymous) {
+            return `<div class="menu-who"><span class="ui-avatar">?</span><div><b>Not signed in</b><div class="ui-muted">Read only</div></div></div>
+            ${local ? '<a href="/login"><i class="fa-solid fa-right-to-bracket"></i> Sign in</a>' : ''}<hr>`;
+        }
         return `<div class="menu-who"><span class="ui-avatar">${escapeHtml(name.slice(0, 1).toUpperCase())}</span>
                 <div><b>${escapeHtml(name)}</b><div class="ui-muted">${local ? 'Local account' : 'Signed in by proxy'}</div></div>
                 ${me.admin ? '<span class="ui-chip role end" style="margin-left:auto">admin</span>' : ''}</div>

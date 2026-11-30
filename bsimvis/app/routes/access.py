@@ -12,6 +12,9 @@ def get_me():
         "admin": acc.is_admin(user),
         "mode": acc.mode(),
         "default_role": acc.config_service.get("auth.default_role", "read"),
+        "anonymous": user == acc.ANON,
+        "anonymous_on": acc.anon_on(),
+        "anonymous_role": acc.config_service.get("auth.anonymous_role", "none"),
     }
 
 

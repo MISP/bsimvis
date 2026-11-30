@@ -12,6 +12,11 @@ A collection carries `tlp` and `acl` (JSON `{user: role, "*": role}`) in its
 else `*`, else `[auth] default_role`. TLP:RED skips the last two: only users
 named in the acl see it. A pool gives the lowest role over its members.
 
+`[auth] anonymous = true` lets a caller with no session / header in as the
+read-only `anonymous` user. Its role is the acl's `anonymous` entry, else
+`[auth] anonymous_role` on a clear / green collection (none elsewhere); never `*`
+or `default_role`, never above read, never an LLM / YARA / scan route.
+
 Roles, lowest first: none < read < annotate (notes, tags, renames, LLM) <
 write (uploads, builds, clears) < owner (edits the acl). Admins own everything.
 """
@@ -30,6 +35,10 @@ TLPS = ("clear", "green", "amber", "red")
 # A hash may leave the instance (MalwareBazaar / MWDB) only at these levels.
 EXT_TLPS = ("clear", "green")
 LOCAL_USER = "local"
+ANON = "anonymous"  # reserved in user_service; the key in an acl too
+ANON_ROLES = ("none", "read")
+# No anonymous caller reaches these, whatever the method.
+ANON_DENY = ("/api/llm/", "/api/yara/", "/api/scan", "/api/notes/rename/suggest")
 
 _META = "global:collection:{coll}:meta"
 
@@ -46,8 +55,14 @@ def mode():
     return "local" if config_service.get("auth.mode", "header") == "local" else "header"
 
 
+def anon_on():
+    return enabled() and bool(config_service.get("auth.anonymous", False))
+
+
 def is_admin(user):
     """`None` is in-process code with no caller (worker, MCP, cache refresh thread)."""
+    if user == ANON:
+        return False
     if (
         user is None
         or not enabled()
@@ -99,6 +114,7 @@ def set_access(coll, tlp=None, acl=None, r=None):
         fields["tlp"] = tlp
     if acl is not None:
         bad = [u for u, role in acl.items() if role not in ROLES or not u]
+        bad += [u for u in [ANON] if acl.get(u, "none") not in ANON_ROLES]
         if bad:
             raise ValueError(f"bad acl entries: {bad}")
         fields["acl"] = json.dumps(acl, sort_keys=True)
@@ -134,15 +150,22 @@ def role(user, coll, r=None):
     """The user's role on a collection or pool namespace."""
     if is_admin(user):
         return "owner"
+    if user == ANON and not anon_on():
+        return "none"
     r = r or get_redis()
     colls, pool_id = split_scope(coll)
     if colls is None:
         colls = _pool_members(pool_id, r)
         if not colls:
-            return "read"
+            return "none" if user == ANON else "read"
         return min((role(user, c, r) for c in colls), key=rank)
     acc = get_access(colls[0], r)
     acl = acc["acl"]
+    if user == ANON:
+        got = acl.get(ANON)
+        if got is None and acc["tlp"] in EXT_TLPS:
+            got = config_service.get("auth.anonymous_role", "none")
+        return got if got in ANON_ROLES else "none"
     if user in acl:
         return acl[user]
     if acc["tlp"] == "red":
@@ -325,6 +348,8 @@ def check(user, method, path, scopes, known, r=None):
     if is_admin(user):
         return None
     need = need_for(method, path)
+    if user == ANON and (need != "read" or _match(path, ANON_DENY)):
+        return 401, "sign in"
     if not scopes and _match(path, MAIN_DEFAULT):
         scopes = {"main"}
     if not scopes:
@@ -387,6 +412,8 @@ def _local_user():
     user = session_user()
     if user or path in PUBLIC_API:
         return user or "", None
+    if anon_on():
+        return ANON, None
     if api:
         return "", ({"error": "not signed in"}, 401, {"X-Login": "/login"})
     # A page (no file extension) goes to the login form; assets stay public.
@@ -409,6 +436,8 @@ def check_request():
     else:
         header = config_service.get("auth.user_header", "X-Forwarded-User")
         user = (request.headers.get(header) or "").strip()
+        if not user and anon_on():
+            user = ANON
         if not user:
             if request.path.startswith("/api"):
                 return {"error": "not signed in"}, 401
@@ -443,6 +472,8 @@ def check_request():
     denied = check(user, request.method, request.path, scopes, known, r)
     if denied:
         status, msg = denied
+        if status == 401 and mode() == "local":  # the UI offers a sign-in dialog
+            return {"error": msg}, 401, {"X-Login-Prompt": "1"}
         return {"error": msg}, status
     return None
 
@@ -520,6 +551,26 @@ def demo():
         == 403
     )
     assert readable("alice", ["shared", "secret", "other"], r) == ["shared", "other"]
+    # Anonymous: opt-in, read only, clear / green by default, never via `*`.
+    cfg["auth"].update(anonymous=True, anonymous_role="read")
+    set_access("pub", tlp="clear", acl={"*": "write"}, r=r)
+    set_access("amb", tlp="amber", acl={"*": "write"}, r=r)
+    set_access("opn", tlp="amber", acl={ANON: "read"}, r=r)
+    assert role(ANON, "pub", r) == "read"
+    assert role(ANON, "amb", r) == "none" and role(ANON, "opn", r) == "read"
+    assert role(ANON, "global:pool:p1", r) == "none"
+    assert readable(ANON, ["pub", "amb", "opn"], r) == ["pub", "opn"]
+    assert check(ANON, "GET", "/api/function/search", {"pub"}, known, r) is None
+    assert check(ANON, "POST", "/api/notes/add", {"pub"}, known, r)[0] == 401
+    assert check(ANON, "POST", "/api/llm/chat", set(), known, r)[0] == 401
+    assert check(ANON, "GET", "/api/function/search", {"amb"}, known, r)[0] == 404
+    try:
+        set_access("pub", acl={ANON: "write"}, r=r)
+        raise SystemExit("anonymous write accepted")
+    except ValueError:
+        pass
+    cfg["auth"]["anonymous"] = False
+    assert role(ANON, "pub", r) == "none"
     print("access_service: ok")
 
 

@@ -141,7 +141,7 @@ Analyst output is shared, with authors: notes carry `author` and are changed onl
 it or a writer; user tags record their adder in `{coll}:tag_by` and annotate users
 remove only their own; the shared `user_name` belongs to `user_name_by`: anyone else
 below write gets a personal name in `user_names[user]` (shown to them as `my_name`).
-External lookups refuse any TLP but clear / green, admins included. Self-check:
+External lookups on any TLP but clear / green need `confirm_tlp` (the UI warning dialog accepted), admins included. Self-check:
 `uv run python -I bsimvis/app/services/access_service.py`.
 
 ## External intel

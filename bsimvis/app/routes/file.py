@@ -1464,7 +1464,14 @@ def ext_intel_lookup(file_md5):
     if not found:
         return {"error": "File not found"}, 404
     try:
-        card = ext.lookup(get_redis(), collection, file_md5, source, found[1])
+        card = ext.lookup(
+            get_redis(),
+            collection,
+            file_md5,
+            source,
+            found[1],
+            confirmed=bool(data.get("confirm_tlp")),
+        )
     except PermissionError as e:
         return {"error": str(e)}, 403
     except RuntimeError as e:
@@ -1505,7 +1512,7 @@ def ext_intel_bulk():
     from bsimvis.app.services import access_service
 
     tlp = access_service.get_access(collection)["tlp"]
-    if tlp not in access_service.EXT_TLPS:
+    if tlp not in access_service.EXT_TLPS and not data.get("confirm_tlp"):
         return {"error": f"{collection} is TLP:{tlp.upper()}, hashes stay here"}, 403
     job_id = job_service.create_job(
         JobType.EXT_LOOKUP,
@@ -1514,6 +1521,7 @@ def ext_intel_bulk():
             "md5s": md5s,
             "sources": sources,
             "import_tags": bool(data.get("import_tags")),
+            "confirm_tlp": bool(data.get("confirm_tlp")),
         },
     )
     return {"status": "processing", "job_id": job_id, "sources": sources}

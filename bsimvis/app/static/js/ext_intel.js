@@ -56,8 +56,8 @@ window.ExtIntel = (() => {
 
     // TLP:AMBER / RED: a click on an outbound site link asks first (the browser sends the hash out).
     const WARN = {
-        red: 'TLP:RED: this sample must not leave the instance. Opening the site discloses its hash to a third party, and it cannot be taken back.',
-        amber: 'TLP:AMBER: sharing is limited to your organisation. Opening the site discloses this sample\'s hash to a third party.',
+        red: 'TLP:RED: this sample must not leave the instance. Continuing discloses its hash to a third party, and it cannot be taken back.',
+        amber: 'TLP:AMBER: sharing is limited to your organisation. Continuing discloses this sample\'s hash to a third party.',
     };
     const tlpOf = async (coll) => {
         try {
@@ -74,7 +74,7 @@ window.ExtIntel = (() => {
                 <div class="ui-notice ${tlp === 'red' ? 'error' : 'warn'}"><i class="fa-solid fa-triangle-exclamation"></i><div>${escapeHtml(WARN[tlp])}</div></div>
                 <div class="ui-row" style="justify-content:flex-end; gap:8px;">
                     <button type="submit" value="no" class="ui-button" autofocus>Cancel</button>
-                    <button type="submit" value="yes" class="ui-button ${tlp === 'red' ? 'danger' : ''}">Open ${escapeHtml(site)}</button>
+                    <button type="submit" value="yes" class="ui-button ${tlp === 'red' ? 'danger' : ''}">Send hash</button>
                 </div></form>`;
             d.onclose = () => { resolve(d.returnValue === 'yes'); d.remove(); };
             document.body.appendChild(d);
@@ -311,9 +311,11 @@ window.ExtIntel = (() => {
         };
         const post = async (what, b) => {
             const source = b.dataset.extLookup || b.dataset.extImport;
+            if (what === 'lookup' && !await guard(collection, NAMES[source])) return;
             busy(b);
             try {
                 const body = { collection, source };
+                if (what === 'lookup') body.confirm_tlp = true; // guard() already asked for AMBER / RED
                 if (what === 'import') body.tags = [...picks[source]];
                 const res = await fetch(`${api}/${what}`, {
                     method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -348,7 +350,7 @@ window.ExtIntel = (() => {
         const importTags = window.confirm('Also import the tags found as mb:<tag> / mwdb:<tag>?');
         const r = await fetch('/api/file/ext/lookup_bulk', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ collection, md5s, sources: ['mb', 'mwdb'], import_tags: importTags }),
+            body: JSON.stringify({ collection, md5s, sources: ['mb', 'mwdb'], import_tags: importTags, confirm_tlp: true }),
         });
         const j = await r.json();
         window.showToast?.(r.ok ? `Lookup job queued: ${md5s.length} files on ${j.sources.join(', ')}` : (j.error || 'Failed'), r.ok ? 'success' : 'error');

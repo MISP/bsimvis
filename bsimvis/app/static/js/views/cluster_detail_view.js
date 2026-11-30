@@ -279,6 +279,7 @@ window.ClusterDetailView = {
                             <div class="ui-pane-head"><span class="ui-section-head">Hierarchy</span>
                                 <span class="end"><button type="button" class="ui-button sm icon ghost" onclick="ClusterDetailView.collapseTreeAll()" title="Collapse back to this cluster"><i class="fa-solid fa-compress"></i></button>${UI.Pane.toggleBtn('cluster-members')}</span></div>
                             <div id="cluster-tree" class="bsim-tree"></div>
+                        <div id="cluster-history" hidden></div>
                         </aside>
                     <div id="cluster-panes">
                 <div id="cluster-tab-members" class="cluster-tab" hidden>
@@ -558,11 +559,14 @@ window.ClusterDetailView = {
         const el = document.getElementById('cluster-inherit');
         if (!el || !c.cluster_uuid) return;
         el.innerHTML = '';
-        let items = [];
+        let data = {};
         try {
-            items = (await (await fetch(`/api/bin_cluster/history?${this.historyQs({ uuid: c.cluster_uuid })}`)).json()).inherited || [];
+            data = await (await fetch(`/api/bin_cluster/history?${this.historyQs({ uuid: c.cluster_uuid })}`)).json();
         } catch (e) { return; }
-        if (c.cluster_uuid !== this.selectedClusterUuid || !items.length) return;
+        if (c.cluster_uuid !== this.selectedClusterUuid) return;
+        this.renderHistory(c, data.predecessors || []);
+        const items = data.inherited || [];
+        if (!items.length) return;
         const ctx = { axis: this.axis, node_type: this.nodeType || 'file' };
         this._inheritCtx = ctx;
         const share = it => {
@@ -583,6 +587,28 @@ window.ClusterDetailView = {
                     </span>
                 </div>`).join('')}
             </div></div>`;
+    },
+
+    /** History, under the hierarchy: the retired clusters this one descends from, each a link, with its other successors. */
+    renderHistory(c, preds) {
+        const el = document.getElementById('cluster-history');
+        if (!el || !this.isBinary) return;
+        el.hidden = false;
+        const day = ms => (ms ? new Date(Number(ms)).toISOString().slice(0, 10) : '');
+        const KIND = { reshaped: ['fa-rotate', 'Reshaped from'], merged: ['fa-code-merge', 'Merged in'], split: ['fa-code-branch', 'Split from'] };
+        const link = (u, label, tip) => `<a href="${escapeAttr(this.clusterHref(u, this.axis, this.nodeType))}" class="ui-link mono" title="${escapeAttr(tip || u)}" onclick="Nav.openPath(this.href, event); return false;">${escapeHtml(label)}</a>`;
+        const rows = preds.slice(0, 6).map(p => {
+            const [ico, lab] = KIND[p.kind] || ['fa-clock-rotate-left', p.kind || 'Changed'];
+            const mine = (p.successors || []).find(x => x.uuid === c.cluster_uuid) || {};
+            const others = (p.successors || []).filter(x => x.uuid !== c.cluster_uuid).slice(0, 3);
+            return `<li class="cl-hist-item">
+                <div class="h"><i class="fa-solid ${ico}"></i><b>${lab}</b><span class="ui-muted">${escapeHtml(day(p.retired_at || p.at))}</span></div>
+                <div>${link(p.uuid, p.name || UI.shortId(p.uuid), `${p.name || ''} ${p.uuid}`.trim())} <span class="ui-muted">${Number(p.size || 0).toLocaleString()} files</span>${p.has_data ? ' <span class="ui-chip sq" title="It had tags, notes or a name">data</span>' : ''}</div>
+                ${mine.share != null ? `<div class="ui-muted">${Math.round(mine.share * 100)}% of its files are here</div>` : ''}
+                ${others.length ? `<div class="ui-muted">also in ${others.map(x => `${link(x.uuid, UI.shortId(x.uuid))} (${Number(x.size || 0).toLocaleString()})`).join(', ')}</div>` : ''}
+            </li>`;
+        }).join('');
+        el.innerHTML = `<div class="ui-section-head">History</div>${rows ? `<ul class="cl-hist">${rows}</ul>${preds.length > 6 ? `<div class="ui-muted">+${preds.length - 6} more</div>` : ''}` : '<div class="ui-muted">No rebuild has changed this cluster.</div>'}`;
     },
 
     /** Keep the head's note button in step with the shared notes panel. */

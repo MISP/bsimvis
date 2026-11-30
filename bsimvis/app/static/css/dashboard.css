@@ -4295,3 +4295,12 @@ body.ui-full #cluster-header { display: none; }
 .cl-mainfile { font-size: 0.78rem; color: var(--dim); display: flex; gap: 6px 14px; flex-wrap: wrap; align-items: baseline; }
 .cl-mainfile b { color: var(--accent); font-weight: 600; }
 @media (max-width: 900px) { .cl-scorerow { grid-template-columns: minmax(0, 1fr); } }
+
+/* ── Cluster pane: History under the hierarchy ── */
+#cluster-history { padding: 10px; border-top: 1px solid var(--border); font-size: 0.78rem; display: flex; flex-direction: column; gap: 8px; }
+#cluster-history .ui-section-head { margin: 0; }
+.cl-hist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.cl-hist-item { border-left: 2px solid var(--border); padding-left: 8px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cl-hist-item .h { display: flex; gap: 6px; align-items: center; }
+.cl-hist-item .h i { color: var(--accent); font-size: 0.7rem; }
+.cl-hist-item a { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }

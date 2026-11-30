@@ -30,17 +30,15 @@
 
     const CSS = `
 .cov { display:flex; flex-direction:column; gap:14px; padding-bottom:20px; }
-.cov-A { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; align-items:start; }
-.cov-main, .cov-rail { display:flex; flex-direction:column; gap:12px; min-width:0; }
-.cov-dists { display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:12px 18px; }
-.cov-rail .cov-dists { grid-template-columns:minmax(0,1fr); }
-@media (min-width:1250px) {
-  .cov-A { grid-template-columns:minmax(0,1fr) 320px; }
-  .cov-main .cov-c-mem .cov-list { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); column-gap:16px; }
-}
+.cov-eq { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; align-items:stretch; }
+.cov-eq > .ui-panel { height:100%; }
+.cov-foot { margin-top:auto; padding-top:4px; display:flex; gap:6px; flex-wrap:wrap; }
+.cov-dists { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
+@media (min-width:900px) { .cov-eq.e2, .cov-eq.e3, .cov-eq.e4 { grid-template-columns:repeat(2, minmax(0,1fr)); } .cov-eq.e3 { grid-template-columns:repeat(3, minmax(0,1fr)); } }
+@media (min-width:1500px) { .cov-eq.e4 { grid-template-columns:repeat(4, minmax(0,1fr)); } }
 .cov-duo { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; align-items:start; }
 @media (min-width:1500px) { .cov-duo { grid-template-columns:minmax(0,1fr) minmax(0,1fr); } .cov-duo > .cov-card, .cov-duo > .ui-panel { grid-column:2; grid-row:1; position:sticky; top:8px; } .cov-duo > #cov-lanes { grid-column:1; grid-row:1; } .cov-duo .cov-lin { height:480px; } }
-.cov-lin { height:300px; border:1px solid var(--border); border-radius:8px; overflow:hidden; display:flex; flex-direction:column; }
+.cov-lin { flex:1; min-height:300px; border:1px solid var(--border); border-radius:8px; overflow:hidden; display:flex; flex-direction:column; }
 .cov-lin .lin-root { flex:1; min-height:0; }
 .cov-lin svg, .cov-lin canvas { cursor:pointer; }
 .cov-lin .lin-tb, .cov-lin .lin-glist { display:none; }
@@ -157,6 +155,7 @@
         <span class="ui-ico" style="--c:${color}"><i class="${icon}"></i></span><b>${name}</b>
         ${info ? `<details class="ui-info"><summary aria-label="About ${escapeAttr(name)}">i</summary><div>${escapeHtml(info)}</div></details>` : ''}${right || ''}
         ${end ? `<span class="end">${end}</span>` : ''}</div>`;
+    const foot = h => `<div class="cov-foot">${h}</div>`;
     const btn = (icon, color, label, js, tip) => `<button type="button" class="ui-button sm" ${tip ? `title="${escapeAttr(tip)}"` : ''} ${go(js)}><i class="${icon}"></i> ${escapeHtml(label)}</button>`;
     // Core / partial / unique share bar.
     const meter = parts => {
@@ -198,8 +197,9 @@
         }).join('');
         const more = [total > Math.min(MEMBERS, files.length) ? `+${num(total - Math.min(MEMBERS, files.length))} more` : '', kids ? `${num(kids)} sub-cluster${kids > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ');
         return `<div class="ui-panel cov-c-mem">
-            ${title('fa-solid fa-users', 'var(--accent)', 'Members', 'Every file of this cluster and its sub-clusters. ★ is the main file, the most central one.', `<span class="cov-big">${num(total)}<small>files</small></span>`, btn('fa-solid fa-list', '', 'All', "ClusterDetailView.switchTab('members')", 'All members'))}
+            ${title('fa-solid fa-users', 'var(--accent)', 'Members', 'Every file of this cluster and its sub-clusters. ★ is the main file, the most central one.', `<span class="cov-big">${num(total)}<small>files</small></span>`)}
             <div class="cov-list">${rows || '<div class="dim">No members listed.</div>'}${more ? `<div class="cov-more">${more}</div>` : ''}</div>
+            ${foot(btn('fa-solid fa-list', '', 'All members', "ClusterDetailView.switchTab('members')"))}
         </div>`;
     }
 
@@ -232,10 +232,11 @@
         const fpm = s.min === undefined ? '' : `<div class="cov-fpm"><span title="Functions per member"><i class="fa-solid fa-list-ol"></i> ${[['min', s.min], ['avg', s.avg], ['max', s.max]].map(([l, x]) => `${l} <b>${num(Math.round(x))}</b>`).join(' · ')}</span></div>`;
         const archs = (c.architecture_distribution || []).length;
         return `<div class="ui-panel cov-c-meta">
-            ${title('fa-solid fa-chart-pie', 'var(--info)', 'Metadata', 'How the member files split by architecture, format and upload batch, and the tags most of them carry.', archs ? `<span class="cov-big">${num(archs)}<small>arch${archs > 1 ? 's' : ''}</small></span>` : '', btn('fa-solid fa-chart-pie', '', 'All', "ClusterDetailView.switchTab('metadata')", 'All distributions'))}
+            ${title('fa-solid fa-chart-pie', 'var(--info)', 'Metadata', 'How the member files split by architecture, format and upload batch, and the tags most of them carry.', archs ? `<span class="cov-big">${num(archs)}<small>arch${archs > 1 ? 's' : ''}</small></span>` : '')}
             ${rows ? `<div class="cov-dists">${rows}</div>` : `<div class="ui-muted" title="A cluster below the configured min_cohesion reports none.">No distributions stored.</div>`}
             ${fpm}
             ${tags.length ? `<div class="cov-chips">${tags.map((t, i) => `<span class="ui-chip" style="--c:${escapeAttr(metadataColor(t, i, 'tag_id'))}" title="${escapeAttr(t.tag_id)}">${escapeHtml(t.tag_id)} <span class="dim">${metadataPercent(t).toFixed(0)}%</span></span>`).join('')}</div>` : ''}
+            ${foot(btn('fa-solid fa-chart-pie', '', 'All distributions', "ClusterDetailView.switchTab('metadata')"))}
         </div>`;
     }
 
@@ -281,6 +282,7 @@
         return `<div class="cov-tl">${timelineChart(t)}</div>${facts ? `<div class="cov-fpm cov-tl-facts">${facts}</div>` : ''}`;
     }
 
+    const hasDates = c => Object.keys(TL).some(f => (c.timeline || {})[f]);
     function timelineCard(v, c) {
         tlCluster = c;
         const tl = c.timeline || {};
@@ -297,8 +299,9 @@
     // ---- Functions: N-way counts and the biggest lanes ----
     function functionsCard(c) {
         return `<div class="ui-panel cov-c-fn">
-            ${title(LOOK.all[0], LOOK.all[1], 'Functions', 'Code functions aligned across the member files. Core: in every file. Partial: in some. Unique: in one file only.', `<span class="cov-big" id="cov-fn-total"></span>`, btn(LOOK.all[0], '', 'N-way table', "ClusterOverview.openFunctions({ tab: 'all' })"))}
+            ${title(LOOK.all[0], LOOK.all[1], 'Functions', 'Code functions aligned across the member files. Core: in every file. Partial: in some. Unique: in one file only.', `<span class="cov-big" id="cov-fn-total"></span>`)}
             <div id="cov-fn-body" style="display:flex; flex-direction:column; gap:10px;">${spin(`Aligning functions across ${num(c.count)} files…`)}</div>
+            ${foot(btn(LOOK.all[0], '', 'N-way table', "ClusterOverview.openFunctions({ tab: 'all' })"))}
         </div>`;
     }
 
@@ -548,17 +551,6 @@
     // The table opens on file columns too: over twin columns the same lane has another mask.
     const laneTrack = mask => window.NwayGroups.trackKey(null, `lane:${mask}`, i => (cur.cols[i].base != null ? cur.cols[i].base : i));
 
-    // ---- Cohesion: the axis score card, then the other axes ----
-    function cohesionCard(v, c) {
-        if (c.cohesion_score == null || !window.binSimScoreCards) return '';
-        const key = v.axisKey();
-        return `<div class="ui-panel cov-c-coh">
-            ${title('fa-solid fa-bullseye', 'var(--ok)', 'Cohesion', 'How similar the member files are to each other, on the score axis this cluster was built on; the table gives the other axes.')}
-            ${binSimScoreCards({ [key]: c.cohesion_score }, key)}
-            ${v.renderSecondaryAxes(c)}
-        </div>`;
-    }
-
     window.ClusterOverview = {
         ensureCss: css, // the cov-* cards, reused by the collection overview
         render(el, v) {
@@ -568,13 +560,10 @@
             cur = null;
             const fn = v.hasFunctionsTab();
             el.innerHTML = `<div class="cov">
-                ${v.renderStats(c)}
-                <div class="cov-A">
-                    <div class="cov-main">${fn ? functionsCard(c) : ''}${membersCard(v, c)}
-                        ${fn ? `<div class="cov-duo">${lineageCard()}<div id="cov-lanes" style="display:flex; flex-direction:column; gap:14px; min-width:0;"></div></div>
-                        <div id="cov-map" style="display:flex; flex-direction:column; gap:14px;"></div>` : ''}</div>
-                    <aside class="cov-rail">${cohesionCard(v, c)}${metadataCard(c)}${timelineCard(v, c)}</aside>
-                </div>
+                ${v.renderScoreRow(c)}
+                <div class="cov-eq ${fn ? (hasDates(c) ? 'e4' : 'e3') : (hasDates(c) ? 'e3' : 'e2')}">${membersCard(v, c)}${metadataCard(c)}${hasDates(c) ? timelineCard(v, c) : ''}${fn ? functionsCard(c) : ''}</div>
+                ${fn ? `<div class="cov-eq e2"><div id="cov-lanes" style="display:flex; flex-direction:column; gap:14px; min-width:0;"></div>${lineageCard()}</div>
+                <div id="cov-map" style="display:flex; flex-direction:column; gap:14px;"></div>` : ''}
             </div>`;
             if (linInst) { linInst.destroy(); linInst = null; }
             if (fn) loadLanes(el, v, c).then(() => loadLineage(el, v, c)); // after lanes: same /nway build, so it hits the cache instead of racing it

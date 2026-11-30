@@ -900,6 +900,25 @@ window.ClusterDetailView = {
         return rows ? `<table class="ui-table compact" title="Cohesion on the other axes"><tbody>${rows}</tbody></table>` : '';
     },
 
+    /** Top of the Overview: the score tile (the axis this cluster was built on, in its colour, the other axes beside it),
+     *  the key figures, and the main file as one line. */
+    renderScoreRow(c) {
+        const look = this.axisLook(), types = window.BinSimScoreTypes || {};
+        const stat = (label, value, title = '') => `<div class="ui-stat"${title ? ` title="${escapeAttr(title)}"` : ''}><b>${value}</b><span>${label}</span></div>`;
+        let tile = '';
+        if (c.cohesion_score != null && look) {
+            const oth = Object.entries(c.cohesion_axes || {})
+                .filter(([ax]) => ax !== this.axis && types[ax === 'overall' ? 'score' : `score_${ax}`])
+                .sort((a, b) => b[1] - a[1])
+                .map(([ax, v]) => { const t = types[ax === 'overall' ? 'score' : `score_${ax}`]; return `<span style="--cc:${t.color}" title="${escapeAttr(t.label)} cohesion"><i class="${t.icon}"></i>${escapeHtml(t.label)} ${(v * 100).toFixed(0)}%</span>`; }).join('');
+            tile = `<div class="cl-score" style="--c:${look.color}" title="How alike the files are on the ${escapeAttr(look.label)} score"><span class="lab"><i class="${look.icon}"></i> ${escapeHtml(look.label.toUpperCase())}</span><span class="num">${(c.cohesion_score * 100).toFixed(1)}%</span>${oth ? `<div class="oth">${oth}</div>` : ''}</div>`;
+        }
+        const fresh = c.timeline && c.new_members != null ? stat('New in 30 d', `+${Number(c.new_members).toLocaleString()}`, 'Members uploaded in the last 30 days') : '';
+        return `<div class="cl-scorerow">${tile}<div class="ui-panel cl-statcard"><div class="ui-stats">
+            ${stat('Members', Number(c.count || 0).toLocaleString())}${stat('Stability', Number(c.avg_stability || 0).toFixed(2))}${stat('Avg features', Number(c.avg_features || 0).toFixed(0))}${fresh}</div>
+            <div class="cl-mainfile" id="cluster-medoid-ctl"></div></div></div>`;
+    },
+
     /** The key figures, once, at the top of the first tab (Overview, or Medoid for function clusters). */
     renderStats(c) {
         const stat = (label, value, cls = '', title = '', hue = '') => `<div class="ui-stat ${cls}"${title ? ` title="${escapeAttr(title)}"` : ''}${hue ? ` style="--c:${hue}"` : ''}><b>${value}</b><span>${label}</span></div>`;
@@ -912,7 +931,6 @@ window.ClusterDetailView = {
             ${stat('Stability', Number(c.avg_stability || 0).toFixed(2))}
             ${stat('Avg features', Number(c.avg_features || 0).toFixed(0))}
             ${fresh}
-            ${this.isBinary ? `<div class="ui-stat" id="cluster-medoid-ctl"><b>---</b><span>Main file</span></div>` : ''}
         </div>`;
     },
 
@@ -1110,7 +1128,7 @@ window.ClusterDetailView = {
         const uuid = this.selectedClusterUuid;
         const medoid = (this.clusterMapByUuid[uuid] || {}).medoid;
         if (!medoid) {
-            el.innerHTML = `<b>---</b><span title="Rebuild clusters to compute centrality">Main file</span>`;
+            el.innerHTML = `<span title="Rebuild clusters to compute centrality">★ Main file: ---</span>`;
             return;
         }
         const parts = String(medoid).split(':file:');
@@ -1129,10 +1147,9 @@ window.ClusterDetailView = {
             if (this.selectedClusterUuid !== uuid) return;
         }
         const f = this._medoidFiles[medoid];
-        const bits = [String(f.language_id || '').split(':')[0], f.function_count != null ? `${Number(f.function_count).toLocaleString()} fn` : null]
-            .filter(Boolean).map(b => escapeHtml(String(b))).join(' · ');
-        el.title = 'Most central file of this cluster';
-        el.innerHTML = `<b>${EntityRenderer.renderFileName(f.file_name || md5, md5, col)}</b><span>★ Main file${bits ? ` · ${bits}` : ''}</span>`;
+        el.innerHTML = `<span title="Most central file of this cluster">★ Main file</span> <b>${EntityRenderer.renderFileName(f.file_name || md5, md5, col)}</b>
+            <span class="mono" title="${escapeAttr(md5)}"># ${escapeHtml(md5.slice(0, 8))}</span>
+            ${f.language_id ? `<span>${escapeHtml(String(f.language_id))}</span>` : ''}${f.function_count != null ? `<span>${Number(f.function_count).toLocaleString()} functions</span>` : ''}`;
     },
 
     async renderFlatMembers(tbody) {

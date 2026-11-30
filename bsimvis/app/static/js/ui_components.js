@@ -269,6 +269,43 @@ window.UI = {
         cls(key) { return UI.Pane.isOpen(key) ? 'ui-split' : 'ui-split closed'; },
     },
 
+    /**
+     * Tree table: rows of a .ui-treetable. A row is { id, depth, kind: 'group' | 'leaf' | 'more' | 'note',
+     * open, icon, label (html), count, cells: [html, ...], attrs: { 'data-x': v } }. A group row toggles on a
+     * click, its `open` button (onOpen) opens the node's own page, a `more` row loads more. The view owns the
+     * open / closed state and calls fill() again.  UI.TreeTable.bind(tbody, { toggle, open, more }) once.
+     */
+    TreeTable: {
+        row(r, cols) {
+            const d = Number(r.depth) || 0, id = escapeAttr(String(r.id ?? ''));
+            const attrs = Object.entries(r.attrs || {}).map(([k, v]) => ` ${k}="${escapeAttr(String(v))}"`).join('');
+            if (r.kind === 'more' || r.kind === 'note') {
+                return `<tr class="tt-${r.kind}" data-tt="${id}" data-kind="${r.kind}"${attrs}><td class="tt-label" colspan="${cols}" style="--d:${d}"><span class="tt-caret"></span>${r.label}</td></tr>`;
+            }
+            const group = r.kind === 'group';
+            const caret = group ? `<i class="fa-solid fa-chevron-${r.open ? 'down' : 'right'} tt-caret"></i>` : '<span class="tt-caret"></span>';
+            const ico = r.icon ? `<i class="fa-solid ${escapeAttr(r.icon)} tt-ico${r.dim ? ' dim' : ''}"></i>` : '';
+            const n = r.count != null ? `<span class="tt-n" title="${escapeAttr(r.countTitle || 'Members')}">${escapeHtml(Number(r.count).toLocaleString())}</span>` : '';
+            const open = group && r.openable ? `<button type="button" class="ui-button sm icon ghost tt-open" title="${escapeAttr(r.openTitle || 'Open')}"><i class="fa-solid fa-arrow-up-right-from-square"></i></button>` : '';
+            const cells = (r.cells || []).map((c, i) => `<td${r.cellCls && r.cellCls[i] ? ` class="${escapeAttr(r.cellCls[i])}"` : ''}>${c ?? ''}</td>`).join('');
+            const pad = '<td></td>'.repeat(Math.max(0, cols - 1 - (r.cells || []).length));
+            return `<tr class="tt-${group ? 'group' : 'leaf'}${r.cls ? ' ' + escapeAttr(r.cls) : ''}" data-tt="${id}" data-kind="${r.kind || 'leaf'}"${attrs}><td class="tt-label" style="--d:${d}">${caret}${ico}${r.label}${n}${open}</td>${cells}${pad}</tr>`;
+        },
+        fill(tbody, rows, cols) { tbody.innerHTML = rows.map(r => UI.TreeTable.row(r, cols)).join(''); },
+        bind(tbody, h) {
+            if (tbody._tt) return;
+            tbody._tt = true;
+            tbody.addEventListener('click', e => {
+                const tr = e.target.closest('tr[data-tt]');
+                if (!tr || !tbody.contains(tr)) return;
+                if (e.target.closest('.tt-open')) return h.open && h.open(tr.dataset.tt, e);
+                if (e.target.closest('a, button, input')) return;
+                if (tr.dataset.kind === 'group') return h.toggle && h.toggle(tr.dataset.tt, e);
+                if (tr.dataset.kind === 'more') return h.more && h.more(tr.dataset.tt, e);
+            });
+        },
+    },
+
     /** A long id shortened for a page head or crumb; put the full one in title="". */
     shortId(id, n = 8) { const s = String(id || ''); return s.length > n + 2 ? s.slice(0, n) + '…' : s; },
 

@@ -350,6 +350,7 @@ th.filtered { color: var(--accent) !important; }
 .ui-stat > b { font: 700 1.1rem/1.15 'JetBrains Mono', Consolas, monospace; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ui-stat > span { font-size: 0.7rem; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ui-stat.ok > b { color: var(--ok); }
+.ui-stat > span > i { color: var(--c, var(--dim)); margin-right: 3px; }
 .ui-stat.warn > b { color: var(--warning); }
 
 /* Side pane: a collapsible tree left of a tab's table; open state in localStorage (UI.Pane) */
@@ -406,3 +407,21 @@ a:where(:not([class])):focus-visible, .ui-link:focus-visible { outline: 2px soli
 /* ── Table box: the outline around a table that is not inside a .ui-panel ── */
 .ui-tablebox { border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: auto; min-width: 0; }
 .ui-tablebox > .ui-table { border-radius: var(--radius-lg); }
+
+/* ── Tree table: a .ui-table whose rows are nodes. Group rows open and close, leaf rows carry the data,
+   guides show the depth. Rows come from UI.TreeTable (ui_components.js); the label cell sets --d. ── */
+.ui-treetable td.tt-label { padding-left: calc(8px + var(--d, 0) * 18px); position: relative; }
+.ui-treetable td.tt-label::before {
+    content: ''; position: absolute; left: 8px; top: 0; bottom: 0; width: calc(var(--d, 0) * 18px); pointer-events: none;
+    background: repeating-linear-gradient(90deg, transparent 0 8px, var(--border) 8px 9px, transparent 9px 18px);
+}
+.ui-treetable tr.tt-group > td { background: color-mix(in srgb, var(--accent) 5%, var(--card-bg)); cursor: pointer; font-weight: 600; }
+.ui-treetable tr.tt-group:hover > td { background: color-mix(in srgb, var(--accent) 10%, var(--hover)); }
+.ui-treetable .tt-caret { display: inline-block; width: 14px; text-align: center; color: var(--dim); font-size: 0.65rem; flex: none; }
+.ui-treetable .tt-ico { color: var(--accent); font-size: 0.75rem; margin: 0 6px 0 2px; }
+.ui-treetable .tt-ico.dim { color: var(--dim); }
+.ui-treetable .tt-n { margin-left: 8px; font: 600 0.7rem 'JetBrains Mono', Consolas, monospace; color: var(--dim); }
+.ui-treetable .tt-open { margin-left: auto; float: right; }
+.ui-treetable tr.tt-more > td, .ui-treetable tr.tt-note > td { color: var(--dim); font-weight: 400; }
+.ui-treetable tr.tt-more > td { color: var(--accent); cursor: pointer; }
+.ui-treetable tr.tt-more:hover > td { background: var(--hover); }

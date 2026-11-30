@@ -410,12 +410,12 @@
             const stop = new AbortController();
             const done = NwayPanel.busy(this.data ? this.el : this.el.querySelector('.nway-state') || this.el, pid, { inline: !this.data, onCancel: () => stop.abort() });
             try {
-                const res = await fetch(`/api/bin_sim/nway?${qs.toString()}`, { signal: AbortSignal.any([stop.signal, AbortSignal.timeout(NWAY_TIMEOUT_MS)]) });
+                const res = await NwayPanel.cached(`/api/bin_sim/nway?${qs.toString()}`, { signal: AbortSignal.any([stop.signal, AbortSignal.timeout(NWAY_TIMEOUT_MS)]) });
                 const body = await res.json().catch(() => ({}));
                 done();
                 if (gen !== this._gen) return;
                 this._loading = false; this._drawn = gen;
-                if (res.ok) NwayPanel._lastMs = Date.now() - t0;
+                if (res.ok && !res.cached) NwayPanel._lastMs = Date.now() - t0;
                 if (append && res.ok) return this._append(body);
                 if (append) return;
                 if (!res.ok && body.error === 'col_set_expired' && this.state.cmp && !this._retried) {
@@ -3068,6 +3068,7 @@
             const box = t.closest('[data-role-pick]');
             const fids = JSON.parse(box.dataset.roleFids || '[]');
             box.removeAttribute('open');
+            NwayPanel.cached.clear();
             const res = await fetch('/api/bin_sim/nway/role', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ func_ids: fids, role: t.dataset.roleSet }) }).catch(() => null);
             if (!res || !res.ok) return showToast('Could not change the role.', 'warning');
             this._scrollSave();
@@ -3638,7 +3639,7 @@
         }
 
         // The lineage page of this table, with the same filters, lens and track; the view and Ring settings picked last go with it.
-        openLineage(e) {
+        lineageUrl() {
             this._scrollSave();
             const qs = this._lineageQs();
             try {
@@ -3647,7 +3648,11 @@
                 const ring = JSON.parse(localStorage.getItem('nway.ring') || '{}');
                 for (const [k, val] of Object.entries(ring)) if (!qs.has(k) && typeof val === 'string' && val !== '') qs.set(k, val);
             } catch (err) { /* storage unavailable: the page opens in its default view */ }
-            return window.Nav.openPath(`/diff/nway/lineage?${qs.toString()}`, e, { title: 'Lineage', type: 'bin_sim' });
+            return `/diff/nway/lineage?${qs.toString()}`;
+        }
+
+        openLineage(e) {
+            return window.Nav.openPath(this.lineageUrl(), e, { title: 'Lineage', type: 'bin_sim' });
         }
 
         // A non-modal dock (show(), the table stays live); its open state survives re-renders as the `open` attribute.
@@ -3943,6 +3948,27 @@
 
     // Family view of any set of functions (`coll:func:md5:addr` ids), whatever their files or collections.
     NwayPanel.progressId = () => Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
+
+    // A short memory of the big GETs (table page, lineage doc): Table | Lineage and back reuses the answer.
+    // Cleared by a build, a role change or a rename; a hit has `cached: true` and a body that is safe to change.
+    NwayPanel.cached = (() => {
+        const TTL = 45000, MAX = 6, mem = new Map();
+        const keyOf = url => { const u = new URL(url, window.location.origin); u.searchParams.delete('progress_id'); return `${u.pathname}?${u.searchParams}`; };
+        const hit = (k, body) => ({ ok: true, status: 200, cached: true, json: async () => structuredClone(body) });
+        const f = async (url, opts) => {
+            const k = keyOf(url), m = mem.get(k);
+            if (m && Date.now() - m.t < TTL) { mem.delete(k); mem.set(k, m); return hit(k, m.body); }
+            const res = await fetch(url, opts);
+            if (!res.ok) return res;
+            const body = await res.json();
+            mem.set(k, { t: Date.now(), body });
+            while (mem.size > MAX) mem.delete(mem.keys().next().value);
+            return { ok: true, status: res.status, cached: false, json: async () => structuredClone(body) };
+        };
+        f.clear = () => mem.clear();
+        document.addEventListener('function-renamed', f.clear);
+        return f;
+    })();
     NwayPanel.TIMEOUT_MS = NWAY_TIMEOUT_MS;
 
     /**
@@ -4009,6 +4035,7 @@
             host.querySelectorAll('.nway-build-btn').forEach(b => { b.disabled = true; });
             if (k !== undefined) q.set('pair_k', k);
             try {
+                NwayPanel.cached.clear();
                 const res = await fetch(`/api/bin_sim/nway/build?${q}`, { method: 'POST' });
                 const d = await res.json().catch(() => ({}));
                 if (!res.ok) return ask(d.message || d.error || `HTTP ${res.status}`);

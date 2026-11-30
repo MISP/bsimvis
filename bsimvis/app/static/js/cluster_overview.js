@@ -30,7 +30,17 @@
 
     const CSS = `
 .cov { display:flex; flex-direction:column; gap:14px; padding-bottom:20px; }
-.cov-hub { display:grid; grid-template-columns:repeat(auto-fit, minmax(270px, 1fr)); gap:12px; }
+.cov-hub { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; align-items:start; }
+.cov-dists { display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:12px 18px; }
+@media (min-width:1000px) {
+  .cov-hub { grid-template-columns:repeat(12, minmax(0,1fr)); }
+  .cov-hub > .cov-c-coh { grid-column:span 4; }
+  .cov-hub > .cov-c-mem { grid-column:span 8; }
+  .cov-hub > .cov-c-meta { grid-column:span 7; }
+  .cov-hub > .cov-c-tl { grid-column:span 5; }
+  .cov-hub > .cov-c-fn { grid-column:span 12; }
+  .cov-hub > .cov-c-mem .cov-list { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); column-gap:16px; }
+}
 .cov-card { background:var(--card-bg); border:1px solid var(--border); border-radius:10px; padding:14px 16px; display:flex; flex-direction:column; gap:12px; min-width:0; }
 .cov-title { display:flex; align-items:center; gap:9px; min-width:0; flex-wrap:wrap; }
 .cov-title b { font-size:0.95rem; }
@@ -199,7 +209,7 @@
                 <span class="dim" style="text-align:right" ${f.cen == null ? '' : 'title="Centrality"'}>${f.cen == null ? '' : Number(f.cen).toFixed(2)}</span></div>`;
         }).join('');
         const more = [total > Math.min(MEMBERS, files.length) ? `+${num(total - Math.min(MEMBERS, files.length))} more` : '', kids ? `${num(kids)} sub-cluster${kids > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ');
-        return `<div class="ui-panel">
+        return `<div class="ui-panel cov-c-mem">
             ${title('fa-solid fa-users', 'var(--accent)', 'Members', 'Every file of this cluster and its sub-clusters. ★ is the main file, the most central one.', `<span class="cov-big">${num(total)}<small>files</small></span>`, btn('fa-solid fa-list', '', 'All', "ClusterDetailView.switchTab('members')", 'All members'))}
             <div class="cov-list">${rows || '<div class="dim">No members listed.</div>'}${more ? `<div class="cov-more">${more}</div>` : ''}</div>
         </div>`;
@@ -233,9 +243,9 @@
         const s = c.function_count_stats || {};
         const fpm = s.min === undefined ? '' : `<div class="cov-fpm"><span title="Functions per member"><i class="fa-solid fa-list-ol"></i> ${[['min', s.min], ['avg', s.avg], ['max', s.max]].map(([l, x]) => `${l} <b>${num(Math.round(x))}</b>`).join(' · ')}</span></div>`;
         const archs = (c.architecture_distribution || []).length;
-        return `<div class="ui-panel">
+        return `<div class="ui-panel cov-c-meta">
             ${title('fa-solid fa-chart-pie', 'var(--info)', 'Metadata', 'How the member files split by architecture, format and upload batch, and the tags most of them carry.', archs ? `<span class="cov-big">${num(archs)}<small>arch${archs > 1 ? 's' : ''}</small></span>` : '', btn('fa-solid fa-chart-pie', '', 'All', "ClusterDetailView.switchTab('metadata')", 'All distributions'))}
-            ${rows ? `<div style="display:flex; flex-direction:column; gap:10px;">${rows}</div>` : `<div class="ui-muted" title="A cluster below the configured min_cohesion reports none.">No distributions stored.</div>`}
+            ${rows ? `<div class="cov-dists">${rows}</div>` : `<div class="ui-muted" title="A cluster below the configured min_cohesion reports none.">No distributions stored.</div>`}
             ${fpm}
             ${tags.length ? `<div class="cov-chips">${tags.map((t, i) => `<span class="ui-chip" style="--c:${escapeAttr(metadataColor(t, i, 'tag_id'))}" title="${escapeAttr(t.tag_id)}">${escapeHtml(t.tag_id)} <span class="dim">${metadataPercent(t).toFixed(0)}%</span></span>`).join('')}</div>` : ''}
         </div>`;
@@ -290,7 +300,7 @@
         const fresh = Number(c.new_members || 0);
         const body = field ? timelineBody(c, field)
             : `<div class="ui-muted" title="Rebuild its clusters, or run: bsimvis metadata backfill-timeline -c ${escapeAttr(v.collection || '<collection>')}">No member dates stored.</div>`;
-        return `<div class="ui-panel">
+        return `<div class="ui-panel cov-c-tl">
             ${title('fa-solid fa-chart-line', 'var(--info)', 'Timeline', 'Members over time: the line is the running count, a bar is one day\'s new members. Uploaded is the upload date; First and Last seen are the in-the-wild dates an upload can carry.', field ? `<span class="cov-big" title="Members uploaded in the last 30 days">+${num(fresh)}<small>30 d</small></span>` : '', field ? timelineSeg(c, field) : '')}
             <div id="cov-tl-body" style="display:flex; flex-direction:column; gap:8px;">${body}</div>
         </div>`;
@@ -298,7 +308,7 @@
 
     // ---- Functions: N-way counts and the biggest lanes ----
     function functionsCard(c) {
-        return `<div class="ui-panel">
+        return `<div class="ui-panel cov-c-fn">
             ${title(LOOK.all[0], LOOK.all[1], 'Functions', 'Code functions aligned across the member files. Core: in every file. Partial: in some. Unique: in one file only.', `<span class="cov-big" id="cov-fn-total"></span>`, btn(LOOK.all[0], '', 'N-way table', "ClusterOverview.openFunctions({ tab: 'all' })"))}
             <div id="cov-fn-body" style="display:flex; flex-direction:column; gap:10px;">${spin(`Aligning functions across ${num(c.count)} files…`)}</div>
         </div>`;
@@ -554,7 +564,7 @@
     function cohesionCard(v, c) {
         if (c.cohesion_score == null || !window.binSimScoreCards) return '';
         const key = v.axisKey();
-        return `<div class="ui-panel">
+        return `<div class="ui-panel cov-c-coh">
             ${title('fa-solid fa-bullseye', 'var(--ok)', 'Cohesion', 'How similar the member files are to each other, on the score axis this cluster was built on; the table gives the other axes.')}
             ${binSimScoreCards({ [key]: c.cohesion_score }, key)}
             ${v.renderSecondaryAxes(c)}

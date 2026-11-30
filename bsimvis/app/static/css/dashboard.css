@@ -4070,10 +4070,6 @@ html.light-theme .nway-dnode circle { fill: hsl(var(--h, 195) 62% var(--ll, 44%)
 #cluster-members-table td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #cluster-members-table td > * { max-width: 100%; }
 #cluster-centrality-th { cursor: pointer; user-select: none; }
-#cluster-members-table tr.bsim-grp-row td { background: var(--bg-alt); cursor: pointer; }
-#cluster-members-table tr.bsim-grp-row:hover td { background: var(--hover); }
-#cluster-members-table .cl-grp-open { float: right; }
-#cluster-members-table .cl-more { color: var(--accent); cursor: pointer; }
 .cl-node-ico { color: var(--accent); font-size: 0.75rem; margin: 0 4px; }
 .cl-node-ico.dim { color: var(--dim); }
 .cl-star { color: var(--accent); }
@@ -4274,3 +4270,8 @@ button.lin-chip{background:transparent;color:inherit;cursor:pointer;font-family:
 /* File head: tag chips stay on one line beside the title */
 #file-tags-container { overflow: hidden; }
 #file-tags-container, #file-tags-container * { flex-wrap: nowrap !important; }
+
+/* ── N-way: full screen hides the app's top bar and tabs; the head's button brings them back ── */
+body.nway-full #breadcrumbs-container, body.nway-full #tabs-row { display: none; }
+[data-nway-full] .fa-compress, body.nway-full [data-nway-full] .fa-expand { display: none; }
+body.nway-full [data-nway-full] .fa-compress { display: inline; }

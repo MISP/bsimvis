@@ -548,6 +548,7 @@ Before UI work, use these and nothing else for their role:
 | Card | `.ui-panel` + `.ui-panel-head` (`.ui-ico`, `.end`); `.ui-section-head` over a block; `.ui-page-head` for a page title row | `style="background:var(--card-bg); border:1px solid var(--border); border-radius..."` |
 | Table | `.ui-table` (+ `.compact`), `.num`, `.act` (row actions), `.who` (avatar + name), `tr.off`; outside a `.ui-panel` wrap it in `.ui-tablebox` (the outline; add `.ui-scroll` only for sideways scroll), unless rows have a `.more-menu` (it clips them) | a new table class, JS-injected table CSS |
 | Link | a bare `<a>` or `.ui-link` (accent, underline on hover); a link that acts is a `.ui-button` | `style="text-decoration..."`, `color` on an anchor, a link styled as a button by hand |
+| Hierarchy table | `.ui-table.ui-treetable` + `UI.TreeTable` (`row` / `fill` / `bind`): group rows that open and close, leaf rows with the data, guides for the depth | a table whose group rows are `colspan` `<td>` with `padding-left` indents, `.bsim-grp-row` |
 | Form | `.ui-field` (label above control), `.ui-row`, `.ui-check`, `.ui-switch`; bare inputs/selects are already styled | inline input styles |
 | Menu | `.more-menu` (`<details>`) + `.more-menu-list`, `.menu-label`, `.menu-row`; row actions behind a `.ui-button.sm.icon.ghost` ellipsis | a row of four text buttons |
 | Form in a popup | `<dialog class="ui-dialog">` + `showModal()` | a form inside a menu, `prompt()` |

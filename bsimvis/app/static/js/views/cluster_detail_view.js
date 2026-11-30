@@ -252,7 +252,7 @@ window.ClusterDetailView = {
                             <div id="cluster-tree" class="bsim-tree"></div>
                         </aside>
                         <div id="cluster-table-scroll">
-                            <table id="cluster-members-table" class="ui-table compact${this.isBinary ? ' is-bin' : ''}">
+                            <table id="cluster-members-table" class="ui-table ui-treetable compact${this.isBinary ? ' is-bin' : ''}">
                                 <colgroup><col class="c-name"><col class="c-md5"><col>${this.isBinary ? '<col class="c-cen">' : ''}</colgroup>
                                 <thead><tr>
                                     <th>${this.isBinary ? 'File Name' : 'Function'}</th>
@@ -821,8 +821,9 @@ window.ClusterDetailView = {
 
     /** The key figures, once, at the top of the first tab (Overview, or Medoid for function clusters). */
     renderStats(c) {
-        const stat = (label, value, cls = '', title = '') => `<div class="ui-stat ${cls}"${title ? ` title="${escapeAttr(title)}"` : ''}><b>${value}</b><span>${label}</span></div>`;
-        const coh = c.cohesion_score == null ? '' : stat(`Cohesion · ${escapeHtml(this.isBinary ? this.axis : 'function')}`, Number(c.cohesion_score).toFixed(2), 'ok');
+        const stat = (label, value, cls = '', title = '', hue = '') => `<div class="ui-stat ${cls}"${title ? ` title="${escapeAttr(title)}"` : ''}${hue ? ` style="--c:${hue}"` : ''}><b>${value}</b><span>${label}</span></div>`;
+        const look = this.axisLook();
+        const coh = c.cohesion_score == null ? '' : stat(`${look ? `<i class="${look.icon}"></i> ` : ''}Cohesion · ${escapeHtml(look ? look.label : 'function')}`, Number(c.cohesion_score).toFixed(2), 'ok', '', look ? look.color : '');
         const fresh = this.isBinary && c.timeline && c.new_members != null ? stat('New in 30 d', `+${Number(c.new_members).toLocaleString()}`, '', 'Members uploaded in the last 30 days') : '';
         return `<div class="ui-stats">
             ${stat('Members', Number(c.count || 0).toLocaleString())}
@@ -835,7 +836,15 @@ window.ClusterDetailView = {
     },
 
     /** The one-row page head: name, chips, short uuid, then Cluster | Lineage, notes and the ... menu. */
+    /** The score axis of a file cluster: its label, icon and colour (Overall / Code / Library / Content). */
+    axisLook() {
+        if (!this.isBinary) return null;
+        const hit = Object.entries(window.BinSimScoreTypes || {}).find(([k]) => (k === 'score' ? 'overall' : k.replace(/^score_/, '')) === this.axis);
+        return hit ? hit[1] : null;
+    },
+
     renderHeader(self) {
+        const look = this.axisLook();
         const name = self.cluster_name || UI.shortId(self.cluster_uuid) || `#${self.cluster_id}`;
         const uuid = self.cluster_uuid || '';
         const coh = self.cohesion_score == null ? '' : `<span class="ui-chip ${self.cohesion_score >= 0.7 ? 'ok' : 'run'}" title="Cohesion">${Number(self.cohesion_score).toFixed(2)}</span>`;
@@ -845,9 +854,10 @@ window.ClusterDetailView = {
                 <button type="button" aria-pressed="false" title="Who inherited what from whom, on its own page" onclick="ClusterDetailView.openLineage(event)"><i class="fa-solid fa-sitemap"></i> Lineage</button></span>` : '';
         return `
         <div class="ui-page-head one-row">
-            <span class="ui-ico"><i class="fa-solid fa-bullseye"></i></span>
+            <span class="ui-ico"${look ? ` style="--c:${look.color}"` : ''}><i class="${look ? look.icon : 'fa-solid fa-bullseye'}"></i></span>
             <h2 data-cluster-name="${escapeAttr(uuid)}" title="${escapeAttr(name)}">${escapeHtml(name)}</h2>${this.isBinary ? clusterNameSource(self, this.axis) : ''}
-            <span class="ui-chip sq" title="${this.isBinary ? 'Score axis' : 'Function cluster'}">${escapeHtml(this.isBinary ? this.axis : 'function')}</span>
+            ${look ? `<span class="ui-chip" style="--c:${look.color}" title="${escapeAttr(`Built on the ${look.label} score`)}"><i class="${look.icon}"></i> ${escapeHtml(look.label)}</span>`
+                : `<span class="ui-chip sq" title="Function cluster"><i class="fa-solid fa-bullseye"></i> Function</span>`}
             ${coh}
             ${EntityRenderer.renderTag(this.isBinary ? 'bin_cluster' : 'cluster', self.tag_id || self.cluster_id, [], self.user_tags || [])}
             <span class="ui-muted"><span class="mono cluster-uuid" title="${escapeAttr(`${uuid} · #${self.cluster_id} · click to copy`)}" onclick="copyToClipboard(${escapeAttr(jsString(uuid))}, this)">${escapeHtml(UI.shortId(uuid))}</span> · ${n} ${this.isBinary ? 'files' : 'functions'}</span>
@@ -1014,10 +1024,14 @@ window.ClusterDetailView = {
         const count = document.getElementById('cluster-members-count');
         if (count && self) count.textContent = `${Number(self.count || 0).toLocaleString()} ${this.isBinary ? 'files' : 'functions'}`;
 
+        this.bindTree(tbody);
         if (this.groupBy === 'none') {
             this.renderFlatMembers(tbody);
         } else {
-            this.renderHierarchicalGroups(tbody, this.selectedClusterUuid, 0);
+            if (this._dmOpen !== this.selectedClusterUuid) { this._dmOpen = this.selectedClusterUuid; this.expandedGroups.add(this.selectedClusterUuid + '_direct'); }
+            const rows = [];
+            this.hierarchyRows(rows, this.selectedClusterUuid, 0);
+            UI.TreeTable.fill(tbody, rows, this.memberCols());
         }
     },
 
@@ -1104,7 +1118,9 @@ window.ClusterDetailView = {
                 }
             });
 
-            this.renderMembersList(tbody, members, 0);
+            const rows = [];
+            this.memberRows(rows, members, 0);
+            UI.TreeTable.fill(tbody, rows, this.memberCols());
 
             if (data.total > 1000) {
                 const tr = document.createElement('tr');
@@ -1118,94 +1134,67 @@ window.ClusterDetailView = {
         }
     },
 
-    renderHierarchicalGroups(tbody, uuid, depth) {
+    /** The node rows of the hierarchy under `uuid`: group rows for child clusters and Direct Members, leaf rows for members. */
+    hierarchyRows(rows, uuid, depth) {
         const c = this.clusterMapByUuid[uuid];
         if (!c) return;
+        const cols = this.memberCols(), pad = n => Array(Math.max(0, n)).fill('');
+        const isRoot = uuid === this.selectedClusterUuid;
 
-        // 1. If this is not the root of the current selection, we render it as a group header
-        if (uuid !== this.selectedClusterUuid) {
-            const isExpanded = this.expandedGroups.has(uuid);
-            const tr = document.createElement('tr');
-            tr.className = 'bsim-grp-row';
-            tr.onclick = () => this.toggleGroup(uuid);
-            tr.innerHTML = `
-                <td colspan="4" style="padding-left: ${12 + depth * 20}px;">
-                    <button type="button" class="ui-button sm icon ghost cl-grp-open" title="Open this cluster" onclick="event.stopPropagation(); ClusterDetailView.openNode(${escapeAttr(jsString(uuid))}, event)"><i class="fa-solid fa-arrow-up-right-from-square"></i></button>
-                    <i class="fa-solid fa-chevron-${isExpanded ? 'down' : 'right'} bsim-caret-btn"></i>
-                    <i class="fa-solid fa-bullseye cl-node-ico"></i>
-                    <b>${escapeHtml(c.cluster_name || `Cluster #${c.cluster_id}`)}</b>${this.isBinary ? clusterNameSource(c, this.axis) : ''}
-                    <span class="ui-muted" title="Members in subtree">${Number(c.count || 0).toLocaleString()}</span>
-                    ${this.cohesionBadge(c)}
-                </td>
-            `;
-            tbody.appendChild(tr);
-
-            if (!isExpanded) return; // Stop here if collapsed
+        if (!isRoot) {
+            const open = this.expandedGroups.has(uuid);
+            rows.push({
+                id: uuid, depth, kind: 'group', open, icon: 'fa-bullseye', openable: true, openTitle: 'Open this cluster', count: c.count,
+                countTitle: 'Members in subtree',
+                label: `${escapeHtml(c.cluster_name || `Cluster #${c.cluster_id}`)}${this.isBinary ? clusterNameSource(c, this.axis) : ''}`,
+                cells: [...pad(cols - 2), this.cohesionBadge(c)],
+            });
+            if (!open) return;
         }
-
-        // 2. If we are expanded (or it's the root of the selection), render its direct members and children
-
-        // 2a. Direct Members
-        if (uuid === this.selectedClusterUuid && !this.memberCache[uuid]) {
-            return; // Waiting for fetch
-        }
+        if (isRoot && !this.memberCache[uuid]) return; // waiting for the fetch
 
         const members = this.memberCache[uuid] || [];
         const children = this.childrenMap[c.cluster_id] || [];
-        const targetDepth = uuid === this.selectedClusterUuid ? depth : depth + 1;
+        const at = isRoot ? depth : depth + 1;
 
         if (members.length > 0) {
             if (children.length > 0) {
-                 const dmId = uuid + '_direct';
-                 const isDmExpanded = this.expandedGroups.has(dmId);
-                 const tr = document.createElement('tr');
-                 tr.className = 'bsim-grp-row';
-                 tr.onclick = () => {
-                     if (isDmExpanded) this.expandedGroups.delete(dmId);
-                     else this.expandedGroups.add(dmId);
-                     this.renderTable();
-                 };
-                 tr.innerHTML = `
-                    <td colspan="4" style="padding-left: ${12 + targetDepth * 20}px;">
-                        <i class="fa-solid fa-chevron-${isDmExpanded ? 'down' : 'right'} bsim-caret-btn"></i>
-                        <i class="fa-solid fa-users cl-node-ico dim"></i>
-                        <b>Direct Members</b>
-                        <span class="ui-muted">${members.length}</span>
-                    </td>
-                 `;
-                 tbody.appendChild(tr);
-
-                 if (isDmExpanded) {
-                     this.renderMembersList(tbody, members, targetDepth + 1);
-                 }
+                const dmId = uuid + '_direct', open = this.expandedGroups.has(dmId);
+                rows.push({ id: dmId, depth: at, kind: 'group', open, icon: 'fa-users', dim: true, label: 'Direct members', count: members.length, countTitle: 'Direct members' });
+                if (open) this.memberRows(rows, members, at + 1);
             } else {
-                 this.renderMembersList(tbody, members, targetDepth);
+                this.memberRows(rows, members, at);
             }
-        } else if (members.length === 0 && children.length === 0) {
-            // Empty leaf
-            const tr = document.createElement('tr');
-            tr.innerHTML = `<td colspan="4" class="dim" style="padding-left: ${12 + targetDepth * 20}px;">No direct members</td>`;
-            tbody.appendChild(tr);
+        } else if (children.length === 0) {
+            rows.push({ id: uuid + '_none', depth: at, kind: 'note', label: 'No direct members' });
         }
 
-        // 2b. Children -- already sorted count-desc and capped by the server (see cluster_utils.cluster_children_page)
+        // children are already sorted count-desc and capped by the server (cluster_utils.cluster_children_page)
         for (const childId of children) {
             const child = this.clusterMapById[childId];
-            if (child) {
-                this.renderHierarchicalGroups(tbody, child.cluster_uuid, targetDepth);
-            }
+            if (child) this.hierarchyRows(rows, child.cluster_uuid, at);
         }
-        const hiddenChildren = this.hiddenChildCount(String(c.cluster_id));
-        if (hiddenChildren > 0) {
-            const tr = document.createElement('tr');
-            tr.className = 'bsim-grp-row';
-            tr.onclick = () => this.loadMoreChildren(c.cluster_id);
-            tr.innerHTML = `<td colspan="4" class="cl-more" style="padding-left: ${12 + targetDepth * 20}px;">+ ${hiddenChildren} more groups…</td>`;
-            tbody.appendChild(tr);
-        }
+        const hidden = this.hiddenChildCount(String(c.cluster_id));
+        if (hidden > 0) rows.push({ id: String(c.cluster_id), depth: at, kind: 'more', label: `+ ${hidden} more groups…` });
     },
 
-    renderMembersList(tbody, members, depth) {
+    memberCols() { return this.isBinary ? 4 : 3; },
+
+    /** Direct Members opens by default, so the tab shows files before any click. */
+    bindTree(tbody) {
+        UI.TreeTable.bind(tbody, {
+            toggle: id => {
+                if (id.endsWith('_direct')) {
+                    if (this.expandedGroups.has(id)) this.expandedGroups.delete(id); else this.expandedGroups.add(id);
+                    this.renderTable();
+                } else this.toggleGroup(id);
+            },
+            open: (id, e) => ClusterDetailView.openNode(id, e),
+            more: id => this.loadMoreChildren(id),
+        });
+    },
+
+    memberRows(rows, members, depth) {
         const col = this.collection || '';
         const medoid = (this.clusterMapByUuid[this.selectedClusterUuid] || {}).medoid;
         if (this.centralitySort) {
@@ -1217,8 +1206,7 @@ window.ClusterDetailView = {
             const qualified = String(m.id || '').includes(':');
             const memberCol = (qualified && String(m.id).split(':')[0]) || col;
             const md5 = m.file_md5 || '';
-            const tr = document.createElement('tr');
-            tr.setAttribute('data-id', escapeAttr(qualified ? m.id : this.isBinary ? `${memberCol}:file:${md5}` : m.id || md5));
+            const rowId = qualified ? m.id : this.isBinary ? `${memberCol}:file:${md5}` : m.id || md5;
 
             let c1, c2, c3;
             if (this.isBinary) {
@@ -1244,13 +1232,11 @@ window.ClusterDetailView = {
                 c3 = `<span class="dim">${escapeHtml(m.bin || '---')}</span>`;
             }
 
-            tr.innerHTML = `
-                <td style="padding-left: ${12 + depth * 20}px;">${c1}</td>
-                <td>${c2}</td>
-                <td>${c3}</td>
-                ${this.isBinary ? `<td class="num dim">${m.centrality == null ? '---' : escapeHtml(Number(m.centrality).toFixed(3))}</td>` : ''}
-            `;
-            tbody.appendChild(tr);
+            rows.push({
+                id: rowId, depth, kind: 'leaf', label: c1, attrs: { 'data-id': rowId },
+                cells: this.isBinary ? [c2, c3, m.centrality == null ? '---' : escapeHtml(Number(m.centrality).toFixed(3))] : [c2, c3],
+                cellCls: this.isBinary ? ['', '', 'num dim'] : [],
+            });
         });
     }
 };

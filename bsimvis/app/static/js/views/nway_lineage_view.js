@@ -84,7 +84,7 @@ window.NwayLineageView = {
             return out;
         };
         const get = async extra => {
-            const res = await fetch(`/api/bin_sim/nway/lineage?${apiQs(extra).toString()}`, { signal: AbortSignal.timeout(180000) });
+            const res = await (window.NwayPanel ? NwayPanel.cached : fetch)(`/api/bin_sim/nway/lineage?${apiQs(extra).toString()}`, { signal: AbortSignal.timeout(180000) });
             const doc = await res.json();
             // a server without Same code lineage answers 400 "needs file columns": fall back to files
             if (res.status === 400 && cols() === 'twins' && /columns/.test(doc.message || doc.error || '')) { twinsOk = false; if (this._panel) { this._panel.fileModes = modes(); this._panel.render(); } return get(extra); }
@@ -118,6 +118,7 @@ window.NwayLineageView = {
             return window.NwayPanel ? window.NwayPanel.tableUrl(bq) : `/diff/nway?${bq.toString()}`;
         };
 
+        this.tableHref = backHref;
         const writeUrl = () => {
             const u = new URLSearchParams(window.location.search);
             if (st.layout !== 'tree') u.set('layout', st.layout); else u.delete('layout');
@@ -169,7 +170,7 @@ window.NwayLineageView = {
         const head = mk('div', { class: 'ui-page-head one-row nway-phead' });
         head.hidden = true;
         head.style.cssText = 'padding:0 12px';
-        head.addEventListener('click', ev => { const pg = ev.target.closest('[data-nway-page]'); if (pg && pg.dataset.nwayPage === 'table') window.Nav.openPath(backHref(), ev); });
+        head.addEventListener('click', ev => { const pg = ev.target.closest('[data-nway-page]'); if (pg && pg.dataset.nwayPage === 'table') window.NwayView.go('table', ev); });
         const headSet = () => { const u = new URLSearchParams(window.location.search); return { md5s: (u.get('md5s') || '').split(',').filter(Boolean), batch: u.get('batch_uuid') || '', cluster_uuid: u.get('cluster_uuid') || '' }; };
         const menuLinks = () => {
             const u = new URLSearchParams(window.location.search), b = u.get('batch_uuid');

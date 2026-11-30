@@ -91,6 +91,16 @@
         <div class="demo"><span>Cluster <a href="#">mirai#Unix.Dropper</a>, <a class="ui-link" href="#">x86-64/AArch64</a></span></div>
         <div class="ui-tablebox" style="margin-top:8px"><table class="ui-table compact"><thead><tr><th>File</th><th class="num">Functions</th></tr></thead><tbody><tr><td><a href="#">dvrHelper.arm7</a></td><td class="num">412</td></tr><tr><td><a href="#">sora.arm7</a></td><td class="num">433</td></tr></tbody></table></div>
         <p class="ui-muted">A table in a <code>.ui-panel</code> needs no box; anywhere else wrap it in <code>.ui-tablebox</code>.</p></section>
+    <section><div class="ui-section-head">Hierarchy table <code>.ui-treetable</code> + <code>UI.TreeTable</code></div>
+        <div class="ui-tablebox"><table class="ui-table compact ui-treetable"><thead><tr><th>File</th><th>Arch</th><th class="num">Centrality</th></tr></thead><tbody>
+            <tr class="tt-group" data-kind="group"><td class="tt-label" style="--d:0"><i class="fa-solid fa-chevron-down tt-caret"></i><i class="fa-solid fa-bullseye tt-ico"></i>Mirai.Sora<span class="tt-n">48</span></td><td></td><td class="num"><span class="ui-chip ok">0.82</span></td></tr>
+            <tr class="tt-group" data-kind="group"><td class="tt-label" style="--d:1"><i class="fa-solid fa-chevron-down tt-caret"></i><i class="fa-solid fa-users tt-ico dim"></i>Direct members<span class="tt-n">2</span></td><td></td><td></td></tr>
+            <tr class="tt-leaf"><td class="tt-label" style="--d:2"><span class="tt-caret"></span><a href="#">dvrHelper.arm7</a></td><td><span class="ui-chip sq">ARM:LE:32</span></td><td class="num dim">0.940</td></tr>
+            <tr class="tt-leaf"><td class="tt-label" style="--d:2"><span class="tt-caret"></span><a href="#">sora.arm7</a></td><td><span class="ui-chip sq">ARM:LE:32</span></td><td class="num dim">0.900</td></tr>
+            <tr class="tt-group" data-kind="group"><td class="tt-label" style="--d:1"><i class="fa-solid fa-chevron-right tt-caret"></i><i class="fa-solid fa-bullseye tt-ico"></i>arm5 builds<span class="tt-n">17</span></td><td></td><td class="num"><span class="ui-chip run">0.64</span></td></tr>
+            <tr class="tt-more" data-kind="more"><td class="tt-label" colspan="3" style="--d:1"><span class="tt-caret"></span>+ 3 more groups…</td></tr>
+        </tbody></table></div>
+        <p class="ui-muted">Rows are objects (<code>id, depth, kind, open, icon, label, count, cells</code>); the view keeps the open state and calls <code>UI.TreeTable.fill(tbody, rows, cols)</code>.</p></section>
     <section><div class="ui-section-head">Form <code>.ui-field</code>, <code>.ui-row</code>, <code>.ui-check</code>, <code>.ui-switch</code>, <code>.ui-info</code></div>
         <form class="ui-panel" onsubmit="event.preventDefault()">
             <div class="ui-row">

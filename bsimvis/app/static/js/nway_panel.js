@@ -753,7 +753,7 @@
             const inl = s.view === 'strings' ? '' : [['calls', 'Calls', 'Show the rows each function calls and is called by, under it'], ['consts', 'Constants', 'Show the constants each function uses, under it']]
                 .map(([k, label, tip]) => this._check(`data-inl="${k}"`, s[k] === '1', label, tip)).join('');
             const sec = (title, body) => (body ? `<section class="nway-dsec"><div class="ui-section-head">${title}</div><div class="nway-drow">${body}</div></section>` : '');
-            const dock = `<dialog class="ui-dialog dock nway-dock" aria-label="Matching"${this._dockOpen ? ' open' : ''}>
+            const dock = `<dialog class="ui-dialog dock nway-mdlg" aria-label="Matching"${this._dockOpen ? ' open' : ''}>
                 <div class="ui-dialog-head"><b>Matching</b><span class="end"><button type="button" class="ui-button sm icon ghost" data-mdock="close" title="Close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button></span></div>
                 ${sec('Columns', axisSeg + viewSeg + parts.files)}${parts.byRow}
                 ${this._famOn() ? sec('Family filters', this._slider('Cover at least', 'cover_min', Number(s.cover_min) || 0, 0, 1, 0.05, 'Keep rows held by at least this share of the family files.') + this._slider('Leak at most', 'leak_max', s.leak_max === '' ? 1 : Number(s.leak_max), 0, 1, 0.05, 'Keep rows held by at most this share of the contrast files.')) : ''}${sec('Matching', match)}${sec('Row groups', parts.rows)}${sec('Focus', this._focusBox())}${sec('View', `${shared}${this.lean ? '' : stats + inl}`)}</dialog>`;
@@ -3655,7 +3655,7 @@
             this[flag] = !!open;
             const dk = this.el.querySelector(sel);
             if (dk) { if (open && !dk.open) dk.show(); else if (!open && dk.open) dk.close(); }
-            const btn = this.el.querySelector(sel === '.nway-dock' ? '.ui-tools > [data-mdock]' : '[data-notes-btn]');
+            const btn = this.el.querySelector(sel === '.nway-mdlg' ? '.ui-tools > [data-mdock]' : '[data-notes-btn]');
             if (btn) btn.setAttribute('aria-pressed', String(!!open));
         }
 
@@ -3710,7 +3710,7 @@
             if (t.dataset.strQ !== undefined) return this._set({ view: 'strings', q: t.dataset.strQ, offset: 0, sort_col: '' });
             if (t.dataset.famClear !== undefined) return this._set({ family: '', ignore: '', cover_min: '', leak_max: '', offset: 0, sort_col: '' });
             if (t.dataset.lineage !== undefined) return this.openLineage(e);
-            if (t.dataset.mdock) return this._dock('.nway-dock', '_dockOpen', t.dataset.mdock === 'open' && !(this._dockOpen && t.closest('.ui-tools') && !t.closest('.ui-seg')));
+            if (t.dataset.mdock) return this._dock('.nway-mdlg', '_dockOpen', t.dataset.mdock === 'open' && !(this._dockOpen && t.closest('.ui-tools') && !t.closest('.ui-seg')));
             if (t.dataset.ndock) return this._dock('.nway-notes', '_notesOpen', t.dataset.ndock === 'open' && !this._notesOpen);
             if (t.dataset.fbox !== undefined) return this._fToggle();
             if (t.dataset.unset) return this._set({ [t.dataset.unset]: '', offset: 0 });

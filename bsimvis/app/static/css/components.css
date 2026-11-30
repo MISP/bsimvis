@@ -382,6 +382,10 @@ th.filtered { color: var(--accent) !important; }
 
 /* Live settings: a non-modal <dialog> opened with show(), docked top right of its positioned parent */
 .ui-dialog.dock { position: absolute; inset: 8px 8px auto auto; margin: 0; width: min(340px, calc(100% - 16px)); z-index: 60; max-height: calc(100vh - 120px); overflow: auto; }
+.ui-dialog.dock:not([open]) { display: none; }
+.ui-dialog.dock[open] { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; }
+.ui-dialog.dock > form { padding: 0; }
+.ui-dialog.dock .ui-section-head { margin: 6px 0 0; }
 
 /* Detail-tab filter rows (UI.FilterBox) beat the list views' body-wide collapse */
 body [data-filters=open] tr.filter-row { display: table-row !important; }

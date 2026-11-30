@@ -24,6 +24,7 @@ MB_URL = "https://mb-api.abuse.ch/api/v1/"
 VT_URL = "https://www.virustotal.com/api/v3"
 VT_DIRECT_MAX = 32 * 1024 * 1024  # larger files go through /files/upload_url
 VT_MAX = 650 * 1024 * 1024
+UPLOAD_GRACE = 300  # seconds an "uploading" card may wait for its job
 SOURCES = ("mb", "mwdb", "vt", "kunai")
 SUBMIT = ("vt", "kunai")  # sources that take the file itself
 TAG_PREFIX = {s: s for s in SOURCES}
@@ -411,6 +412,15 @@ def refresh(r, collection, md5, source, sha256=None):
     """Advance a pending sandbox card. Sends the analysis id (VT: the hash once it is done)."""
     gate(r, collection, source, confirmed=True)
     card = cached(r, collection, md5).get(source)
+    if card and card.get("status") == "uploading":
+        # the EXT_SUBMIT job died or no worker knows it: do not stay "uploading" forever
+        if time.time() * 1000 - card.get("fetched_at", 0) > UPLOAD_GRACE * 1000:
+            card.update(
+                pending=False,
+                error="Upload did not finish (job failed or no worker ran it)",
+            )
+            return _store(r, collection, md5, source, card)
+        return card
     if not card or not card.get("pending") or not card.get("analysis_id"):
         return card
     try:

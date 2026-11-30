@@ -134,6 +134,14 @@ DOCKER_DATASTORES=false
 ENABLE_MILVUS=false
 EOF
 
+# Intel keys only in main mode: a remote attach must never send lookups from here.
+if [ "$TARGET" = --main ]; then
+    for k in MB_API_KEY MWDB_API_KEY VT_API_KEY; do
+        v=$(env_value "$k")
+        [ -z "$v" ] || printf '%s=%s\n' "$k" "$v" >> "$ENV_FILE"
+    done
+fi
+
 if ! redis-cli -h "$KV_HOST" -p "$KV_PORT" ping | grep -qx PONG; then
     echo "Kvrocks at $KV_HOST:$KV_PORT is unavailable." >&2; exit 1
 fi

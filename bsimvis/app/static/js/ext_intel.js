@@ -360,20 +360,14 @@ window.ExtIntel = (() => {
         const poll = (source) => {
             const tick = async () => {
                 if (!el.isConnected || !st.cards[source]?.pending) return;
-                if (st.cards[source].status !== 'uploading') {
-                    try {
-                        const res = await fetch(`${api}/refresh`, {
-                            method: 'POST', headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ collection, source }),
-                        });
-                        const j = await res.json();
-                        if (res.ok && j.card) { st.cards[source] = j.card; draw(); }
-                    } catch (e) { /* retry */ }
-                } else {
-                    const res = await fetch(`${api}?collection=${encodeURIComponent(collection)}`);
-                    const j = res.ok ? await res.json() : null;
-                    if (j?.cards?.[source]) { st.cards[source] = j.cards[source]; draw(); }
-                }
+                try {
+                    const res = await fetch(`${api}/refresh`, {
+                        method: 'POST', headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ collection, source }),
+                    });
+                    const j = await res.json();
+                    if (res.ok && j.card) { st.cards[source] = j.card; draw(); }
+                } catch (e) { /* retry */ }
                 setTimeout(tick, 8000);
             };
             setTimeout(tick, 4000);

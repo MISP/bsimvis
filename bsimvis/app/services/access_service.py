@@ -235,6 +235,7 @@ MAIN_DEFAULT = (
 # Mutations that name no collection but any signed-in user may make.
 USER_GLOBAL = (
     "/api/scan",
+    "/api/collection/create",
     "/api/llm/",
     "/api/searches",
     "/api/yara/",

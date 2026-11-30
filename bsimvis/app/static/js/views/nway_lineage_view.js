@@ -129,7 +129,7 @@ window.NwayLineageView = {
             history.replaceState(history.state, '', `${window.location.pathname}?${u.toString()}`);
         };
 
-        // ---- the view picker: the pill dropdown of the table's pickers (NwayPanel._dd), no look of its own ----
+        // ---- the view picker: a .ui-seg in the tab bar's tools; "auto" while the page chose for you ----
         const VIEWS = [
             ['tree', 'Tree', 'fa-solid fa-sitemap', 'A few similar builds of one family'],
             ['tracks', 'Tracks', 'fa-solid fa-route', 'Follow one lens group through the tree'],
@@ -137,17 +137,13 @@ window.NwayLineageView = {
             ['timeline', 'Timeline', 'fa-solid fa-timeline', 'Files in date order, each off its closest earlier relative'],
             ['births', 'Births', 'fa-solid fa-seedling', 'What code first appears when, and how long it lasts'],
         ];
-        const viewPick = mk('span');
+        const viewPick = mk('span', { class: 'nway-viewpick' });
         let recommended = '';
         const renderPicker = () => {
-            const NP = window.NwayPanel;
-            if (!NP) return;
-            const tip = st.auto ? 'Chosen for you: Tree for a few similar builds, Ring for many builds and clusters. Pick one to keep it.' : 'How the lineage is drawn: as a tree, group by group, beside the table, or as clusters.';
-            viewPick.innerHTML = NP.prototype._dd.call({ _tip: NP.prototype._tip }, 'View', VIEWS.map(([k, t, icon, why]) => [k, t, icon, 'var(--info, #3b82f6)', st.auto && k === recommended ? 'auto' : undefined, why]), st.lview, tip, k => `data-view="${k}" role="menuitemradio" tabindex="0"`);
+            const tip = st.auto ? 'Chosen for you: Tree for a few similar builds, Ring for many builds and clusters. Pick one to keep it.' : 'How the lineage is drawn';
+            viewPick.innerHTML = `<span class="ui-seg sm" role="group" aria-label="View" title="${escapeAttr(tip)}">${VIEWS.map(([k, t, icon, why]) => `<button type="button" data-view="${k}" aria-pressed="${st.lview === k}" title="${escapeAttr(why + (st.auto && k === recommended ? ' (chosen for you)' : ''))}"><i class="${icon}"></i> ${t}</button>`).join('')}</span>${st.auto ? `<span class="ui-chip" title="${escapeAttr(tip)}">auto</span>` : ''}`;
         };
         const pickView = k => {
-            const det = viewPick.querySelector('details');
-            if (det) det.removeAttribute('open');
             if (st.lview === k && !st.auto) return;
             st.auto = false;
             st.lview = k;
@@ -156,19 +152,10 @@ window.NwayLineageView = {
             applyView();
         };
         viewPick.addEventListener('click', ev => { const t = ev.target.closest && ev.target.closest('[data-view]'); if (t) pickView(t.dataset.view); });
-        viewPick.addEventListener('keydown', ev => {
-            const items = [...viewPick.querySelectorAll('[data-view]')], det = viewPick.querySelector('details'), at = items.indexOf(ev.target);
-            if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
-                ev.preventDefault();
-                if (det && !det.open) det.open = true;
-                items[at < 0 ? 0 : (at + (ev.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
-            } else if ((ev.key === 'Enter' || ev.key === ' ') && at >= 0) { ev.preventDefault(); pickView(items[at].dataset.view); }
-            else if (ev.key === 'Escape' && det && det.open) { ev.stopPropagation(); det.open = false; const sm = det.querySelector('summary'); if (sm) sm.focus(); }
-        });
 
         // ---- the table's own controls (NwayPanel, lean): search, filters, code axis, tabs, merge files, lenses.
         // The panel owns the filter state; the chart sits in its stage slot, under the controls. ----
-        const status = mk('span', { class: 'lin-dim' });
+        const status = mk('span', { class: 'ui-muted' });
         host.replaceChildren();
         const panelHost = mk('div', { class: 'nway-view nway-fill' });
         panelHost.style.cssText = 'flex:1;min-height:0;padding:0 12px';
@@ -178,14 +165,17 @@ window.NwayLineageView = {
         chart.style.cssText = 'display:flex;flex-direction:column;flex:1;min-height:0';
         const msg = mk('div', {}, 'Loading lineage...');
         msg.style.cssText = 'padding:20px;color:var(--dim)';
-        // back to the cluster or batch the set came from (the table's header back button)
-        if (q.get('cluster_uuid') || q.get('batch_uuid')) {
-            const cl = !!q.get('cluster_uuid');
-            const href = cl ? window.NwayPanel.backUrl(q) : `${window.Nav.buildUIUrl(q.get('collection') || (q.get('md5s') || '').split(',')[0].split(':')[0], ['files'])}?batch_uuid=${encodeURIComponent(q.get('batch_uuid'))}`;
-            const bar = mk('div', { class: 'nway-linback' });
-            bar.innerHTML = `<a class="btn-code-action" href="${escapeAttr(href)}" onclick="Nav.openPath(this.href, event)" title="Back to the ${cl ? 'cluster' : 'batch'}"><i class="fa-solid fa-arrow-left"></i> ${cl ? 'Binary cluster' : 'Batch'}</a>`;
-            host.append(bar);
-        }
+        // the page head, the same as the table's (Table | Lineage, here on Lineage); the breadcrumb leads back to a cluster
+        const head = mk('div', { class: 'ui-page-head one-row nway-phead' });
+        head.hidden = true;
+        head.style.cssText = 'padding:0 12px';
+        head.addEventListener('click', ev => { const pg = ev.target.closest('[data-nway-page]'); if (pg && pg.dataset.nwayPage === 'table') window.Nav.openPath(backHref(), ev); });
+        const headSet = () => { const u = new URLSearchParams(window.location.search); return { md5s: (u.get('md5s') || '').split(',').filter(Boolean), batch: u.get('batch_uuid') || '', cluster_uuid: u.get('cluster_uuid') || '' }; };
+        const menuLinks = () => {
+            const u = new URLSearchParams(window.location.search), b = u.get('batch_uuid');
+            return b ? [['Batch files', `${window.Nav.buildUIUrl(u.get('collection') || (u.get('md5s') || '').split(',')[0].split(':')[0], ['files'])}?batch_uuid=${encodeURIComponent(b)}`, 'fa-solid fa-boxes-stacked']] : [];
+        };
+        host.append(head);
         host.append(panelHost);
         wrap.append(chart);
         chart.append(msg);
@@ -198,8 +188,8 @@ window.NwayLineageView = {
         };
         // the N-way table under the chart, in any view (the toolbar's Table button, `table=1`)
         const split = () => st.table === '1';
-        const tableBtn = mk('button', { type: 'button', class: 'lin-btn', title: 'The N-way table under the chart, synced with it (works in every view)' });
-        const paintTable = () => { tableBtn.setAttribute('aria-pressed', String(split())); tableBtn.innerHTML = '<i class="fa-solid fa-table"></i> Table'; tableBtn.classList.toggle('on', split()); };
+        const tableBtn = mk('button', { type: 'button', class: 'ui-button sm', title: 'The N-way table under the chart, synced with it (works in every view)' });
+        const paintTable = () => { tableBtn.setAttribute('aria-pressed', String(split())); tableBtn.innerHTML = '<i class="fa-solid fa-table"></i> Table'; };
         tableBtn.addEventListener('click', () => { st.table = split() ? '' : '1'; writeUrl(); applyView(); });
         paintTable();
         const chartView = () => (['tracks', 'ring', 'births'].includes(st.lview) ? st.lview : 'tree');
@@ -217,6 +207,13 @@ window.NwayLineageView = {
             if (this._inst) { if (!stale) this._inst.setLens(lensOf(st.group)); this._inst.setTrack(st.track); this._inst.select(split() ? st.column : null); }
             if (stale) load();
         };
+        // the view picker, date field, Table toggle and status, then the chart's search hits and Back / Reset view
+        let tools = null;
+        const placeTools = () => {
+            if (tools && tools.slot) tools.slot.replaceChildren(viewPick, tfieldSel, tableBtn, status, ...(this._inst ? this._inst.toolsEls : []));
+            if (tools && tools.chips && this._inst) tools.chips.replaceChildren(this._inst.chipsEl);
+            if (window.SearchPalette) SearchPalette.setList({ label: 'Files', q: this._inst ? this._inst.findQ() : '', apply: text => { if (this._inst) this._inst.find(text); } });
+        };
         let ready;
         const stageReady = new Promise(r => { ready = r; });
         const mountPanel = () => {
@@ -230,10 +227,23 @@ window.NwayLineageView = {
                 noTable: !split(),
                 fileModes: ['files', 'children', 'twins'],
                 backHref,
+                menuLinks,
+                // the top-bar box finds files here (placeTools), not table rows
+                searchList: false,
                 // the chart is re-parented into the slot after every render of the controls
                 onStage: slot => { (slot || panelHost).append(wrap); ready(); },
+                // the view's tools and the chart's state chips go into the tab bar's tools and filter box
+                onTools: (slot, chips) => { tools = { slot, chips }; placeTools(); },
                 onState: fromTable,
-                onData: fromTable,
+                // the ... menu sits at the right of the page head, kept across head redraws
+                onSlot: (slot, actions) => { const h = head.querySelector('[data-hero-actions]'); if (h && actions) h.replaceChildren(actions); },
+                onData: d => {
+                    const kept = head.querySelector('[data-hero-actions] > *');
+                    head.hidden = false;
+                    head.innerHTML = window.NwayView.fileHead(d, headSet(), 'lineage');
+                    if (kept) head.querySelector('[data-hero-actions]').appendChild(kept);
+                    fromTable();
+                },
                 onTrack: t => { if (t !== st.track) setTrack(t); },
                 onRowHover: row => { if (this._inst) this._inst.hover(row); },
                 // a clicked row stays marked on the chart (its files outlined or ringed) until another row or Esc
@@ -284,9 +294,9 @@ window.NwayLineageView = {
                 if (tok !== this._tok || my !== seq) return;
                 status.textContent = '';
                 if (this._inst) { this._inst.destroy(); this._inst = null; }
-                chart.replaceChildren(viewPick);
-                const m = mk('div', {}, `${err.message || err}${cols() === 'twins' ? ' (Same code merged the files: try Merge files: None.)' : ''}`);
-                m.style.cssText = 'padding:20px;color:#f92672';
+                chart.replaceChildren();
+                const m = mk('div', { class: 'ui-notice error' }, `${err.message || err}${cols() === 'twins' ? ' (Same code merged the files: try Merge files: None.)' : ''}`);
+                m.style.cssText = 'margin:20px';
                 chart.append(m);
                 return;
             }
@@ -305,7 +315,8 @@ window.NwayLineageView = {
             if (!this._inst) {
                 chart.replaceChildren();
                 this._inst = NL.mount(chart, {
-                    toolbar: [viewPick, tableBtn, tfieldSel, status],
+                    // the search box was cleared from the state bar: the top-bar box follows
+                    onFind: () => placeTools(),
                     // the state bar shows the table, and Reset view puts it back as the page opened
                     chips: () => [...(split() && table0 !== '1' ? [['Table', 'open', () => { st.table = ''; writeUrl(); applyView(); }]] : !split() && table0 === '1' ? [['Table', 'closed', () => { st.table = '1'; writeUrl(); applyView(); }]] : []),
                         ...(st.tmove && timed() ? [['Dates moved', `${st.tmove.split(';').length} file(s), view only`, () => { st.tmove = ''; writeUrl(); load(); }]] : [])],
@@ -349,6 +360,7 @@ window.NwayLineageView = {
                         return true;
                     },
                 });
+                placeTools();
             }
             for (const w of doc.warnings || []) console.warn('lineage:', w);
             doc.scope = st.scope;

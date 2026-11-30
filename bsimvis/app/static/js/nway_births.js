@@ -121,7 +121,7 @@
         const axB = ctx.segSwitch('X axis', 'Files evenly spaced in date order, or on a calendar', [['rank', 'File order'], ['cal', 'Calendar']], () => o.axis, v => { o.axis = v; emit(); draw(); ctx.fit(); });
         const pick = el('select', { 'aria-label': 'Selected birth', title: 'The birth shown in the side pane' });
         const stepBtn = (txt, lab, d) => {
-            const b = el('button', { type: 'button', class: 'lin-btn', 'aria-label': lab, title: lab }, txt);
+            const b = el('button', { type: 'button', class: 'ui-button sm', 'aria-label': lab, title: lab }, txt);
             b.addEventListener('click', () => { const c = current(), i = c ? c.idx + d : d > 0 ? 0 : M.list.length - 1; if (M.list[i]) select(M.list[i]); });
             return b;
         };

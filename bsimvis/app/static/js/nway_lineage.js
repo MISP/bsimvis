@@ -137,158 +137,6 @@
     const fmt = n => Number(n).toLocaleString();
     let uid = 0;
 
-    const CSS = `
-.lin-root,.lin-vars{--lin-hl:52%;--lin-slate:#3d4a5f;--lin-slate-hi:#52617a;--lin-edge:rgba(255,255,255,.16);--lin-grey:#8b95a5;--lin-grey-d:#5d6a7e;--lin-born:#3d9be0;--lin-died:#f08a3c;--lin-reuse:#8b6fd6;--lin-card:var(--card-bg,#1e1e1e);--lin-line:var(--border,#3e3d32);--lin-halo:var(--bg,#121212);font:12.5px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums;color:var(--text,#f8f8f2);color-scheme:dark}
-html.light-theme .lin-root,html.light-theme .lin-vars{--lin-slate:#4a5870;--lin-slate-hi:#66758f;--lin-edge:rgba(0,0,0,.2);--lin-grey:#8892a3;--lin-grey-d:#5f6b7f;--lin-born:#0072B2;--lin-died:#D55E00;--lin-reuse:#6a4fbf;--lin-hl:44%;color-scheme:light}
-.lin-tb{display:flex;gap:8px 10px;align-items:center;flex-wrap:wrap;padding:6px 10px;border-bottom:1px solid var(--lin-line);background:var(--lin-card)}
-.lin-tb select,.lin-tb input{background:var(--lin-card);color:inherit;border:1px solid var(--lin-line);border-radius:8px;padding:4px 8px;font:inherit}
-.lin-tb input{width:150px}
-.lin-seg{display:inline-flex;border:1px solid var(--lin-line);border-radius:8px;overflow:hidden}
-.lin-seg button,.lin-btn{background:transparent;border:0;color:inherit;padding:4px 9px;cursor:pointer;font:inherit}
-.lin-btn{border:1px solid var(--lin-line);border-radius:8px}
-.lin-seg button{border-left:1px solid var(--lin-line)}
-.lin-seg button:first-child{border-left:0}
-.lin-seg button:hover,.lin-btn:hover{background:var(--hover,#2d2d2d)}
-.lin-btn[aria-pressed=true]{border-color:var(--lin-reuse);color:var(--lin-reuse)}
-.lin-chip{display:inline-flex;align-items:center;gap:6px;padding:1px 9px;border:1px solid var(--lin-line);border-radius:999px;font-size:11.5px;white-space:nowrap}
-.lin-sw{width:12px;height:8px;border-radius:2px;display:inline-block}
-.lin-canvas{position:relative;flex:1;min-height:0;overflow:hidden;background:var(--lin-card)}
-.lin-canvas>svg{position:absolute;inset:0;display:block;cursor:grab}
-.lin-canvas>svg:active{cursor:grabbing}
-.lin-mini{position:absolute;right:12px;bottom:12px;width:190px;height:130px;border:1px solid var(--lin-line);border-radius:8px;background:var(--lin-card);opacity:.92;box-shadow:0 4px 14px rgba(0,0,0,.3)}
-.lin-mini svg{width:100%;height:100%;display:block;cursor:pointer;touch-action:none}
-.lin-note{position:absolute;left:12px;bottom:12px;max-width:60%;padding:4px 10px;border:1px solid var(--lin-line);border-radius:8px;background:var(--lin-card);font-size:12px;opacity:.95}
-.lin-note button{background:none;border:0;color:var(--accent,#66d9ef);cursor:pointer;font:inherit;text-decoration:underline}
-.lin-drawer{display:none;flex:none;width:360px;max-width:45%;background:var(--lin-card);border-left:1px solid var(--lin-line);overflow:auto;padding:0 0 12px}
-.lin-drawer.open{display:block}
-.lin-sbar{display:flex;flex-wrap:wrap;gap:5px 6px;align-items:center;padding:5px 10px;border-bottom:1px solid var(--lin-line);font-size:12px;min-height:34px;background:color-mix(in oklab,var(--accent,#66d9ef) 5%,var(--lin-card))}
-.lin-sl{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;font-weight:700;opacity:.65}
-.lin-schip{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--lin-line);background:var(--lin-card);border-radius:999px;padding:1px 3px 1px 9px;max-width:300px}
-.lin-schip b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.lin-schip button{border:0;background:none;color:inherit;opacity:.65;cursor:pointer;width:20px;height:20px;border-radius:50%;line-height:1;font-size:14px}.lin-schip button:hover{opacity:1;background:var(--hover,#2d2d2d)}
-.lin-sbar .lin-btn:disabled{opacity:.45;cursor:default}
-.lin-kbd{font-family:Consolas,monospace;font-size:10.5px;border:1px solid var(--lin-line);border-bottom-width:2px;border-radius:4px;padding:0 4px;opacity:.7}
-.lin-ih{position:sticky;top:0;z-index:2;background:var(--lin-card);border-bottom:1px solid var(--lin-line);padding:8px 10px;display:grid;gap:5px}
-.lin-ih1{display:flex;align-items:center}.lin-ik{font-size:10.5px;text-transform:uppercase;letter-spacing:.07em;font-weight:700;opacity:.65}
-.lin-ih2{display:flex;gap:7px;align-items:center;min-width:0}.lin-ih2 b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13.5px}
-.lin-xb{border:0;background:none;color:inherit;font-size:18px;line-height:1;width:26px;height:26px;border-radius:6px;cursor:pointer;opacity:.7}.lin-xb:hover{opacity:1;background:var(--hover,#2d2d2d)}
-.lin-ib{padding:8px 10px;display:grid;gap:8px}.lin-ib .lin-ntabs{padding:0;margin:0 -10px;padding-left:10px}
-.lin-acts .lin-btn.on{border-color:var(--accent,#66d9ef);color:var(--accent,#66d9ef)}
-.lin-drawer h4{margin:0 0 8px;font-size:13px;word-break:break-all;padding-right:22px}
-.lin-x{position:absolute;top:6px;right:8px;background:none;border:0;color:inherit;font-size:18px;cursor:pointer}
-.lin-kv{display:grid;grid-template-columns:1fr auto;gap:2px 14px}
-.lin-kv .k{opacity:.7}
-.lin-dim{opacity:.72;font-size:12px}
-.lin-tip{position:fixed;pointer-events:none;display:none;z-index:1000;min-width:200px;max-width:340px;padding:9px 11px;border-radius:10px;background:var(--lin-card);color:var(--text,#f8f8f2);border:1px solid var(--lin-line);box-shadow:0 8px 24px rgba(0,0,0,.35);font:12.5px/1.45 system-ui,sans-serif}
-.lin-tip .t{display:flex;align-items:center;gap:7px;font-weight:600;margin-bottom:5px;word-break:break-all}
-.lin-dot{width:9px;height:9px;border-radius:50%;display:inline-block;flex:none}
-.lin-sqs{display:flex;flex-wrap:wrap;gap:2px;margin:3px 0 2px}.lin-sqs .nway-sq{width:13px;height:13px}
-.lin-scale{position:relative;display:flex;height:6px;border-radius:3px}.lin-scale i{height:100%}.lin-scale i:nth-child(1){width:50%;background:color-mix(in oklab,var(--text-muted,#888) 45%,transparent);border-radius:3px 0 0 3px}.lin-scale i:nth-child(2){width:40%;background:color-mix(in oklab,var(--warning,#d97706) 55%,transparent)}.lin-scale i:nth-child(3){width:10%;background:var(--success);border-radius:0 3px 3px 0}
-.lin-scale b{position:absolute;top:-4px;width:2px;height:14px;background:var(--text,#f8f8f2);transform:translateX(-1px)}.lin-scale-l{display:grid;grid-template-columns:50% 40% 10%;font-size:10.5px;opacity:.72;white-space:nowrap}
-.lin-canvas svg text{font-family:inherit}
-.lin-halo{paint-order:stroke;stroke:var(--lin-halo);stroke-width:3.5px;stroke-linejoin:round}
-.lin-swapb{cursor:pointer;outline:none}.lin-swapb rect{fill:var(--lin-card);stroke:var(--lin-died);stroke-width:1.5px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}.lin-swapb text{fill:var(--lin-died);font-weight:650;pointer-events:none}.lin-swapb:hover rect,.lin-swapb:focus-visible rect{fill:var(--lin-died)}.lin-swapb:hover text,.lin-swapb:focus-visible text{fill:var(--lin-card)}.lin-swapb:focus-visible rect{stroke:var(--text,#f8f8f2)}
-.lin-canvas ::-webkit-scrollbar{width:10px;height:10px}
-.lin-drawer{scrollbar-width:thin;scrollbar-color:var(--lin-grey-d) transparent}
-.lin-root{display:flex;flex-direction:column;height:100%;min-height:0}
-.lin-filters{gap:8px 12px;flex:none}
-.lin-filters .nway-search{flex:1 1 240px;max-width:420px}
-.lin-filters .nway-search input{width:100%;border:0;padding:0}
-.lin-seg button[aria-pressed=true]{background:var(--hover,#2d2d2d);color:var(--accent,#66d9ef)}
-.lin-n{opacity:.65;margin-left:4px;font-size:11px}
-.lin-filters .nway-lenses{margin:0;border:0}
-button.lin-chip{background:transparent;color:inherit;cursor:pointer;font-family:inherit}
-.lin-chip.on{border-color:var(--accent,#66d9ef);color:var(--accent,#66d9ef)}
-.lin-chip .lin-x2{background:none;border:0;color:inherit;cursor:pointer;padding:0 2px;font-size:14px;line-height:1}
-.lin-tabs{display:flex;gap:2px;border-bottom:1px solid var(--lin-line);margin:10px 0 6px}
-.lin-tabs button{background:none;border:0;border-bottom:2px solid transparent;color:inherit;padding:4px 8px;cursor:pointer;font:inherit;opacity:.75}
-.lin-tabs button[aria-selected=true]{border-bottom-color:var(--accent,#66d9ef);color:var(--accent,#66d9ef);opacity:1}
-.lin-gh{display:flex;align-items:center;gap:6px;margin:8px 0 2px;font-weight:600}
-.lin-gh .lin-dim{font-weight:400}
-.lin-ic{background:none;border:0;color:inherit;cursor:pointer;opacity:.55;padding:0 4px;margin-left:auto}
-.lin-ic:hover,.lin-ic.on{opacity:1;color:var(--accent,#66d9ef)}
-.lin-row{display:grid;grid-template-columns:minmax(0,1fr) auto 96px;gap:6px;align-items:center;width:100%;background:none;border:0;border-radius:6px;color:inherit;text-align:left;padding:2px 4px;cursor:pointer;font:inherit}
-.lin-row:hover{background:var(--hover,#2d2d2d)}
-.lin-row.on{outline:1px dashed var(--accent,#66d9ef)}
-.lin-nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font-mono,monospace);font-size:12px}
-.lin-nm .fa-solid{margin-right:5px;font-size:10px;opacity:.7}
-.lin-pres{display:flex;gap:1px;height:9px;overflow:hidden}
-.lin-pres i{flex:1 1 0;min-width:1px;max-width:9px;border-radius:1px;box-shadow:inset 0 0 0 1px var(--lin-line)}
-.lin-more{background:none;border:0;color:var(--accent,#66d9ef);cursor:pointer;font:inherit;padding:2px 4px}
-.lin-names{display:flex;flex-wrap:wrap;gap:4px;margin:2px 0 6px}
-.lin-names button{background:none;border:1px solid var(--lin-line);border-radius:6px;color:inherit;cursor:pointer;font:11.5px var(--font-mono,monospace);padding:1px 6px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.lin-plus{color:var(--lin-born);font-weight:600}
-.lin-minus{color:var(--lin-died);font-weight:600}
-.lin-code{max-height:55vh;overflow:auto;margin-top:6px}
-.lin-root button:focus-visible,.lin-root select:focus-visible,.lin-root input:focus-visible{outline:2px solid var(--accent,#66d9ef);outline-offset:2px}
-.lin-tb{flex:none}
-.lin-zoom{position:absolute;right:12px;top:10px;z-index:3;background:var(--lin-card)}
-.lin-root>.lin-tb{padding:4px 0}
-.nway-lean{flex:1;min-height:0;display:flex;flex-direction:column}
-.nway-stage{flex:1;min-height:0;display:flex;flex-direction:column;border-top:1px solid var(--border)}
-.nway-lean.has-table .nway-stage{flex:none;height:42%;min-height:360px}
-.lin-body{flex:1;min-height:0;display:flex}
-.lin-body>.lin-canvas{min-width:0}
-.lin-glist{flex:none;width:340px;max-width:45%;overflow:auto;border-right:1px solid var(--lin-line);padding:0 0 12px;background:var(--lin-card)}
-.lin-nh{position:sticky;top:0;z-index:2;background:var(--lin-card);border-bottom:1px solid var(--lin-line);padding:8px 10px;display:grid;gap:6px}
-.lin-nrow{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center}
-.lin-link{background:none;border:0;padding:0;color:var(--accent,#66d9ef);cursor:pointer;font:inherit;font-size:12px}
-.lin-link:disabled{color:inherit;opacity:.45;cursor:default}
-.lin-nq{width:100%;box-sizing:border-box;border:1px solid var(--lin-line);background:var(--bg,#121212);color:inherit;border-radius:6px;padding:4px 8px;font:inherit}
-.lin-nsec{border-bottom:1px solid var(--lin-line)}
-.lin-nsh{display:grid;grid-template-columns:12px auto 1fr auto;gap:7px;align-items:center;width:100%;border:0;background:var(--lin-card2,rgba(127,127,127,.07));color:inherit;font:inherit;font-size:12px;padding:6px 10px;cursor:pointer;text-align:left}
-.lin-nsh .lin-chev{font-size:10px;opacity:.7;transition:transform .12s}.lin-nsh[aria-expanded="false"] .lin-chev{transform:rotate(-90deg)}
-.lin-nsl{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-.lin-nsb{height:5px;border-radius:3px;background:var(--lin-line);overflow:hidden;min-width:24px}.lin-nsb i{display:block;height:100%}
-.lin-nr{display:grid;grid-template-columns:16px 12px minmax(0,1fr) 40px;gap:7px;align-items:center;width:100%;border:0;border-left:3px solid transparent;background:none;color:inherit;font:inherit;padding:5px 10px;cursor:pointer;text-align:left}
-.lin-nr:hover,.lin-nr.hl{background:var(--hover,#2d2d2d)}.lin-nr.hl{box-shadow:inset 3px 0 color-mix(in oklab,var(--accent,#66d9ef) 55%,transparent)}.lin-nr.on{border-left-color:var(--accent,#66d9ef);background:color-mix(in oklab,var(--accent,#66d9ef) 12%,transparent)}
-.lin-nt{min-width:0;display:grid}.lin-nn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}.lin-ns{font-size:11px;opacity:.65;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.lin-nc{font-size:12px;opacity:.7;text-align:right;font-variant-numeric:tabular-nums}
-.lin-nk{border:0;background:none;color:inherit;padding:0;width:16px;height:16px;cursor:pointer;opacity:.6;font-size:10px}.lin-nk:disabled{visibility:hidden}.lin-nk:hover{opacity:1}
-.lin-nmore{display:block;padding:4px 10px 6px 31px}
-.lin-ntier{display:grid;gap:2px}.lin-tchip{justify-self:start;border:1px solid currentColor;border-radius:999px;padding:0 7px;font-size:11.5px;font-weight:700}
-.lin-nmeta summary{cursor:pointer;font-size:12px;opacity:.8}.lin-nmeta>div{margin-top:4px;font-size:11px}
-.lin-ntabs{display:flex;gap:2px;border-bottom:2px solid var(--lin-line);padding:0 10px;position:sticky;top:0;background:var(--lin-card);z-index:1}
-.lin-ntabs button{border:0;background:none;color:inherit;opacity:.7;border-bottom:3px solid transparent;margin-bottom:-2px;padding:7px 9px;cursor:pointer;font:inherit;font-size:12.5px;font-weight:600}
-.lin-ntabs button[aria-selected="true"]{opacity:1;color:var(--accent,#66d9ef);border-bottom-color:var(--accent,#66d9ef)}
-.lin-ft{width:100%;border-collapse:collapse;font-size:12.5px}
-.lin-ft th{text-align:left;font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;opacity:.7;font-weight:600;padding:4px 6px;border-bottom:1px solid var(--lin-line)}
-.lin-ft th button{border:0;background:none;padding:0;color:inherit;font:inherit;cursor:pointer;text-transform:inherit;letter-spacing:inherit}
-.lin-ft td{padding:3px 6px;border-bottom:1px solid color-mix(in oklab,var(--lin-line) 50%,transparent);vertical-align:middle}
-.lin-fr{cursor:pointer}.lin-fr:hover td,.lin-fr.on td{background:var(--hover,#2d2d2d)}.lin-fr.on td:first-child{box-shadow:inset 3px 0 var(--accent,#66d9ef)}
-.lin-fn{display:block;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:Consolas,monospace;font-size:12px}
-.lin-num{text-align:right;font-variant-numeric:tabular-nums;opacity:.75}
-.lin-kebab{border:0;background:none;color:inherit;opacity:.6;cursor:pointer;padding:0 6px;border-radius:4px;font-weight:700}.lin-kebab:hover{opacity:1;background:var(--lin-line)}
-
-@media (prefers-reduced-motion:reduce){.lin-nsh .lin-chev{transition:none}}
-.lin-glist .lin-seg{margin:2px 0 8px}
-.lin-gi{display:flex;flex-direction:column;gap:4px;width:100%;margin-bottom:2px;text-align:left;background:none;border:1px solid transparent;border-radius:6px;color:inherit;padding:5px 7px;cursor:pointer;font:inherit}
-.lin-gi:hover{background:var(--hover,#2d2d2d)}
-.lin-gi.on{border-color:var(--accent,#66d9ef)}
-.lin-gi .t,.lin-mt .t{display:flex;gap:6px;align-items:center;min-width:0}
-.lin-gi .t b,.lin-mt .t span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
-.lin-gi .t .lin-dim{margin-left:auto}
-.lin-multi{flex:1;min-width:0;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;padding:10px;align-content:start;background:var(--lin-card)}
-.lin-mt{border:1px solid var(--lin-line);border-radius:6px;background:none;color:inherit;padding:6px 8px;cursor:pointer;text-align:left;font:inherit;display:flex;flex-direction:column;gap:4px;min-width:0}
-.lin-mt:hover{background:var(--hover,#2d2d2d)}
-.lin-mt.on{border-color:var(--accent,#66d9ef)}
-.lin-mt svg{width:100%;height:150px;display:block}
-.lin-glist[hidden],.lin-multi[hidden]{display:none}
-.lin-gn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.lin-gi .t .lin-gn{flex:1 1 auto}
-.lin-chip .lin-gn{max-width:280px}
-.lin-gn .nway-bicon,.lin-gn .nway-ricon{margin-right:4px}
-.lin-gev{display:flex;flex-wrap:wrap;gap:4px}
-.lin-gev:empty{display:none}
-.lin-gev .nway-gchip{margin:0}
-.lin-gst{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;font-size:11.5px;opacity:.85}
-.lin-card{border:1px solid var(--lin-line);border-radius:8px;padding:8px 10px;margin:4px 0 10px;display:flex;flex-direction:column;gap:5px}
-.lin-card .lin-gh{margin:0}
-.lin-acts{display:flex;gap:6px;flex-wrap:wrap}
-.lin-sum{font-size:11.5px;opacity:.75;margin:-3px 0 4px 22px}
-.lin-sum:empty{display:none}
-@media (max-width:700px){.lin-mini{display:none}.lin-body{flex-direction:column}.lin-glist{width:auto;max-width:none;max-height:35%;border-right:0;border-bottom:1px solid var(--lin-line)}}
-`;
 
     function el(tag, attrs = {}, text) {
         const e = document.createElement(tag);
@@ -297,22 +145,22 @@ button.lin-chip{background:transparent;color:inherit;cursor:pointer;font-family:
         return e;
     }
 
-    // "More": one .lin-btn (aria-expanded, chevron) and the row that wraps below the toolbar; the same for every view
+    // "More": one .ui-button (aria-expanded, chevron) and the row that wraps below the canvas toolbar; the same for every view
     function moreToggle(open) {
-        const btn = el('button', { type: 'button', class: 'lin-btn', title: 'More settings of this view' }), chev = el('i', {}), row = el('div', {});
+        const btn = el('button', { type: 'button', class: 'ui-button sm', title: 'More settings of this view' }), chev = el('i', {}), row = el('div', { class: 'lin-morerow' });
         btn.append(chev, el('span', {}, ' More'));
         const sync = () => {
             btn.setAttribute('aria-expanded', String(open));
             chev.setAttribute('class', `fa-solid fa-chevron-${open ? 'up' : 'down'}`);
-            row.setAttribute('style', `display:${open ? 'flex' : 'none'};flex:0 0 100%;flex-wrap:wrap;gap:8px 10px;align-items:center`);
+            row.setAttribute('style', `display:${open ? 'flex' : 'none'};flex:0 0 100%;flex-wrap:wrap;gap:8px 10px;align-items:center;justify-content:flex-end`);
         };
         btn.addEventListener('click', () => { open = !open; sync(); });
         sync();
         return { btn, row, set: v => { open = !!v; sync(); } };
     }
-    // a labelled .lin-seg of buttons with aria-pressed (an on/off switch is two buttons)
+    // a labelled .ui-seg of buttons with aria-pressed (an on/off switch is two buttons)
     function segSwitch(label, tip, options, get, set) {
-        const wrap = el('span', { style: 'display:inline-flex;align-items:center;gap:6px' }), box = el('div', { class: 'lin-seg', role: 'group', 'aria-label': label, title: tip });
+        const wrap = el('span', { style: 'display:inline-flex;align-items:center;gap:6px' }), box = el('div', { class: 'ui-seg sm', role: 'group', 'aria-label': label, title: tip });
         const paint = () => { for (const [v, b] of btns) b.setAttribute('aria-pressed', String(String(get()) === String(v))); };
         const btns = options.map(([v, text]) => { const b = el('button', { type: 'button' }, text); b.addEventListener('click', () => { set(v); paint(); }); box.append(b); return [v, b]; });
         wrap.append(el('span', { class: 'lin-dim' }, label), box);
@@ -901,12 +749,8 @@ button.lin-chip{background:transparent;color:inherit;cursor:pointer;font-family:
     }
 
     // ---------------------------------------------------------------- mount
-    function ensureCss() {
-        if (document.getElementById('nway-lineage-css')) return;
-        const css = el('style', { id: 'nway-lineage-css' });
-        css.textContent = CSS;
-        document.head.append(css);
-    }
+    // The lineage CSS lives in dashboard.css (the N-way entity page block); kept for callers.
+    function ensureCss() {}
 
     function mount(container, opts = {}) {
         ensureCss();
@@ -922,8 +766,9 @@ button.lin-chip{background:transparent;color:inherit;cursor:pointer;font-family:
         const body = el('div', { class: 'lin-body' }), side = el('nav', { class: 'lin-glist', 'aria-label': 'Groups' }), grid = el('div', { class: 'lin-multi' });
         side.hidden = grid.hidden = true;
         body.append(side, canvas, grid, drawer);
-        const sbar = el('div', { class: 'lin-sbar', 'aria-live': 'polite', 'aria-label': 'What the page shows' });
-        root.append(tb, sbar, body);
+        // the state chips and Back / Reset view: the page parks them in its filter box and tools (api.chipsEl, api.toolsEls)
+        const sbar = el('span', { class: 'lin-schips', 'aria-live': 'polite', 'aria-label': 'What the page shows' }), sbtns = el('span', { class: 'lin-sbtns' });
+        root.append(body);
         container.replaceChildren(root);
 
         const st = { doc: null, M: null, L: null, collapsed: new Set(), reuseOn: false, tierBundle: true, zc: new Map(), sel: null, last: null, t: d3.zoomIdentity, hasView: false, hl: null, hover: 0, raf: 0, bfCache: new Map(), dead: false,
@@ -968,12 +813,11 @@ button.lin-chip{background:transparent;color:inherit;cursor:pointer;font-family:
         const tip = d3.select(document.body).append('div').attr('class', 'lin-vars lin-tip');
         canvas.append(noteBox, mini);
 
-        // ---- toolbar ----
+        // ---- toolbar: floats in the canvas (the view's own controls, zoom, More); the file search is the top-bar box (api.find) ----
         for (const e of opts.toolbar || []) tb.append(e);
-        const search = el('input', { type: 'search', placeholder: 'Find file or md5', 'aria-label': 'Find a file' });
-        const hits = el('span', { class: 'lin-dim' });
-        const btn = (txt, title, f, cls = 'lin-btn') => { const b = el('button', { type: 'button', class: cls, title }, txt); b.addEventListener('click', f); return b; };
-        const zgrp = el('div', { class: 'lin-seg', role: 'group', 'aria-label': 'Zoom' });
+        const hits = el('span', { class: 'ui-muted', title: 'Files found by the search box' });
+        const btn = (txt, title, f, cls = 'ui-button sm') => { const b = el('button', { type: 'button', class: cls, title }, txt); b.addEventListener('click', f); return b; };
+        const zgrp = el('div', { class: 'ui-seg sm', role: 'group', 'aria-label': 'Zoom' });
         const zbtn = (txt, title, f) => { const b = el('button', { type: 'button', title, 'aria-label': title }, txt); b.addEventListener('click', f); zgrp.append(b); };
         zbtn('−', 'Zoom out', () => s.transition().duration(200).call(zoom.scaleBy, 1 / 1.5));
         zbtn('+', 'Zoom in', () => s.transition().duration(200).call(zoom.scaleBy, 1.5));
@@ -989,17 +833,20 @@ button.lin-chip{background:transparent;color:inherit;cursor:pointer;font-family:
             btn('Expand all', 'Show every file', () => { st.collapsed = new Set(); rebuild(); }),
             btn('100%', 'Actual size', () => s.transition().duration(250).call(zoom.scaleTo, 1)),
             btn('Selection', 'Zoom to the selected or last hovered file, edge or reuse arc', () => zoomToSel()));
-        zgrp.classList.add('lin-zoom');
-        canvas.append(zgrp);
         const reuseSlot = el('span', { style: 'display:contents' });
-        tb.append(search, hits, reuseSlot);
+        tb.append(reuseSlot);
         const trackBox = el('span', { style: 'display:contents' }), legendBox = el('span', { style: 'display:contents' });
+        // the legend chips float top left of the canvas
+        const legendHost = el('div', { class: 'lin-legend' });
+        legendHost.append(legendBox);
         // the Ring's controls sit in the same flex row as the others; its "More" row wraps below
         const ringBox = el('span', { style: 'display:none' }), ringBox2 = el('div', { style: 'display:none' });
         more.row.append(ringBox2);
         // the Births view's grouping, axis and selected birth
         const birthBox = el('span', { style: 'display:none' });
-        tb.append(trackBox, legendBox, ringBox, birthBox, more.btn, more.row);
+        tb.append(trackBox, ringBox, birthBox, zgrp, more.btn, more.row);
+        tb.classList.add('lin-float');
+        canvas.append(tb, legendHost);
         // Tree keeps Reuse layer in view; Tracks and Split have it behind More; the Ring has no reuse arcs
         const multiSeg = segSwitch('Show', 'One group on the tree, or the six biggest groups as small trees', [[false, 'One group'], [true, 'Small multiples']], () => st.multi, v => { st.multi = v; multiples(); syncBar(); });
         tb.append(multiSeg.el);
@@ -1179,7 +1026,7 @@ button.lin-chip{background:transparent;color:inherit;cursor:pointer;font-family:
             // the lens's groups are the navigator's list; the chips stay only as the Ring's Module list
             if (st.P) { if (st.view === 'ring' && st.ringList) lensLegend(); return; }
             const chip = (color, text, mode) => {
-                const c = el('span', { class: 'lin-chip' }), sw = el('span', { class: 'lin-sw' });
+                const c = el('span', { class: 'ui-chip' }), sw = el('span', { class: 'lin-sw' });
                 sw.style.background = mode === 'hatch' ? `repeating-linear-gradient(45deg,${color} 0 2px,transparent 2px 4px)` : mode === 'dash' ? `repeating-linear-gradient(90deg,${color} 0 4px,transparent 4px 7px)` : color;
                 c.append(sw, el('span', {}, text));
                 legendBox.append(c);
@@ -1203,7 +1050,7 @@ button.lin-chip{background:transparent;color:inherit;cursor:pointer;font-family:
             for (let r = 0; r < R.n; r++) if (R.match(r)) tot.set(C.of(r), tot.get(C.of(r)) + 1); else faint++;
             const list = C.cats.filter(c => tot.get(c.key)).sort((a, b) => tierRank(a) - tierRank(b));
             for (const c of list.slice(0, LEGEND_MAX)) {
-                const tk = c.tk, b = el('button', { type: 'button', class: `lin-chip${st.track === tk ? ' on' : ''}`, title: c.g ? `${c.label}\n${gTip(c.g).map(([k, v]) => `${k}: ${v}`).join('\n')}\nClick to track it across the tree.` : 'Track this group across the tree', 'aria-pressed': String(st.track === tk) });
+                const tk = c.tk, b = el('button', { type: 'button', class: 'ui-chip', title: c.g ? `${c.label}\n${gTip(c.g).map(([k, v]) => `${k}: ${v}`).join('\n')}\nClick to track it across the tree.` : 'Track this group across the tree', 'aria-pressed': String(st.track === tk) });
                 const sw = el('span', { class: 'lin-sw' }), lab = el('span', { class: 'lin-gn' });
                 sw.style.background = tierCss(c.color, c.tier);
                 if (c.g && (c.g.kind === 'tier' || c.g.kind === 'fold')) lab.textContent = c.g.kind === 'fold' ? 'slim lanes folded' : `${c.g.label || c.label}: rows in no lane`;
@@ -1212,9 +1059,9 @@ button.lin-chip{background:transparent;color:inherit;cursor:pointer;font-family:
                 b.addEventListener('click', () => setTrack(st.track === tk ? '' : tk));
                 legendBox.append(b);
             }
-            if (list.length > LEGEND_MAX) legendBox.append(el('span', { class: 'lin-chip lin-dim' }, `+${list.length - LEGEND_MAX} more groups`));
+            if (list.length > LEGEND_MAX) legendBox.append(el('span', { class: 'ui-chip' }, `+${list.length - LEGEND_MAX} more groups`));
             if (faint) {
-                const c = el('span', { class: 'lin-chip' }), sw = el('span', { class: 'lin-sw' });
+                const c = el('span', { class: 'ui-chip' }), sw = el('span', { class: 'lin-sw' });
                 sw.style.cssText = 'background:var(--lin-grey);opacity:.35';
                 c.append(sw, el('span', {}, `filtered out ${fmt(faint)}`));
                 legendBox.append(c);
@@ -1437,14 +1284,11 @@ button.lin-chip{background:transparent;color:inherit;cursor:pointer;font-family:
             const secs = tiered ? [...TIER_KEYS, ''].map(t => ({ key: `t:${t}`, label: t ? `${TIERS[t][0]} ${TIERS[t][1]}` : 'Other', color: t ? TIERS[t][2] : '', items: vis.filter(it => (it.tier || '') === t), dflt: t !== 'rare' }))
                 : [{ key: 'all', label: '', items: vis, dflt: true }];
             const isOpen = s => (q || !s.label ? true : NAV.open.has(s.key) ? NAV.open.get(s.key) : s.dflt);
-            const head = el('div', { class: 'lin-nh' }), top = el('div', { class: 'lin-nrow' });
+            const head = el('div', { class: 'lin-nh ui-pane-head' }), top = el('div', { class: 'lin-nrow' });
             const anyOpen = secs.some(s => s.label && s.items.length && isOpen(s));
-            const tog = btn(anyOpen ? 'Collapse all' : 'Expand all', '', () => { for (const s of secs) NAV.open.set(s.key, !anyOpen); for (const it of allItems(items)) NAV.open.delete(`k:${it.tk}`); groupList(); }, 'lin-link');
-            top.append(el('b', {}, lens ? lens[1] : 'Groups'), el('span', { class: 'lin-dim' }, `${fmt(vis.length)} of ${fmt(items.length)}`), el('span', { style: 'flex:1' }), ...(tiered ? [tog] : []));
-            const qi = el('input', { type: 'search', class: 'lin-nq', placeholder: 'Find a group or a file', 'aria-label': 'Find a group' });
-            qi.value = NAV.q;
-            qi.addEventListener('input', () => { NAV.q = qi.value; const p = qi.selectionStart; groupList(); const n = side.querySelector('.lin-nq'); n.focus(); n.setSelectionRange(p, p); });
-            head.append(top, qi);
+            const tog = btn(anyOpen ? 'Collapse all' : 'Expand all', '', () => { for (const s of secs) NAV.open.set(s.key, !anyOpen); for (const it of allItems(items)) NAV.open.delete(`k:${it.tk}`); groupList(); }, 'ui-button sm ghost');
+            top.append(el('span', { class: 'ui-section-head' }, lens ? lens[1] : 'Groups'), el('span', { class: 'ui-muted', title: NAV.q ? `Filtered by the search box: “${NAV.q}”` : '' }, `${fmt(vis.length)} of ${fmt(items.length)}`), el('span', { style: 'flex:1' }), ...(tiered ? [tog] : []));
+            head.append(top);
             side.append(head);
             const total = items.reduce((a, it) => a + it.rows.length, 0);
             for (const s of secs) {
@@ -1727,7 +1571,7 @@ button.lin-chip{background:transparent;color:inherit;cursor:pointer;font-family:
             h.append(r1, r2, acts);
             const body = el('div', { class: 'lin-ib' });
             drawer.append(h, body);
-            const act = (icon, txt, tip, f) => { const b = el('button', { type: 'button', class: 'lin-btn', title: tip }); b.append(el('i', { class: `fa-solid ${icon}` }), document.createTextNode(` ${txt}`)); b.addEventListener('click', f); acts.append(b); return b; };
+            const act = (icon, txt, tip, f) => { const b = el('button', { type: 'button', class: 'ui-button sm', title: tip }); b.append(el('i', { class: `fa-solid ${icon}` }), document.createTextNode(` ${txt}`)); b.addEventListener('click', f); acts.append(b); return b; };
             return { body, act };
         }
         const kvBox = (box, rows) => { const g = el('div', { class: 'lin-kv' }); for (const [k, v] of rows) g.append(el('span', { class: 'k' }, k), el('span', {}, String(v))); box.append(g); return g; };
@@ -1836,7 +1680,7 @@ button.lin-chip{background:transparent;color:inherit;cursor:pointer;font-family:
             act('fa-ellipsis', 'More', 'Add to the call graph or the diff queue, show its features, ...', ev => { if (window.showGraphContextMenu) window.showGraphContextMenu(ev, 'function', { id: fid, function_name: R.name[r] || '', entrypoint_address: p.addr, md5: p.md5, collection: p.coll }); });
             const line = el('div', { class: 'lin-nrow' });
             line.append(rolePill(R.role[r]));
-            if (cat) { const g = btn(cat.label, 'Focus its group', () => navFocus(cat.tk), 'lin-link'), sw = el('span', { class: 'lin-sw' }); sw.style.background = tierCss(cat.color, cat.tier); line.append(sw, g); }
+            if (cat) { const g = btn(cat.label, 'Focus its group', () => navFocus(cat.tk), 'ui-button sm ghost'), sw = el('span', { class: 'lin-sw' }); sw.style.background = tierCss(cat.color, cat.tier); line.append(sw, g); }
             body.append(line);
             const held = st.L.vis.filter(v => v.has(r));
             kvBox(body, [['Features', fmt(Math.round(R.weight[r] || 0))], ['Held by', `${held.length} of ${st.L.vis.length} nodes`], ...(R.library[r] ? [['Origin', 'library code']] : [])]);
@@ -2292,8 +2136,9 @@ button.lin-chip{background:transparent;color:inherit;cursor:pointer;font-family:
 
         // ---- search ----
         let hitList = [], hitAt = 0;
+        let findQ = '';
         function find(next) {
-            const q = search.value.trim().toLowerCase();
+            const q = findQ.trim().toLowerCase();
             st.hl = null;
             if (!q) { hits._m = ''; hits.textContent = ''; applySel(); return; }
             if (!next) {
@@ -2310,8 +2155,14 @@ button.lin-chip{background:transparent;color:inherit;cursor:pointer;font-family:
             applySel();
             zoomBox(boxOf([st.L.fileOf.get(st.M.rep.get(id0))]));
         }
-        search.addEventListener('input', () => find(false));
-        search.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); find(true); } });
+        // the top-bar box: a new text finds the files (and filters the group pane); the same text again steps to the next file
+        function findText(text) {
+            const q = String(text || '');
+            const again = q === findQ && !!q;
+            findQ = q;
+            if (NAV.q !== q) { NAV.q = q; if (st.doc) groupList(); }
+            if (st.doc) find(again);
+        }
 
         // ---- state bar: every non-default state of the page is a chip with x; Back undoes, Reset view starts over, Esc closes the newest ----
         const hist = [];
@@ -2325,7 +2176,7 @@ button.lin-chip{background:transparent;color:inherit;cursor:pointer;font-family:
             if (NAV.focus) add('Group', st.track === NAV.focus ? trackLabel() : NAV.focus, () => navFocus(null));
             if (st.track && st.track.startsWith('fn:')) add('Tracking', trackLabel(), () => setTrack(NAV.focus || ''));
             if (st.sel && !st.sel.group) add('Inspector', selLabel(st.sel), closeDock);
-            if (NAV.q) add('Search', `“${NAV.q}”`, () => { NAV.q = ''; groupList(); });
+            if (NAV.q) add('Search', `“${NAV.q}”`, () => { findText(''); if (opts.onFind) opts.onFind(''); });
             if (NAV.open.size) add('Lanes pane', 'sections opened or closed by hand', () => { NAV.open = new Map(); groupList(); });
             if ([...st.collapsed].sort().join() !== [...(st.collapsed0 || [])].sort().join()) add('Grouped', st.collapsed.size ? `${st.collapsed.size} subtree${st.collapsed.size === 1 ? '' : 's'}` : 'every file shown', () => { st.collapsed = new Set(st.collapsed0 || []); rebuild(); });
             if (st.multi) add('Tracks', 'small multiples', () => { st.multi = false; groupList(); multiples(); });
@@ -2351,17 +2202,16 @@ button.lin-chip{background:transparent;color:inherit;cursor:pointer;font-family:
             if (!restoring && lastSnap && sigOf(lastSnap) !== sigOf(now)) { hist.push(lastSnap); if (hist.length > 60) hist.shift(); }
             lastSnap = now;
             const c = chips();
-            sbar.replaceChildren(el('span', { class: 'lin-sl' }, 'Showing'));
-            if (!c.length) sbar.append(el('span', { class: 'lin-dim' }, 'the default view'));
+            sbar.replaceChildren();
             for (const [k, v, close] of c) {
-                const ch = el('span', { class: 'lin-schip' }), x = el('button', { type: 'button', 'aria-label': `Close ${k}: ${v}`, title: 'Close' }, '×');
+                const ch = el('span', { class: 'ui-chip', title: `${k}: ${v}` }), x = el('button', { type: 'button', class: 'x', 'aria-label': `Close ${k}: ${v}`, title: 'Close' }, '×');
                 x.addEventListener('click', ev => { ev.stopPropagation(); close(); syncBar(); });
-                ch.append(el('span', { class: 'lin-dim' }, k), el('b', { title: v }, v), x);
+                ch.append(document.createTextNode(`${k}: ${v}`), x);
                 sbar.append(ch);
             }
-            const b = btn('↶ Back', 'Undo the last step', () => back()), r = btn('Reset view', 'The page as it opened', () => resetView());
+            const b = btn('↶ Back', 'Undo the last step (Esc closes the newest thing: inspector, tracked function, focus, group)', () => back(), 'ui-button sm ghost'), r = btn('Reset view', 'The page as it opened', () => resetView(), 'ui-button sm ghost');
             b.disabled = !hist.length; r.disabled = !c.length;
-            sbar.append(el('span', { style: 'flex:1' }), b, r, el('span', { class: 'lin-kbd', title: 'Esc closes the newest thing: inspector, tracked function, focus, group' }, 'Esc'));
+            sbtns.replaceChildren(b, r);
         }
         function restore(x) {
             NAV.focus = x.focus; NAV.q = x.q; NAV.open = new Map(x.open);
@@ -2387,6 +2237,7 @@ button.lin-chip{background:transparent;color:inherit;cursor:pointer;font-family:
             restoring = true;
             try {
                 Object.assign(NAV, { focus: null, q: '', open: new Map() });
+                if (findQ) { findQ = ''; st.hl = null; hits._m = ''; hits.textContent = ''; if (opts.onFind) opts.onFind(''); }
                 st.multi = false; st.tierBundle = true; tierRib.paint();
                 if (st.reuseOn) { st.reuseOn = false; applyReuse(); reuse.paint(); }
                 st.collapsed = new Set(st.collapsed0 || []);
@@ -2483,6 +2334,12 @@ button.lin-chip{background:transparent;color:inherit;cursor:pointer;font-family:
             },
             // the page changed something the state bar shows (the table toggle)
             sync: () => syncBar(),
+            // the state chips (for the page's filter box), the search hit count and Back / Reset view (for its tools)
+            chipsEl: sbar,
+            toolsEls: [hits, sbtns],
+            // the top-bar search box: find files, filter the group pane
+            find: findText,
+            findQ: () => findQ,
             zoomTo(wx, wy, k) {
                 const { w, h } = size();
                 s.call(zoom.transform, d3.zoomIdentity.translate(w / 2 - k * wx, h / 2 - k * wy).scale(k));

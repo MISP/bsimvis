@@ -48,6 +48,8 @@
     // Family stats columns: Cover, Leak, Score (+ Reach for strings).
     const FAM_COLS = [['cover', 'Cover', 'Share of the family files that hold it'], ['leak', 'Leak', 'Files of the contrast (every other column, minus the ignored ones) that also hold it'], ['score', 'Score', 'Cover x (1 - leak share), softened by reach. 100% = in every family file and in no other']];
     const STR_PAGE = 100;
+    // The function filter's size and support bounds (feat_min / feat_max / support_min, applied by the server).
+    const FF_KEYS = [['feat_min', 'Min features', '1'], ['feat_max', 'Max features', '1'], ['support_min', 'Min support', '0.05']];
     // Group by: rows bundled by file set, nested under one tag axis, or joined as one probable function.
     const GROUPS = [
         ['lane', 'Lane', 'Bundles of rows that appear in exactly the same files, biggest bundle first. With the merge on, a merged function is bundled by all the files it covers together. A set of files only one function has gets no lane and stays a plain row beside the lanes, unless it is a bundle minus a file or two (90% or more of its files), which joins it with a chip.'],
@@ -161,6 +163,11 @@
             this.lean = !!opts.lean;
             this.noTable = !!opts.noTable;
             this.onStage = opts.onStage || null;
+            // `onTools(slot, chips)`: the lineage page parks its own tools and state chips in the tab bar; `menuLinks()`: [[text, href, icon]] in the ... menu
+            this.onTools = opts.onTools || null;
+            this.menuLinks = opts.menuLinks || null;
+            // the top-bar search box filters the rows (`q`); off for a host that registers its own list
+            this.searchList = opts.searchList !== false;
             this.backHref = opts.backHref || null;
             this.fileModes = opts.fileModes || null;
             this.data = null;
@@ -192,6 +199,10 @@
                 if (!x) return;
                 (this._noteOff || (this._noteOff = new Set())).add(x.dataset.noteX);
                 x.parentElement.remove();
+                // the Notes button counts what is left; the dock closes with the last one
+                const left = this.el.querySelectorAll('.nway-notes .ui-notice').length, btn = this.el.querySelector('[data-notes-btn]');
+                if (btn) { btn.hidden = !left; btn.textContent = `${left} note${left === 1 ? '' : 's'}`; }
+                if (!left) { this._notesOpen = false; const dk = this.el.querySelector('.nway-notes'); if (dk) dk.close(); }
             });
             // a built large set: pick another build depth, then reload the table
             this.el.addEventListener('click', e => {
@@ -255,16 +266,13 @@
                 extra: () => this._cmpExtra(),
                 onRun: (cmp, out) => {
                     this._scrollSave();
+                    if (this._cmpDlg && this._cmpDlg.open) this._cmpDlg.close();
                     this._set({ cmp: JSON.stringify(cmp), col_set: out.id, col_by: '', col_open: '', side: '', sort_col: '', tab: /common|rare/.test(this.state.tab) ? 'core' : this.state.tab, offset: 0 });
                 },
             });
-            this._bindCmp(this.el);
             window.Paging.bind(this.el, () => ({ offset: Number(this.state.offset) || 0, total: Number(this.state.view === 'strings' ? this._str && this._str.total : this.data && this.data.total) || 0, size: this.state.view === 'strings' ? STR_PAGE : PAGE }), off => this._set({ offset: off }));
             this.el.addEventListener('toggle', e => {
-                if (e.target.matches('details.nway-focus')) this._focusOpen = e.target.open;
-                if (e.target.matches('details.nway-match')) this._matchOpen = e.target.open;
                 if (e.target.matches('details.nway-adv')) this._advOpen = e.target.open;
-                if (e.target.matches('details.nway-ffilter')) this._ffOpen = e.target.open;
             }, true);
             this.el.addEventListener('contextmenu', e => {
                 const file = e.target.closest('[data-nway-file]');
@@ -298,6 +306,7 @@
             if (this._fitRo) this._fitRo.disconnect();
             if (this._dw && !this.cgInit) window.clearCallsPanel();
             this._cg = null;
+            if (this._cmpDlg) { this._cmpDlg.remove(); this._cmpDlg = null; }
             clearTimeout(this._tipShowT);
             if (this._laneTipEl) {
                 this._laneTipEl.remove();
@@ -592,26 +601,21 @@
                 const kids = (e.children || []).map(c => {
                     const uuid = c.cluster_uuid || c.uuid || '';
                     const name = escapeHtml(c.cluster_name || c.name || uuid);
-                    const link = uuid && this.onOpenCluster ? `<a href="#" class="btn-action" data-open-cluster="${escapeAttr(uuid)}">${name}</a>` : name;
+                    const link = uuid && this.onOpenCluster ? `<a href="#" class="ui-button sm" data-open-cluster="${escapeAttr(uuid)}">${name}</a>` : name;
                     return `<li>${link}${clusterNameSource(c)}${c.member_count ? ` <span class="dim">${Number(c.member_count)} files</span>` : ''}</li>`;
                 }).join('');
                 const cap = e.caps || {}, overFn = e.functions != null && cap.functions != null && Number(e.functions) > Number(cap.functions);
                 const what = overFn ? `Too many functions</b> (${Number(e.functions)}, cap ${Number(cap.functions)} in nway.max_functions)` : `Too many members</b> (${Number(e.members) || '?'}${cap.members != null ? `, cap ${Number(cap.members)} in nway.max_members` : ''})`;
-                return `<div class="nway-note warn"><b>${what}: pick fewer files${kids ? ' or open a child cluster:' : '.'}${kids ? `<ul>${kids}</ul>` : ''}</div>`;
+                return `<div class="ui-notice warn"><div><b>${what}: pick fewer files${kids ? ' or open a child cluster:' : '.'}${kids ? `<ul>${kids}</ul>` : ''}</div></div>`;
             }
             const msg = e.missing ? `Unknown files: ${e.missing.join(', ')}` : (e.message || e.error || `HTTP ${e.status}`);
-            return `<div class="nway-note err">${escapeHtml(msg)}</div>`;
+            return `<div class="ui-notice error"><div>${escapeHtml(msg)}</div></div>`;
         }
 
         // A large set not built yet: the Build button / running job card in place of the table.
         _mountGate() {
             const host = this.error && this.el.querySelector('.nway-build-gate');
             if (host) NwayPanel.buildGate(host, this.error, this._listQs(), () => this.load());
-        }
-
-        _viewDd() {
-            const opts = [['functions', 'Functions', 'fa-solid fa-code', 'var(--info, #3b82f6)'], ['strings', 'Strings', 'fa-solid fa-quote-left', 'var(--success)']];
-            return this._dd('Rows', opts, this.state.view, 'Functions: function groups, each with the strings its functions reference (open the toggle for them as rows). Strings: string values shared by the files, each with the functions that use it.', v => `data-set="view:${v}"`);
         }
 
         // The line of linked items under a row's name: a toggle that opens them as rows (with its count),
@@ -675,11 +679,12 @@
             return { in: line('in', 'callers', c.callers, fn), out: line('out', 'calls', c.callees, fn), k: line('k', 'constants', k, cst) };
         }
 
+        // Family in the ... menu: how to set it, or clear it / write a YARA rule for it.
         _famChip() {
-            if (!this._famOn()) return '<span class="nway-chip" title="Right-click a file or group column and choose Set as family: every row then shows Cover, Leak and Score for it."><i class="fa-solid fa-flag"></i> Family <span class="dim">right-click a column</span></span>';
+            if (!this._famOn()) return '<div class="menu-label" title="Right-click a file or group column and choose Set as family: every row then shows Cover, Leak and Score for it.">Family: right-click a column</div>';
             const f = this.data.family;
             const yara = new URLSearchParams({ collection: this.source.collection || f.family[0].split(':')[0], family: f.family.join(','), contrast: f.contrast.join(','), nway: this._listQs().toString() });
-            return `<button type="button" class="nway-chip on" data-fam-clear title="Clear the family and its stats"><i class="fa-solid fa-flag-checkered"></i> Family <span class="dim">${f.family.length} files vs ${f.contrast.length}${f.ignored.length ? ` · ${f.ignored.length} ignored` : ''}</span> <i class="fa-solid fa-xmark"></i></button><a class="nway-chip" title="Write a YARA rule: the family files must match, its contrast must not (experimental)" href="/yara?${escapeAttr(yara.toString())}" onclick="Nav.openPath(this.href, event)"><i class="fa-solid fa-wand-magic-sparkles"></i> Write YARA <i class="fa-solid fa-flask" style="color:var(--warning,#d97706);margin-left:4px" title="Experimental"></i></a>`;
+            return `<button type="button" class="ui-button ghost" data-fam-clear title="Clear the family and its stats"><i class="fa-solid fa-flag-checkered"></i><span>Clear family (${f.family.length} vs ${f.contrast.length}${f.ignored.length ? `, ${f.ignored.length} ignored` : ''})</span></button><a title="Write a YARA rule: the family files must match, its contrast must not (experimental)" href="/yara?${escapeAttr(yara.toString())}" onclick="Nav.openPath(this.href, event)"><i class="fa-solid fa-wand-magic-sparkles"></i> Write YARA <i class="fa-solid fa-flask" title="Experimental"></i></a>`;
         }
 
         _count(tab) {
@@ -688,57 +693,49 @@
             return sc === 'library' ? c.library : sc === 'all' ? c.code + c.library : c.code;
         }
 
-        // The shared (i) hover hint (`.home-tip`, as on the home page).
+        // The shared (i) box (.ui-info).
         _tip(text) {
-            return text ? `<span class="home-tip" tabindex="0" data-tip="${escapeAttr(text)}"><i class="fa-solid fa-circle-info"></i></span>` : '';
+            return text ? `<details class="ui-info"><summary aria-label="About">i</summary><div>${escapeHtml(text)}</div></details>` : '';
         }
 
-        // One segmented toggle (the shared .view-toggle); `data-set="key:value"`.
+        // A hover hint for table cells and summaries, where a (i) box would be clipped or toggle its row.
+        _tipT(text) {
+            return text ? `<span class="nway-hint" title="${escapeAttr(text)}"><i class="fa-solid fa-circle-info"></i></span>` : '';
+        }
+
+        // A labelled control (.ui-field); the long explanation is the label's title.
+        _fld(label, ctl, tip) {
+            return `<span class="ui-field"><span class="lbl"${tip ? ` title="${escapeAttr(tip)}"` : ''}>${escapeHtml(label)}</span>${ctl}</span>`;
+        }
+
+        // A pick-one (.ui-seg.sm): `options` = [[value, text, tip?]]; `attr(v)` is the data attribute _onClick routes.
+        _segA(label, options, cur, tip, attr) {
+            const btns = options.map(([v, text, t]) => `<button type="button" ${attr(v)} aria-pressed="${String(cur) === String(v)}"${t ? ` title="${escapeAttr(t)}"` : ''}>${escapeHtml(text)}</button>`).join('');
+            return this._fld(label, `<span class="ui-seg sm">${btns}</span>`, tip);
+        }
+
+        // One segmented toggle; `data-set="key:value"`.
         _seg(label, key, options, tip) {
-            const cur = String(this.state[key]);
-            const btns = options.map(([v, text, t]) =>
-                `<button class="view-btn${cur === v ? ' active' : ''}" data-set="${escapeAttr(`${key}:${v}`)}"${t ? ` title="${escapeAttr(t)}"` : ''}>${escapeHtml(text)}</button>`
-            ).join('');
-            return `<span class="nway-ctlwrap"><div class="view-toggle"><span class="nway-lbl">${escapeHtml(label)}</span>${btns}</div>${this._tip(tip)}</span>`;
-        }
-
-        // A selection list in the pill look: the button shows the current choice as an icon pill, the
-        // menu lists every choice as one. `options` = [[value, text, icon, color, count?, tip?]]; `attr(v)`
-        // is the data attribute an item carries, which _onClick already routes.
-        _dd(label, options, cur, tip, attr) {
-            const pill = (o, active, extra = '') => `<span class="bsim-tag-pill" ${extra} style="${window.binSimPillStyle(active, o[3])} padding:4px 10px; font-size:0.78rem;"><i class="${escapeAttr(o[2])}"></i>${escapeHtml(o[1])}${o[4] !== undefined ? ` <span class="nway-count">${escapeHtml(String(o[4]))}</span>` : ''}</span>`;
-            const now = options.find(o => String(o[0]) === String(cur)) || options[0];
-            const items = options.map(o => pill(o, String(o[0]) === String(now[0]), `${attr(o[0])}${o[5] ? ` title="${escapeAttr(o[5])}"` : ''}`)).join('');
-            return `<span class="nway-ctlwrap"><span class="nway-lbl">${escapeHtml(label)}</span><details class="nway-ddl"><summary>${pill(now, true)}<i class="fa-solid fa-chevron-down nway-ddc"></i></summary><div class="nway-ddl-menu">${items}</div></details>${this._tip(tip)}</span>`;
+            return this._segA(label, options, this.state[key], tip, v => `data-set="${escapeAttr(`${key}:${v}`)}"`);
         }
 
         _slider(label, key, value, min, max, step, tip) {
             const shown = INT_RANGES.includes(key) ? String(value) : Number(value).toFixed(2);
-            return `<span class="nway-ctlwrap"><label class="nway-ctl"><span class="nway-lbl">${escapeHtml(label)}</span><b>${shown}</b><input type="range" min="${min}" max="${max}"${step ? ` step="${step}"` : ''} value="${Number(value)}" data-range="${key}"></label>${this._tip(tip)}</span>`;
+            return `<label class="ui-field nway-rng"><span class="lbl"${tip ? ` title="${escapeAttr(tip)}"` : ''}>${escapeHtml(label)} <b>${shown}</b></span><input type="range" min="${min}" max="${max}"${step ? ` step="${step}"` : ''} value="${Number(value)}" data-range="${key}"></label>`;
         }
 
-        _group(label, inner) {
-            return `<div class="nway-group"><span class="nway-gl">${escapeHtml(label)}</span>${inner}</div>`;
+        _check(attr, on, text, tip) {
+            return `<label class="ui-check"${tip ? ` title="${escapeAttr(tip)}"` : ''}><input type="checkbox" ${attr}${on ? ' checked' : ''}> ${escapeHtml(text)}</label>`;
         }
 
+        // The lens tab bar with the table's tools on its right, the filter row under it, and the Matching and Notes docks.
         _controls() {
             const s = this.state, d = this.data;
-            const n = d.columns_mode === 'twins' ? (d.file_columns || []).length : d.columns.length;
             const focus = d.columns_mode === 'focus' || this._ab();
             const isNode = !!this.source.cluster_uuid;
-            const tabTip = this._ab()
-                ? 'All: every function. Core: in both groups. Unique: in one group only. Counts follow the code axis.'
-                : focus
-                ? 'All: every function. Core: on both the focus and the rest side. Unique: on one side only. Counts follow the code axis.'
-                : `All: every function group. Core: present in at least the Core share of the ${n} columns. Common: in at least half the Core share. Rare: in two or more, fewer than that. Not core: Common and Rare together. Unique: present in exactly one file. Counts follow the code axis.`;
-            const search = `<div class="search-input-wrapper nway-search"><i class="fa-solid fa-magnifying-glass"></i><input type="text" data-text="q" placeholder="Search name, address, tags, cluster, strings..." value="${escapeAttr(s.q)}"></div>`;
-            const axisDd = this._dd('Code axis', [['code', 'Code', 'fa-solid fa-code', 'var(--info, #3b82f6)'], ['library', 'Library', 'fa-solid fa-cubes', 'var(--warning, #d97706)'], ['all', 'All', 'fa-solid fa-layer-group', 'var(--success)']], s.scope, 'Code: functions of the program itself. Library: functions recognised as library code (stdlib, statically linked). All: both.', v => `data-set="scope:${v}"`);
-            const tabIcons = { all: ['fa-solid fa-layer-group', 'var(--info, #3b82f6)'], core: ['fa-solid fa-bullseye', 'var(--success)'], common: ['fa-solid fa-circle-half-stroke', 'var(--warning, #d97706)'], rare: ['fa-regular fa-circle', 'var(--text-muted, #888)'], 'common,rare': ['fa-solid fa-circle-half-stroke', 'var(--warning, #d97706)'], unique: ['fa-solid fa-fingerprint', 'var(--token-instruction, #e11d48)'] };
-            const tabDd = this._dd('Functions', TABS.filter(([key]) => !(focus && /common|rare/.test(key))).map(([key, label]) => [key, label, tabIcons[key][0], tabIcons[key][1], this._count(key)]), s.tab, tabTip, v => `data-tab="${v}"`);
-            const cur = PRESETS.find(([, , v]) => String(v.min_edge) === String(s.min_edge) && Number(v.child_presence) === Number(s.child_presence));
-            const presetLook = { strict: ['fa-solid fa-crosshairs', 'var(--token-instruction, #e11d48)'], balanced: ['fa-solid fa-scale-balanced', 'var(--info, #3b82f6)'], loose: ['fa-solid fa-expand', 'var(--warning, #d97706)'] };
-            const presetDd = this._dd('Match', PRESETS.map(([k, text, , t]) => [k, text, presetLook[k][0], presetLook[k][1], undefined, t]).concat(cur ? [] : [['custom', 'Custom', 'fa-solid fa-sliders', 'var(--dim)', undefined, 'Min edge or Child presence set by hand in Advanced.']]), cur ? cur[0] : 'custom', 'Strict, Balanced or Loose set Min edge and Child presence together. Open Advanced to set them by hand.', v => (v === 'custom' ? '' : `data-preset="${v}"`));
-            const advanced = `<details class="nway-adv"${this._advOpen ? ' open' : ''}><summary class="nway-lbl">Advanced</summary>${[
+            const axisSeg = this._segA('Code axis', [['code', 'Code', 'Functions of the program itself'], ['library', 'Library', 'Functions recognised as library code (stdlib, statically linked)'], ['all', 'All', 'Both']], s.scope, 'Which functions the counts and rows take.', v => `data-set="scope:${v}"`);
+            const viewSeg = this.lean ? '' : this._segA('Rows', [['functions', 'Functions'], ['strings', 'Strings']], s.view, 'Functions: function groups, each with the strings its functions reference. Strings: string values shared by the files, each with the functions that use it.', v => `data-set="view:${v}"`);
+            const advanced = `<details class="nway-adv"${this._advOpen ? ' open' : ''}><summary class="ui-section-head">Advanced</summary>${[
                 this._slider('Min edge', 'min_edge', Number(d.min_edge), 0, 1, 0.05, 'Ignore function matches below this similarity. Higher is stricter: fewer functions get grouped together.'),
                 (isNode || d.shared_cluster) && d.columns_mode === 'children' ? this._slider('Child presence', 'child_presence', s.child_presence, 0.05, 1, 0.05, "Share of a child cluster's files that must hold a function for the child to count as having it.") : '',
             ].join('')}</details>`;
@@ -750,31 +747,88 @@
                 advanced,
             ].join('');
             const sc = d.shared_cluster;
-            const shared = sc && sc.cluster_uuid ? `<a href="#" class="nway-chip" data-open-shared="${escapeAttr(sc.cluster_uuid)}" title="The smallest stored cluster holding all of these files. Open it as an N-way to keep its cluster context."><i class="fa-solid fa-bullseye"></i> Shared cluster <span class="dim">${escapeHtml(sc.cluster_name || sc.cluster_uuid)} &middot; ${Number(sc.member_count)} files</span></a>${clusterNameSource(sc)}` : '';
+            const shared = sc && sc.cluster_uuid ? `<a href="#" class="ui-button sm" data-open-shared="${escapeAttr(sc.cluster_uuid)}" title="${escapeAttr(`The smallest stored cluster holding all of these files (${sc.cluster_name || sc.cluster_uuid}, ${Number(sc.member_count)} files). Open it as an N-way to keep its cluster context.`)}"><i class="fa-solid fa-bullseye"></i> Shared cluster</a>${clusterNameSource(sc)}` : '';
             const parts = this._groupParts();
-            const lv = (s.group || '').split(',').filter(Boolean);
-            const moreSum = [`edge ${Number(d.min_edge).toFixed(2)}`, d.mode, lv.length ? lv.join(' > ') : '', d.columns_mode === 'focus' ? 'focus' : ''].filter(Boolean).join(' · ');
-            const stats = `<button type="button" class="nway-chip${this._statsOff() ? ' on' : ''}" data-stats-toggle title="Hide or show the Span, Features, Support, Cohesion and Cluster columns, to focus on the matrix."><i class="fa-solid fa-table-columns"></i> Stats <span class="dim">${this._statsOff() ? 'hidden' : 'shown'}</span></button>`;
+            const stats = `<button type="button" class="ui-button sm" data-stats-toggle aria-pressed="${!this._statsOff()}" title="Hide or show the Span, Features, Support, Cohesion and Cluster columns, to focus on the matrix."><i class="fa-solid fa-table-columns"></i> Stats</button>`;
             const inl = s.view === 'strings' ? '' : [['calls', 'Calls', 'Show the rows each function calls and is called by, under it'], ['consts', 'Constants', 'Show the constants each function uses, under it']]
-                .map(([k, label, tip]) => `<label class="nway-gtog${s[k] === '1' ? ' on' : ''}" title="${tip}"><input type="checkbox" data-inl="${k}"${s[k] === '1' ? ' checked' : ''}> ${label}</label>`).join('');
-            const sec = (title, body) => `<div class="nway-more-sec"><span class="nway-sech">${title}</span><div class="nway-more-row">${body}</div></div>`;
-            const moreBtn = `<button type="button" class="nway-chip${this._moreOpen ? ' on' : ''}" data-more-toggle title="Matching, row groups, focus, stats and the file set"><i class="fa-solid fa-sliders"></i> More options <span class="dim">${escapeHtml(moreSum)}</span> <i class="fa-solid fa-chevron-${this._moreOpen ? 'up' : 'down'}"></i></button>`;
-            const more = !this._moreOpen ? '' : `<div class="nway-more-body">
-                ${this._famOn() ? sec('Family filters', this._slider('Cover at least', 'cover_min', Number(s.cover_min) || 0, 0, 1, 0.05, 'Keep rows held by at least this share of the family files.') + this._slider('Leak at most', 'leak_max', s.leak_max === '' ? 1 : Number(s.leak_max), 0, 1, 0.05, 'Keep rows held by at most this share of the contrast files.')) : ''}${sec('Matching', match)}${sec('Row groups', parts.rows)}${sec('View', `${this._focusBox()}${shared}${this.lean ? '' : stats + inl}`)}${this.onSlot ? sec('File set', '<div data-more-slot></div>') : ''}</div>`;
-            // Compare and Family are rarely used: both live in the ... menu, lit while either is on.
-            const kebab = `<details class="nway-pop nway-kebab"${this._kebabOpen ? ' open' : ''}><summary class="nway-chip${this._famOn() || s.col_set ? ' on' : ''}" title="Compare and Family" aria-label="More actions"><i class="fa-solid fa-ellipsis"></i></summary><div class="nway-match-body nway-kebab-body">${this._famChip()}${this._compareBox()}${this.data && this.data.large ? '<div><button type="button" class="btn-action" data-nway-rebuild title="Queue a build at another depth (Fast, Balanced, Deep)"><i class="fa-solid fa-hammer"></i> Rebuild deeper</button><div class="nway-rebuild-host"></div></div>' : ''}</div></details>`;
-            return `<div class="nway-tabrow">${search}${this._fnFilter()}${this._columnChip()}${this._trackChip()}${this._tagChip()}${moreBtn}</div>${this._lensBar()}
-                <div class="nway-bar">${axisDd}${this.lean ? '' : this._viewDd()}${s.view === 'strings' && !this.lean ? '' : tabDd}${presetDd}${parts.files}<span class="nway-pops" data-actions>${kebab}</span></div>${parts.byRow}${more}`;
+                .map(([k, label, tip]) => this._check(`data-inl="${k}"`, s[k] === '1', label, tip)).join('');
+            const sec = (title, body) => (body ? `<section class="nway-dsec"><div class="ui-section-head">${title}</div><div class="nway-drow">${body}</div></section>` : '');
+            const dock = `<dialog class="ui-dialog dock nway-dock" aria-label="Matching"${this._dockOpen ? ' open' : ''}>
+                <div class="ui-dialog-head"><b>Matching</b><span class="end"><button type="button" class="ui-button sm icon ghost" data-mdock="close" title="Close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button></span></div>
+                ${sec('Columns', axisSeg + viewSeg + parts.files)}${parts.byRow}
+                ${this._famOn() ? sec('Family filters', this._slider('Cover at least', 'cover_min', Number(s.cover_min) || 0, 0, 1, 0.05, 'Keep rows held by at least this share of the family files.') + this._slider('Leak at most', 'leak_max', s.leak_max === '' ? 1 : Number(s.leak_max), 0, 1, 0.05, 'Keep rows held by at most this share of the contrast files.')) : ''}${sec('Matching', match)}${sec('Row groups', parts.rows)}${sec('Focus', this._focusBox())}${sec('View', `${shared}${this.lean ? '' : stats + inl}`)}</dialog>`;
+            const notes = this._notes(), nNotes = (notes.match(/class="ui-notice/g) || []).length;
+            const notesDock = nNotes ? `<dialog class="ui-dialog dock nway-notes" aria-label="Notes"${this._notesOpen ? ' open' : ''}>
+                <div class="ui-dialog-head"><b>Notes</b><span class="end"><button type="button" class="ui-button sm icon ghost" data-ndock="close" title="Close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button></span></div>${notes}</dialog>` : '';
+            const total = s.view === 'strings' && !this.lean ? (this._str ? this._str.total : null) : d.total;
+            const tools = `<div class="ui-tools">${this._presetSeg()}${this._filterBox()}${nNotes ? `<button type="button" class="ui-button sm" data-ndock="open" data-notes-btn aria-pressed="${!!this._notesOpen}">${nNotes} note${nNotes === 1 ? '' : 's'}</button>` : ''}<button type="button" class="ui-button icon" data-mdock="open" aria-pressed="${!!this._dockOpen}" title="Matching: code axis, columns, matching, row groups, focus, view" aria-label="Matching settings"><i class="fa-solid fa-sliders"></i></button>${total != null ? `<span class="ui-muted">${Number(total).toLocaleString()} rows</span>` : ''}${this.onTools ? '<span class="nway-xtools" data-xtools></span>' : ''}<span data-actions>${this._kebab()}</span></div>`;
+            return `${this._lensBar(tools)}${this._filterRow(focus)}${dock}${notesDock}`;
         }
 
-        // Small function filter: feature and support bounds the server already applies (feat_min / feat_max / support_min).
-        _fnFilter() {
-            if (this.state.view === 'strings') return '';
-            const s = this.state, keys = [['feat_min', 'Min features', '1'], ['feat_max', 'Max features', '1'], ['support_min', 'Min support', '0.05']];
-            const on = keys.filter(([k]) => s[k] !== '' && s[k] != null);
-            const box = ([k, label, step]) => `<label class="nway-ffield">${label}<input type="number" min="0" step="${step}" data-text="${k}" value="${escapeAttr(s[k] ?? '')}" placeholder="any"></label>`;
-            return `<details class="nway-pop nway-ffilter"${this._ffOpen ? ' open' : ''}><summary class="nway-chip${on.length ? ' on' : ''}" title="Filter the functions by size and support"><i class="fa-solid fa-filter"></i> Filter${on.length ? ` <span class="dim">${on.length}</span>` : ''}</summary>
-                <div class="nway-match-body">${keys.map(box).join('')}<span class="dim">Enter applies.</span>${on.length ? '<button type="button" class="nway-blink" data-ff-clear>clear</button>' : ''}</div></details>`;
+        // Match preset: Strict / Balanced / Loose; Custom (shown, not picked) opens the Matching dock.
+        _presetSeg() {
+            const s = this.state, cur = PRESETS.find(([, , v]) => String(v.min_edge) === String(s.min_edge) && Number(v.child_presence) === Number(s.child_presence));
+            const btns = PRESETS.map(([k, text, , t]) => `<button type="button" data-preset="${k}" aria-pressed="${!!cur && cur[0] === k}" title="${escapeAttr(t)}">${escapeHtml(text)}</button>`).join('');
+            return `<span class="ui-seg sm" role="group" aria-label="Match" title="Strict, Balanced or Loose set Min edge and Child presence together">${btns}${cur ? '' : '<button type="button" data-mdock="open" aria-pressed="true" title="Min edge or Child presence set by hand: open the Matching dock">Custom</button>'}</span>`;
+        }
+
+        // The ... menu: Lineage (embedded table), Compare, Family, rebuild, the host's links, copy link.
+        _kebab() {
+            const s = this.state, on = this._famOn() || !!s.col_set;
+            const row = (attr, icon, text, tip) => `<button type="button" class="ui-button ghost" ${attr}${tip ? ` title="${escapeAttr(tip)}"` : ''}><i class="${icon}"></i><span>${escapeHtml(text)}</span></button>`;
+            const links = (this.menuLinks ? this.menuLinks() : []).map(([text, href, icon]) => `<a href="${escapeAttr(href)}" onclick="Nav.openPath(this.href, event)"><i class="${escapeAttr(icon)}"></i> ${escapeHtml(text)}</a>`).join('');
+            const items = [
+                !this.onSlot && !this.lean ? row('data-lineage', 'fa-solid fa-sitemap', 'Lineage', 'The lineage of these files, on its own page') : '',
+                row('data-cmp-open', 'fa-solid fa-code-compare', s.col_set ? 'Compare (on)…' : 'Compare…', 'Compare file searches. Each group takes the same filters as the Files page; Core is in every group, Unique in one.'),
+                this._famChip(),
+                this.data && this.data.large ? row('data-rebuild-open', 'fa-solid fa-hammer', 'Rebuild deeper', 'Queue a build at another depth (Fast, Balanced, Deep)') : '',
+                links,
+                row('data-copy-link', 'fa-solid fa-link', 'Copy link', 'Copy the address of this view'),
+            ].join('');
+            return `<details class="more-menu nway-kebab"><summary class="ui-button icon${on ? ' active' : ''}" title="More actions" aria-label="More actions"><i class="fa-solid fa-ellipsis"></i></summary><div class="more-menu-list" onclick="if(!event.target.closest('.menu-label'))this.closest('details').removeAttribute('open')">${items}</div></details>`;
+        }
+
+        // Open state of the filter row, per view in localStorage (never in the URL).
+        _fOpen() {
+            try { return localStorage.getItem('ui.filters.nway') === '1'; } catch (e) { return false; }
+        }
+
+        // Active filters as chips; each x is the action the old chip had.
+        _filterChips() {
+            const s = this.state, d = this.data, out = [];
+            const chip = (label, value, x) => out.push(`<span class="ui-chip" title="${escapeAttr(`${label}: ${value}`)}">${escapeHtml(label)}: ${escapeHtml(value)}<button type="button" class="x" ${x} title="Remove" aria-label="Remove ${escapeAttr(label)}">&times;</button></span>`);
+            if (this.lean && s.q) chip('Rows', `“${s.q}”`, 'data-unset="q"');
+            if (s.tab !== 'all' && !(s.view === 'strings' && !this.lean)) chip('Functions', (TABS.find(t => t[0] === s.tab) || [s.tab, s.tab])[1], 'data-tab="all"');
+            if (s.view !== 'strings') for (const [k, label] of FF_KEYS) if (s[k] !== '' && s[k] != null) chip(label, String(s[k]), `data-unset="${k}"`);
+            const id = s.column, file = id && this._files().find(f => f.id === id), col = file || (id && d.columns.find(c => c.id === id));
+            if (col) chip('Only', file ? file.file_name || file.md5 : this._colLabel(col), 'data-clear="column"');
+            if (d.columns_mode === 'focus') chip('Focus', `${this._focusIds().length}/${this._files().length} files`, 'data-clear="focus"');
+            const tags = this._tagList();
+            if (tags.length) chip('Tags', tags.join(' · '), 'data-fclear');
+            const picks = this._pickList();
+            if (picks.length) chip('Columns', picks.join(', '), 'data-colpick-clear');
+            if (s.col_set) chip('Compare', `${(this._cmpState() || { groups: [] }).groups.length || 2} groups`, 'data-cmp-clear');
+            if (this._famOn()) chip('Family', `${d.family.family.length} vs ${d.family.contrast.length}`, 'data-fam-clear');
+            return out;
+        }
+
+        _filterBox() {
+            const chips = this._filterChips(), open = this._fOpen(), n = chips.length + (this.state.track ? 1 : 0);
+            return `<span class="ui-filterbox${open ? ' open' : ''}"><span class="chips">${chips.join('')}${this._trackChip()}<span class="nway-xchips" data-xchips></span></span><button type="button" class="toggle" data-fbox aria-expanded="${open}" title="${open ? 'Hide' : 'Show'} the filter row">${n ? `<span class="cnt">${n}</span>` : 'Filters'}<i class="fa-solid fa-chevron-down"></i></button></span>`;
+        }
+
+        // The filter row: the functions tier, the size and support bounds, tracking's Only these.
+        _filterRow(focus) {
+            const s = this.state, strings = s.view === 'strings';
+            const n = this.data.columns_mode === 'twins' ? (this.data.file_columns || []).length : this.data.columns.length;
+            const tabTip = this._ab()
+                ? 'All: every function. Core: in both groups. Unique: in one group only. Counts follow the code axis.'
+                : focus
+                ? 'All: every function. Core: on both the focus and the rest side. Unique: on one side only. Counts follow the code axis.'
+                : `All: every function group. Core: present in at least the Core share of the ${n} columns. Common: in at least half the Core share. Rare: in two or more, fewer than that. Not core: Common and Rare together. Unique: present in exactly one file. Counts follow the code axis.`;
+            const tier = strings && !this.lean ? '' : this._fld('Functions', `<select data-select="tab">${TABS.filter(([key]) => !(focus && /common|rare/.test(key))).map(([key, label]) => `<option value="${escapeAttr(key)}"${s.tab === key ? ' selected' : ''}>${escapeHtml(label)} (${this._count(key)})</option>`).join('')}</select>`, tabTip);
+            const nums = strings ? '' : FF_KEYS.map(([k, label, step]) => this._fld(label, `<input type="number" min="0" step="${step}" data-text="${k}" value="${escapeAttr(s[k] ?? '')}" placeholder="any" title="Enter applies">`)).join('');
+            return `<div class="ui-row nway-frow"${this._fOpen() ? '' : ' hidden'}>${tier}${nums}${this._trackRowCtl()}</div>`;
         }
 
         // The group controls in three parts: merge files (always shown), the metadata controls
@@ -784,10 +838,9 @@
             const tagAxes = TAG_AXES.filter(([key]) => Number(d.tag_axis_counts?.[key]) > 0).map(([key, label]) => [key, `${label} (${d.tag_axis_counts[key]})`]);
             const axis = tagAxes.some(([key]) => key === s.group_axis) ? s.group_axis : tagAxes[0]?.[0] || '';
             const merge = new Set((s.group_merge || '').split(',').filter(Boolean)), active = merge.size > 0 || lv.length > 0;
-            const sel = (key, cur, opts, none) => `<select class="view-btn" data-select="${key}">${none ? '<option value="">none</option>' : ''}${opts.map(([v, t]) => `<option value="${escapeAttr(v)}"${v === cur ? ' selected' : ''}>${escapeHtml(t)}</option>`).join('')}</select>`;
-            const box = (k, text, tip) => `<label class="nway-gtog${merge.has(k) ? ' on' : ''}" title="${escapeAttr(tip)}"><input type="checkbox" data-ev="${k}"${merge.has(k) ? ' checked' : ''}> ${text}</label>`;
-            const lbl = (text, tip) => `<span class="nway-blbl" title="${escapeAttr(tip)}">${text}</span>`;
-            const sep = '<span class="nway-bsep"></span>';
+            const sel = (key, cur, opts, none) => `<select data-select="${key}">${none ? '<option value="">none</option>' : ''}${opts.map(([v, t]) => `<option value="${escapeAttr(v)}"${v === cur ? ' selected' : ''}>${escapeHtml(t)}</option>`).join('')}</select>`;
+            const box = (k, text, tip) => this._check(`data-ev="${k}"`, merge.has(k), text, tip);
+            const lbl = (text, tip) => `<span class="ui-section-head nway-blbl" title="${escapeAttr(tip)}">${text}</span>`;
             const twin = s.columns === 'twins', files = (d.file_columns || d.columns).length;
             const by = d.columns_mode === 'by';
             const fileMode = by ? 'by' : twin || d.columns_mode === 'twins' ? 'twins' : d.columns_mode === 'children' ? 'children' : 'files';
@@ -795,35 +848,34 @@
             const twinNote = fileMode !== 'twins' ? '' : d.columns_mode === 'twins' ? `${files} → ${d.columns.length}` : 'no twins';
             const picks = GROUPS.map(([v, t, tip], j) => {
                 const i = lv.indexOf(v);
-                return `${j ? '<span class="nway-bchev">›</span>' : ''}<button class="nway-gpick${i >= 0 ? ' on' : ''}" data-gpick="${v}" aria-pressed="${i >= 0}" title="${escapeAttr(tip)}">${i >= 0 ? `<b>${i + 1}</b>` : ''}${escapeHtml(t)}</button>`;
+                return `${j ? '<span class="nway-bchev">›</span>' : ''}<button type="button" class="ui-button sm nway-gpick" data-gpick="${v}" aria-pressed="${i >= 0}" title="${escapeAttr(tip)}">${i >= 0 ? `<b>${i + 1}</b>` : ''}${escapeHtml(t)}</button>`;
             }).join('');
             const laneDepth = lv.includes('lane') ? this._slider('Lane levels', 'group_lane_depth', Number(s.group_lane_depth), 1, 6, 1, 'Lanes nest by file set: a lane sits under the smallest lane that holds all its files. 1 keeps every lane flat; higher allows that many nested levels.') : '';
             const laneLink = lv.includes('lane') && Number(s.group_lane_depth) > 1 ? this._slider('Lane overlap', 'group_lane_link', Number(s.group_lane_link), 0, 1, 0.05, 'Sibling lanes whose files overlap by at least this share (Jaccard) get a parent covering both, marked with a chip. 0 turns it off.') : '';
             const laneTier = lv.includes('lane') ? this._slider('Lane tiers', 'group_lane_tier', Number(s.group_lane_tier), 0, 1, 0.05, 'Bands by file count: a lane covering this share of the files is Core, half that share Common, fewer Rare. A sub-lane in a lower band than its parent heads its own band, with a chip naming the parent. 0 turns the bands off.') : '';
             const laneFold = lv.includes('lane') ? this._slider('Fold small lanes', 'group_lane_fold', Number(s.group_lane_fold), 0, 10, 1, 'Sibling lanes holding fewer rows than this are folded into one closed group, so a lane of two functions does not cost a header each. 0 turns the fold off; it needs two such lanes.') : '';
-            const laneNames = lv.includes('lane') && d.llm_names !== false ? `<span class="nway-ctlwrap"><label class="nway-gtog${s.lane_names !== 'off' ? ' on' : ''}" title="Ask the language model to name each lane by what its functions have in common (needs the LLM set in the config; names are cached)."><input type="checkbox" data-lnames${s.lane_names !== 'off' ? ' checked' : ''}> Lane names</label></span>` : '';
-            const axes = lv.includes('tag') ? tagAxes.length ? `${sel('group_axis', axis, tagAxes)}<span class="nway-lbl">&times;</span>${sel('group_axis_b', s.group_axis_b, tagAxes.filter(([k]) => k !== axis), true)}` : '<span class="nway-lbl">No tags in these functions</span>' : '';
+            const laneNames = lv.includes('lane') && d.llm_names !== false ? this._check('data-lnames', s.lane_names !== 'off', 'Lane names', 'Ask the language model to name each lane by what its functions have in common (needs the LLM set in the config; names are cached).') : '';
+            const axes = lv.includes('tag') ? tagAxes.length ? `${sel('group_axis', axis, tagAxes)}<span class="ui-muted">&times;</span>${sel('group_axis_b', s.group_axis_b, tagAxes.filter(([k]) => k !== axis), true)}` : '<span class="ui-muted">No tags in these functions</span>' : '';
             const minLink = merge.has('call') || merge.has('name') ? this._slider('Min link', 'group_min_link', s.group_min_link === '' ? 0.3 : Number(s.group_min_link), 0, 0.9, 0.05, 'Rows only join when an edge between them scores at least this, so a shared name or caller alone is not enough. 0 joins on the name or caller alone. Edges below Min edge only exist when Min edge is above the pair floor.') : '';
             // Merge files by: None = one column per file, Cluster = child clusters (a cluster node only), Same code = twins.
             const fileOpts = [['files', 'None', 'One column per file.'], ...(this.source.cluster_uuid || d.shared_cluster ? [['children', 'Cluster', 'One column per child cluster; open a column to show its own children, down to files.']] : []), ['twins', 'Same code', "Files that hold a function in exactly the same shared rows become one column. Click a column's count to show its files; a function only some of them hold shows as a partly filled square."], ['by', 'Metadata', 'One column per value of a file field or tag namespace (collection, batch, architecture, a tag family...). Click a column to show its files.']];
-            const fileColors = { files: 'var(--dim, #888)', children: 'var(--info, #3b82f6)', twins: 'var(--success)', by: 'var(--warning, #d97706)' };
-            const fileDd = this._dd('Merge files', fileOpts.filter(o => !this.fileModes || this.fileModes.includes(o[0])).map(([v, text, tip]) => [v, text, FILE_ICONS[v], fileColors[v], undefined, tip]), fileMode, 'How files share a column.', v => (v === 'by' ? 'data-pick-by' : `data-set="columns:${v}"`));
+            const fileSeg = this._segA('Merge files', fileOpts.filter(o => !this.fileModes || this.fileModes.includes(o[0])), fileMode, 'How files share a column.', v => (v === 'by' ? 'data-pick-by' : `data-set="columns:${v}"`));
             const axisOpts = (this._axes || []).map(a => [a.key, a.values ? `${a.key} (${a.values})` : a.key]);
             if (s.col_by && !axisOpts.some(([k]) => k === s.col_by)) axisOpts.push([s.col_by, s.col_by]);
             const entry = (this._axes || []).find(a => a.key === s.col_by), picked = this._pickList();
-            const valueChips = !by || s.col_set || !entry || !entry.all ? '' : `<span class="nway-bvals" title="Click values to make them the only columns, in click order">${entry.all.map(([v, n]) => `<button type="button" class="nway-chip${picked.includes(v) ? ' on' : ''}" data-colpick="${escapeAttr(v)}">${escapeHtml(v)} <span class="dim">${Number(n)}</span></button>`).join('')}${entry.values > entry.all.length ? `<span class="dim">+${entry.values - entry.all.length} more</span>` : ''}</span>`;
-            const pickCtl = picked.length ? `${this._seg('Others', 'col_rest', [['', 'Merged'], ['drop', 'Hidden']], 'The files whose value was not picked: merged into one "other" column, or left out of the table.')}<button class="nway-blink" data-colpick-clear>clear picks</button>` : '';
+            const valueChips = !by || s.col_set || !entry || !entry.all ? '' : `<span class="nway-bvals" title="Click values to make them the only columns, in click order">${entry.all.map(([v, n]) => `<button type="button" class="ui-chip" data-colpick="${escapeAttr(v)}" aria-pressed="${picked.includes(v)}">${escapeHtml(v)} <span class="ui-muted">${Number(n)}</span></button>`).join('')}${entry.values > entry.all.length ? `<span class="ui-muted">+${entry.values - entry.all.length} more</span>` : ''}</span>`;
+            const pickCtl = picked.length ? `${this._seg('Others', 'col_rest', [['', 'Merged'], ['drop', 'Hidden']], 'The files whose value was not picked: merged into one "other" column, or left out of the table.')}<button type="button" class="ui-button sm ghost" data-colpick-clear>Clear picks</button>` : '';
             const abCtl = by && !s.col_set && this._ab() && s.tab === 'unique' ? this._seg('Unique to', 'side', [['', 'Both'], ['a', d.columns[0].label], ['b', d.columns[1].label]], 'Unique tab only: functions in one column and not the other.') : '';
-            const byCtl = !by ? '' : s.col_set ? `<span class="dim nway-bnote">compared queries</span><button class="nway-blink" data-cmp-clear>clear</button><a class="nway-blink" title="Write a YARA rule: group A must match, the others must not (experimental)" href="/yara?${new URLSearchParams({ collection: (this._cmp.scope().collection || ''), cmp: this.state.cmp }).toString()}" onclick="Nav.openPath(this.href, event)">Write YARA <i class="fa-solid fa-flask" style="color:var(--warning,#d97706);margin-left:4px" title="Experimental"></i></a>` : `${sel('col_by', s.col_by, axisOpts)}${s.col_by.startsWith('tag:') ? sel('col_by_multi', s.col_by_multi || 'first', [['first', 'Most shared tag'], ['all', 'Every tag']]) : ''}${this._seg('Holds when', 'col_presence', [['', 'Half'], ['any', 'Any'], ['all', 'All']], 'A column holds a function when this share of its files do: any one, half (default) or all.')}${pickCtl}${abCtl}`;
+            const byCtl = !by ? '' : s.col_set ? `<span class="ui-muted">compared queries</span><button type="button" class="ui-button sm ghost" data-cmp-clear>Clear</button><a class="ui-button sm ghost" title="Write a YARA rule: group A must match, the others must not (experimental)" href="/yara?${new URLSearchParams({ collection: (this._cmp.scope().collection || ''), cmp: this.state.cmp }).toString()}" onclick="Nav.openPath(this.href, event)">Write YARA <i class="fa-solid fa-flask" title="Experimental"></i></a>` : `${this._fld('Merge on', sel('col_by', s.col_by, axisOpts))}${s.col_by.startsWith('tag:') ? sel('col_by_multi', s.col_by_multi || 'first', [['first', 'Most shared tag'], ['all', 'Every tag']]) : ''}${this._seg('Holds when', 'col_presence', [['', 'Half'], ['any', 'Any'], ['all', 'All']], 'A column holds a function when this share of its files do: any one, half (default) or all.')}${pickCtl}${abCtl}`;
             // Column order: the usual one, or the lineage tree's (files and twins only).
-            const orderDd = !this.lean && (fileMode === 'files' || fileMode === 'twins') ? this._dd('Order', [['', 'Default', 'fa-solid fa-arrow-down-1-9', 'var(--dim, #888)', undefined, 'The usual column order.'], ['lineage', 'Lineage', 'fa-solid fa-sitemap', 'var(--info, #3b82f6)', undefined, 'Columns in lineage-tree order, each parent before its children, with the tree drawn over the column heads. The Deltas lens then groups rows by the column they were born in.']], s.order || '', 'How the file columns are ordered.', v => `data-set="order:${v}"`) : '';
+            const orderSeg = !this.lean && (fileMode === 'files' || fileMode === 'twins') ? this._segA('Order', [['', 'Default', 'The usual column order.'], ['lineage', 'Lineage', 'Columns in lineage-tree order, each parent before its children, with the tree drawn over the column heads. The Deltas lens then groups rows by the column they were born in.']], s.order || '', 'How the file columns are ordered.', v => `data-set="order:${v}"`) : '';
             return {
-                files: `${fileDd}${twinNote ? `<span class="dim nway-bnote">${twinNote}</span>` : ''}${orderDd}`,
-                byRow: by || this._byErr ? `<div class="nway-byrow">${byCtl}${valueChips}${this._byErr ? `<span class="dim nway-bnote">${escapeHtml(this._byErr)}</span>` : ''}</div>` : '',
+                files: `${fileSeg}${twinNote ? `<span class="ui-muted nway-bnote">${twinNote}</span>` : ''}${orderSeg}`,
+                byRow: by || this._byErr ? `<div class="nway-byrow ui-row">${byCtl}${valueChips}${this._byErr ? `<span class="ui-muted">${escapeHtml(this._byErr)}</span>` : ''}</div>` : '',
                 rows: `<div class="nway-gcard${active ? ' active' : ''}">
-                <span class="nway-bgrp">${lbl('Group by', 'Click order is nesting order: each group is split again by the next level. The column sort still orders the rows inside each group.')}${picks}${axes}${laneDepth}${laneLink}${laneTier}${laneFold}${lv.slice(1).some(l => l === 'role' || l === 'region') ? this._slider('Split above', 'group_split_min', s.group_split_min === '' ? 10 : Number(s.group_split_min), 0, 50, 1, 'A nested Role or Region level splits only a group holding more functions than this.') : ''}${laneNames}</span>${sep}
-                <span class="nway-bgrp">${lbl('Merge functions', 'Join rows that are probably one function: rows the matcher kept apart (another decompilation, architecture or version) show as one, with their rows under it.')}${box('name', 'Name', 'Rows with the same function name. Auto names (FUN_, sub_) and compiler suffixes (.part.0) are ignored.')}${box('call', 'Call position', 'Rows under the same caller, in different files, with a weak edge between them. Needs the callers of every function.')}${minLink}</span>${sep}
-                <span class="nway-bgrp nway-bend">${lbl('Order', 'How groups are ordered.')}${sel('group_sort', s.group_sort || 'files', GROUP_SORTS)}${active ? '<button class="nway-blink" data-gall="open">open all</button><button class="nway-blink" data-gall="close">close all</button>' : ''}</span>
+                <div class="nway-bgrp">${lbl('Group by', 'Click order is nesting order: each group is split again by the next level. The column sort still orders the rows inside each group.')}<div class="nway-gpicks">${picks}</div>${axes}${laneDepth}${laneLink}${laneTier}${laneFold}${lv.slice(1).some(l => l === 'role' || l === 'region') ? this._slider('Split above', 'group_split_min', s.group_split_min === '' ? 10 : Number(s.group_split_min), 0, 50, 1, 'A nested Role or Region level splits only a group holding more functions than this.') : ''}${laneNames}</div>
+                <div class="nway-bgrp">${lbl('Merge functions', 'Join rows that are probably one function: rows the matcher kept apart (another decompilation, architecture or version) show as one, with their rows under it.')}${box('name', 'Name', 'Rows with the same function name. Auto names (FUN_, sub_) and compiler suffixes (.part.0) are ignored.')}${box('call', 'Call position', 'Rows under the same caller, in different files, with a weak edge between them. Needs the callers of every function.')}${minLink}</div>
+                <div class="nway-bgrp">${lbl('Order', 'How groups are ordered.')}${sel('group_sort', s.group_sort || 'files', GROUP_SORTS)}${active ? '<span class="ui-row"><button type="button" class="ui-button sm ghost" data-gall="open">Open all</button><button type="button" class="ui-button sm ghost" data-gall="close">Close all</button></span>' : ''}</div>
             </div>`,
             };
         }
@@ -850,22 +902,19 @@
             return `<span class="nway-file-link" data-nway-file="${escapeAttr(f.id)}" role="link" tabindex="0" title="${escapeAttr(`Open ${f.file_name || f.md5}`)}">${escapeHtml(f.file_name || f.md5)}</span>`;
         }
 
-        // The column filter: a file, or a twin column (the lineage tree's dots set either).
-        _columnChip() {
-            const id = this.state.column, file = id && this._files().find(f => f.id === id), col = file || (id && this.data.columns.find(c => c.id === id));
-            if (!col) return '';
-            const show = this.lean ? '' : '<button type="button" class="nway-chip" data-lineage title="Open the lineage page on this column, with the same filters"><i class="fa-solid fa-sitemap"></i> Show in lineage</button>';
-            return `<button class="nway-chip on" data-clear="column" title="drop the file filter">Only ${file ? this._fileNameLink(file) : escapeHtml(this._colLabel(col))} &times;</button>${show}`;
-        }
-
-        // "Tracking <label> · in x/N columns": the count is filled in by _paintTrack.
-        _trackChip(n, rows) {
+        // The Track chip of the filter box: "Track: <label> · x/N"; the count is filled in by _paintTrack. Its x stops tracking.
+        _trackChip(n) {
             const t = this.state.track;
             if (!t || !this.data) return '<span data-trk-chip hidden></span>';
+            const label = this._trackLabel(), cnt = n == null ? '' : ` · ${Number(n)}/${this.data.columns.length}`;
+            return `<span class="ui-chip" data-trk-chip title="${escapeAttr(`Tracking ${label}${n == null ? '' : `, in ${Number(n)} of ${this.data.columns.length} columns`}`)}"><i class="fa-solid fa-crosshairs"></i>Track: ${escapeHtml(label)}${cnt}<button type="button" class="x" data-trk="" title="Stop tracking" aria-label="Stop tracking">&times;</button></span>`;
+        }
+
+        // Tracking's Only these / Show all, in the filter row, with "N of M rows" (filled in by _paintTrack).
+        _trackRowCtl(rows) {
+            if (!this.state.track || !this.data || this.lean) return '<span data-trk-row hidden></span>';
             const on = this.state.track_only === '1';
-            const chip = `<button type="button" class="nway-chip on nway-trkchip" data-trk="" title="Stop tracking"><i class="fa-solid fa-crosshairs"></i> Tracking <b>${escapeHtml(this._trackLabel())}</b>${n == null ? '' : ` <span class="dim">&middot; in ${Number(n)}/${this.data.columns.length} columns</span>`} &times;</button>`;
-            const only = this.lean ? '' : `<button type="button" class="nway-chip${on ? ' on' : ''}" data-trk-only title="${on ? 'Show every row again' : 'Hide every row and group that is not this one'}"><i class="fa-solid fa-filter"></i> ${on ? 'Show all' : 'Only these'}</button>${rows ? `<span class="dim nway-bnote">${Number(rows[0])} of ${Number(rows[1])} rows</span>` : ''}`;
-            return `<span data-trk-chip class="nway-trkwrap">${chip}${only}</span>`;
+            return `<span data-trk-row>${this._fld('Tracking', `<span class="ui-seg sm"><button type="button" data-trk-only aria-pressed="${!on}" title="Show every row again"${on ? '' : ' disabled'}>Show all</button><button type="button" data-trk-only aria-pressed="${on}" title="Hide every row and group that is not this one"${on ? ' disabled' : ''}>Only these</button></span>${rows ? `<span class="ui-muted">${Number(rows[0])} of ${Number(rows[1])} rows</span>` : ''}`)}</span>`;
         }
 
         _trackLabel() {
@@ -932,7 +981,9 @@
             const tracked = t && d && table ? d.items.filter(x => !x.header && this._trackRow(x)).length : 0, loaded = d ? d.items.filter(x => !x.header).length : 0;
             if (table) table.classList.toggle('nway-only', !!t && this.state.track_only === '1' && !this.lean);
             const chip = this.el.querySelector('[data-trk-chip]');
-            if (chip) chip.outerHTML = this._trackChip(held ? held.filter(Boolean).length : undefined, t && !t.startsWith('fn:') && loaded ? [tracked, loaded] : null);
+            if (chip) chip.outerHTML = this._trackChip(held ? held.filter(Boolean).length : undefined);
+            const ctl = this.el.querySelector('[data-trk-row]');
+            if (ctl) ctl.outerHTML = this._trackRowCtl(t && !t.startsWith('fn:') && loaded ? [tracked, loaded] : null);
         }
 
         // Every table param for the lineage page (track, column and order=lineage included: that page keeps
@@ -1018,12 +1069,25 @@
         }
 
         // Compare: file searches become columns; with two groups Core = in both, Unique = in one.
-        // The form itself is NwayCompare (nway_compare.js), shared with the YARA workbench.
-        _compareBox() {
-            const on = !!this.state.col_set;
-            const tip = 'Compare file searches. Each group takes the same filters as the Files page; Core is in every group, Unique in one.';
-            return `<details class="nway-compare nway-pop"${this._cmp.open ? ' open' : ''}><summary class="nway-chip${on ? ' on' : ''}" title="${escapeAttr(tip)}"><i class="fa-solid fa-code-compare"></i> Compare <span class="dim">${on ? `${(this._cmpState() || { groups: [] }).groups.length || 2} groups` : 'off'}</span></summary>
-                <div class="nway-focus-body nway-match-body nway-cmp-body">${this._cmp.html()}</div></details>`;
+        // The form itself is NwayCompare (nway_compare.js), shared with the YARA workbench; it lives in a
+        // <dialog> on the body (showModal), outside the panel's re-rendered markup.
+        _compareOpen() {
+            let dlg = this._cmpDlg;
+            if (!dlg) {
+                dlg = this._cmpDlg = document.createElement('dialog');
+                dlg.className = 'ui-dialog nway-cmp-dlg';
+                dlg.setAttribute('aria-label', 'Compare');
+                document.body.appendChild(dlg);
+                this._bindCmp(dlg);
+                dlg.addEventListener('click', e => { if (e.target.closest('[data-cmp-close]')) dlg.close(); else this._onClick(e); });
+                dlg.addEventListener('change', e => this._onChange(e));
+                dlg.addEventListener('input', e => this._onInput(e));
+                dlg.addEventListener('close', () => { this._cmp.open = false; });
+            }
+            dlg.innerHTML = `<div class="ui-dialog-head nway-cmp-head"><b>Compare</b>${this._tip('Compare file searches. Each group takes the same filters as the Files page; Core is in every group, Unique in one.')}<span class="end">${this.state.col_set ? '<button type="button" class="ui-button sm ghost" data-cmp-clear>Clear compare</button>' : ''}<button type="button" class="ui-button sm icon ghost" data-cmp-close title="Close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button></span></div><div class="nway-cmp-body">${this._cmp.html()}</div>`;
+            this._cmp.open = true;
+            if (!this._cmp.counts) this._cmp._previewSoon();
+            if (!dlg.open) dlg.showModal();
         }
 
         _cmpExtra() {
@@ -1038,28 +1102,20 @@
         // keydown / focus / toggle do not reach the actions once the host moves them out of this.el
         _bindCmp(node) {
             this._cmp.bind(node);
-            node.addEventListener('toggle', e => {
-                if (e.target.matches('details.nway-focus')) this._focusOpen = e.target.open;
-                if (e.target.matches('details.nway-kebab')) this._kebabOpen = e.target.open;
-            }, true);
         }
 
-        // Focus: pick files to compare against all the others. A collapsible box so
-        // 30 files do not push the table down; opens itself while a focus is set.
+        // Focus (a Matching dock section): pick files to compare against all the others.
         _focusBox() {
             const s = this.state, files = this._files(), ids = this._focusIds();
             const on = this.data.columns_mode === 'focus';
-            const chips = files.map(f => `<button class="nway-chip${ids.includes(f.id) ? ' on' : ''}" data-focus-toggle="${escapeAttr(f.id)}" title="${escapeAttr(f.collection)}">${escapeHtml(f.file_name || f.md5)}</button>`).join('');
+            const chips = files.map(f => `<button type="button" class="ui-chip" data-focus-toggle="${escapeAttr(f.id)}" aria-pressed="${ids.includes(f.id)}" title="${escapeAttr(f.collection)}">${escapeHtml(f.file_name || f.md5)}</button>`).join('');
             const ctl = on ? [
                 this._seg('Focus holds', 'focus_rule', [['any', 'Any'], ['all', 'All']], 'Any: a function is on the focus side when at least one focus file has it. All: every focus file must have it.'),
                 this._slider('Rest presence', 'child_presence', s.child_presence, 0.05, 1, 0.05, 'Share of the rest files that must hold a function for it to count on the rest side. Keep it low (a single rest file is enough) for a strict "unique to focus".'),
                 s.tab === 'unique' ? this._seg('Unique to', 'side', [['', 'Both'], ['focus', 'Focus'], ['rest', 'Rest']], 'Unique tab only. Focus: functions in the focus files and in none of the rest. Rest: the reverse. Both: either.') : '',
-                `<button class="nway-chip" data-clear="focus" title="back to the plain N-way">&times; clear focus</button>`,
+                '<button type="button" class="ui-button sm ghost" data-clear="focus" title="Back to the plain N-way">Clear focus</button>',
             ].join('') : '';
-            const open = this._focusOpen ? ' open' : '';
-            const tip = 'Compare the chosen files against all the others. Columns collapse to Focus and Rest: Core is on both sides, Unique on one side. Right-click a file header for the same action.';
-            return `<details class="nway-focus nway-pop"${open}><summary class="nway-chip${on ? ' on' : ''}" title="${escapeAttr(tip)}"><i class="fa-solid fa-bullseye"></i> Focus <span class="dim">${on ? `${ids.length}/${files.length} files` : 'off'}</span></summary>
-                <div class="nway-focus-body nway-match-body"><div class="nway-chips">${chips}</div>${ctl}</div></details>`;
+            return `<div class="nway-focus" title="Compare the chosen files against all the others. Columns collapse to Focus and Rest: Core is on both sides, Unique on one side. Right-click a file header for the same action."><div class="nway-chips">${chips}</div>${ctl}</div>`;
         }
 
         // Header right-click: the shared file menu, plus this panel's focus / filter
@@ -1155,17 +1211,19 @@
             this._set({ focus: ids.join(','), side: '', offset: 0, sort_col: '', tab: ids.length && /common|rare/.test(this.state.tab) ? 'core' : this.state.tab });
         }
 
+        // The notes of this answer as closable .ui-notice items (the Notes dock lists them).
         _notes() {
             const d = this.data, off = this._noteOff || (this._noteOff = new Set());
             // each note can be closed; the choice lasts until the page reloads
-            const note = (key, cls, inner) => off.has(key) ? '' : `<div class="nway-note${cls ? ' ' + cls : ''}">${inner}<button type="button" class="nway-note-x" data-note-x="${escapeAttr(key)}" title="Close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button></div>`;
+            const note = (key, cls, inner) => off.has(key) ? '' : `<div class="ui-notice${cls ? ' ' + cls : ''}"><div>${inner}</div><button type="button" class="ui-button sm icon ghost" data-note-x="${escapeAttr(key)}" title="Close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button></div>`;
             let html = '';
             if (d.mode !== this.state.mode) html += note('mode', '', `Ran in <b>${escapeHtml(d.mode)}</b> mode: files span several collections.`);
             if (d.fallback_pairs) html += note('fallback', '', `${Number(d.fallback_pairs)} pairs computed on the fly (no stored pair doc).`);
             for (const w of d.warnings || []) html += note('w:' + w.replace(/[\d,]+/g, '#'), 'warn', escapeHtml(w));
+            if (d.group_note) html += note('group', 'warn', escapeHtml(d.group_note));
             if (d.large) {
                 const cur = (d.large.depths || []).find(x => Number(x.pair_k) === Number(d.large.pair_k));
-                html += note('large', '', `Large set built at <b>${escapeHtml(cur ? cur.label : d.large.pair_k ? 'k=' + Number(d.large.pair_k) : 'Deep')}</b> depth. <button type="button" class="btn-action" data-nway-rebuild title="Queue a build at another depth (Fast, Balanced, Deep)"><i class="fa-solid fa-hammer"></i> Rebuild deeper</button><div class="nway-rebuild-host"></div>`);
+                html += note('large', '', `Large set built at <b>${escapeHtml(cur ? cur.label : d.large.pair_k ? 'k=' + Number(d.large.pair_k) : 'Deep')}</b> depth. <button type="button" class="ui-button sm" data-nway-rebuild title="Queue a build at another depth (Fast, Balanced, Deep)"><i class="fa-solid fa-hammer"></i> Rebuild deeper</button><div class="nway-rebuild-host"></div>`);
             }
             return html;
         }
@@ -2866,18 +2924,18 @@
                 const hi = Number(g.max), lo = Number(g.min);
                 title = `${this._bandIcon(g)}<b>${escapeHtml(g.label)}</b> <span class="dim">${lo && hi > lo ? `${lo}\u2013${hi} files` : hi <= 1 ? '1 file' : lo ? `${lo} files` : `up to ${hi} files`}</span>`;
             } else if (g.kind === 'presence' || g.kind === 'delta') {
-                title = `${this._bandIcon(g)}<b>${escapeHtml(g.label)}</b>${this._tip(g.tip)}<span class="nway-gsum">${this._laneName(g)}</span>`;
+                title = `${this._bandIcon(g)}<b>${escapeHtml(g.label)}</b>${this._tipT(g.tip)}<span class="nway-gsum">${this._laneName(g)}</span>`;
             } else if (g.kind === 'rest' || (g.kind === 'region' && g.label)) {
-                title = `${this._bandIcon(g)}<b>${escapeHtml(g.label)}</b>${this._tip(g.tip)}`;
+                title = `${this._bandIcon(g)}<b>${escapeHtml(g.label)}</b>${this._tipT(g.tip)}`;
             } else if (g.kind === 'region') {
                 const peek = (g.hint ? [g.hint] : []).concat((g.sample || []).slice(0, 3)).join(', ');
                 title = `${this._laneName(g)}<span class="nway-lcount" title="Region: rows whose functions call each other">${escapeHtml(peek || 'region')}</span>`;
             } else if (g.kind === 'role') {
-                title = `${this._roleIcon(g.role)}<b>${escapeHtml(g.label)}</b>${this._tip(g.tip)}`;
+                title = `${this._roleIcon(g.role)}<b>${escapeHtml(g.label)}</b>${this._tipT(g.tip)}`;
             } else if (g.kind === 'born') {
                 // order=lineage Deltas: the rows born in one column, in that column's colour
                 const ci = this.data.columns.findIndex(c => c.id === (g.column || String(g.id).split('/').pop().slice(5)));
-                title = `<i class="fa-solid fa-code-compare nway-bicon"></i>${ci >= 0 ? `<i class="nway-sq on nway-gsw" style="${this._sqStyle(ci)}"></i>` : ''}<b>${escapeHtml(g.label)}</b>${this._tip(g.tip)}`;
+                title = `<i class="fa-solid fa-code-compare nway-bicon"></i>${ci >= 0 ? `<i class="nway-sq on nway-gsw" style="${this._sqStyle(ci)}"></i>` : ''}<b>${escapeHtml(g.label)}</b>${this._tipT(g.tip)}`;
             } else if (g.kind === 'fold') {
                 title = `<b>${Number(g.lanes)} small lanes</b> <span class="dim">${Number(this.state.group_lane_fold) > 1 ? `under ${Number(this.state.group_lane_fold)} rows each` : ''}</span>`;
             } else if (g.kind === 'same') {
@@ -2968,16 +3026,15 @@
         _bandIcon(g) { return NG.bandIcon(g); }
 
         // The lens tabs: each sets the group levels; any other nesting shows as custom.
-        _lensBar() {
-            const back = this.backHref ? `<a class="bsim-tab nway-lens-lineage" href="${escapeAttr(this.backHref())}" onclick="try{sessionStorage.setItem('nway.heroAnim','1')}catch(err){}Nav.openPath(this.href, event)" title="Back to the N-way table, with the same filters, lens and track"><i class="fa-solid fa-table"></i> Table</a>` : '';
-            const lineage = this.lean ? back : `<button type="button" role="tab" class="bsim-tab nway-lens-lineage" data-lineage title="The lineage of these files, on its own page: who inherited what from whom, and code reused outside the tree path."><i class="fa-solid fa-sitemap"></i> Lineage</button>`;
-            if (this.state.view === 'strings') return `<div class="bsim-tabbar nway-lenses" role="tablist">${lineage}</div>`;
+        // The lens tabs (Lanes / Modules / Core / Deltas / Triage / Custom) with the table's tools on the right.
+        _lensBar(tools) {
+            if (this.state.view === 'strings' && !this.lean) return `<div class="bsim-tabbar nway-lenses" role="tablist" aria-label="Row lens">${tools}</div>`;
             const cur = this.state.group || '';
             const icons = { modules: 'fa-diagram-project', core: 'fa-bullseye', deltas: 'fa-code-compare', lanes: 'fa-layer-group', triage: 'fa-list-ol' };
-            const tabs = LENSES.map(([k, label, group, tip]) => `<button type="button" role="tab" class="bsim-tab${cur === group ? ' active' : ''}" aria-selected="${cur === group}" data-lens="${k}" title="${escapeAttr(tip)}"><i class="fa-solid ${icons[k]}"></i> ${escapeHtml(label)}</button>`).join('');
-            // any other nesting is the Custom tab; clicking it opens the Group by controls under More options
-            const custom = LENSES.some(l => l[2] === cur) ? '' : `<button type="button" role="tab" class="bsim-tab active" aria-selected="true" data-more-toggle title="Rows grouped by hand (${escapeAttr(cur || 'no grouping')}). Click for the Group by controls."><i class="fa-solid fa-sliders"></i> Custom</button>`;
-            return `<div class="bsim-tabbar nway-lenses" role="tablist" aria-label="Row lens">${tabs}${custom}${this._tip('Each lens answers one question with at most two group levels. Group by, under More options, still nests by hand.')}${lineage}</div>`;
+            const tabs = LENSES.map(([k, label, group, tip]) => `<button type="button" role="tab" class="bsim-tab" aria-selected="${cur === group}" data-lens="${k}" title="${escapeAttr(tip)}"><i class="fa-solid ${icons[k]}"></i> ${escapeHtml(label)}</button>`).join('');
+            // any other nesting is the Custom tab; clicking it opens the Group by controls in the Matching dock
+            const custom = LENSES.some(l => l[2] === cur) ? '' : `<button type="button" role="tab" class="bsim-tab" aria-selected="true" data-mdock="open" title="Rows grouped by hand (${escapeAttr(cur || 'no grouping')}). Click for the Group by controls."><i class="fa-solid fa-sliders"></i> Custom</button>`;
+            return `<div class="bsim-tabbar nway-lenses" role="tablist" aria-label="Row lens">${tabs}${custom}${this._tip('Each lens answers one question with at most two group levels. Group by, in the Matching dock, still nests by hand.')}${tools}</div>`;
         }
 
         _roleMix(roles) { return NG.roleMix(roles); }
@@ -3306,7 +3363,7 @@
             const tip = 'Click a level to turn it on or off; the numbers are the nesting order, and ⇄ swaps two levels. Tag grouping uses the axis picked with the layers button below. Lane, tier and fold settings stay under More options.';
             const btns = (dirty ? '<button type="button" data-greset title="Reset the row grouping to the default"><i class="fa-solid fa-rotate-left"></i></button>' : '')
                 + (lv.length ? '<button type="button" data-gall="open" title="Expand every group"><i class="fa-solid fa-angles-down"></i></button><button type="button" data-gall="close" title="Collapse every group"><i class="fa-solid fa-angles-up"></i></button>' : '');
-            return `<details data-leg="grp"${this._grpOff ? '' : ' open'} ontoggle="NwayPanel.legend(this)"><summary>Group rows ${this._tip(tip).replace('<span ', '<span onclick="event.preventDefault()" ')}${btns ? `<span class="nway-fold">${btns}</span>` : ''}</summary><div class="nway-forder"><div class="nway-forder-row">${onP}${offP}</div>${lane}</div></details>`;
+            return `<details data-leg="grp"${this._grpOff ? '' : ' open'} ontoggle="NwayPanel.legend(this)"><summary>Group rows ${this._tipT(tip)}${btns ? `<span class="nway-fold">${btns}</span>` : ''}</summary><div class="nway-forder"><div class="nway-forder-row">${onP}${offP}</div>${lane}</div></details>`;
         }
 
         // The depth dots of the column outline, 1..max, for a sidebar setting.
@@ -3371,29 +3428,28 @@
                 const dots = g && open && max > 1 ? this._dots('Depth', 'ftdepth', Number(s.group_tag_depth) || 2, Math.min(8, max), n => `Group ${n} tag level${n > 1 ? 's' : ''} deep`) : '';
                 return `<div class="nway-fax"><div class="nway-ol nway-faxh"><button type="button" class="nway-tg" data-fax="${escapeAttr(a)}" aria-expanded="${open}">${open ? '&#9662;' : '&#9656;'}</button><span class="nway-olb" data-fax="${escapeAttr(a)}">${escapeHtml(labels[a] || a)}</span>${n ? `<em class="on">${n} on</em>` : ''}${labels[a] ? `<button type="button" class="nway-fgrp${g ? ' on' : ''}" data-fgroup="${escapeAttr(a)}" title="${g ? 'Stop grouping the rows by this axis' : 'Group the rows by this axis'}" aria-pressed="${g}"><i class="fa-solid fa-layer-group"></i></button>` : ''}</div>${dots}${body}</div>`;
             };
-            return `<details data-leg="fac"${this._facOff ? '' : ' open'} ontoggle="NwayPanel.legend(this)"><summary>Tags ${this._tip('Check tags to filter the rows. Inside one axis a row needs any checked tag (OR); across axes it needs one from each (AND). The counts already follow the other axes\' filters. The layers button groups the rows by that axis.').replace('<span ', '<span onclick="event.preventDefault()" ')}${on.length ? ` <em>${on.length} on</em>` : ''}${on.length ? '<span class="nway-fold"><button type="button" data-fclear title="Clear the tag filters"><i class="fa-solid fa-xmark"></i></button></span>' : ''}</summary>${axes.map(axis).join('')}</details>`;
+            return `<details data-leg="fac"${this._facOff ? '' : ' open'} ontoggle="NwayPanel.legend(this)"><summary title="Check tags to filter the rows. Inside one axis a row needs any checked tag (OR); across axes it needs one from each (AND). The counts already follow the other axes' filters. The layers button groups the rows by that axis.">Tags${on.length ? ` <em>${on.length} on</em>` : ''}${on.length ? '<span class="nway-fold"><button type="button" data-fclear title="Clear the tag filters"><i class="fa-solid fa-xmark"></i></button></span>' : ''}</summary>${axes.map(axis).join('')}</details>`;
         }
 
-        _tagChip() {
-            const on = this._tagList();
-            return on.length ? `<button class="nway-chip on" data-fclear title="Drop the tag filters">Tags <span class="dim">${escapeHtml(on.join(' · '))}</span> &times;</button>` : '';
-        }
-
-        // The host (the N-way page) can park its own controls in the More section.
+        // The host (the N-way page) can park the ... menu in its head; the lineage page its tools and chips in the tab bar.
         render() {
+            const dk = this.el.querySelector('.nway-dock'), dkTop = dk ? dk.scrollTop : 0;
             this._renderPanel();
+            const dk2 = this.el.querySelector('.nway-dock');
+            if (dk2) dk2.scrollTop = dkTop;
             this._paintTrack();
             this._nameLanes();
             if (this.onStage) this.onStage(this.el.querySelector('[data-stage]'));
+            if (this.onTools) this.onTools(this.el.querySelector('[data-xtools]'), this.el.querySelector('[data-xchips]'));
+            if (this.searchList && window.SearchPalette && !this.cgInit) SearchPalette.setList({ label: this.state.view === 'strings' && !this.lean ? 'Strings' : 'Rows', q: this.state.q || '', apply: text => this._set({ q: String(text || '').trim(), offset: 0 }) });
             if (this.onSlot) {
                 const actions = this.el.querySelector('[data-actions]');
-                this.onSlot(this.el.querySelector('[data-more-slot]'), actions);
+                this.onSlot(null, actions);
                 // the host may move the actions out of this.el, where the delegated listeners no longer reach
                 if (actions && !this.el.contains(actions)) {
                     actions.addEventListener('click', e => this._onClick(e));
                     actions.addEventListener('change', e => this._onChange(e));
                     actions.addEventListener('input', e => this._onInput(e));
-                    this._bindCmp(actions);
                 }
             }
         }
@@ -3408,13 +3464,13 @@
             const d = this.data;
             const stage = this.onStage ? '<div class="nway-stage" data-stage></div>' : '';
             if (this.noTable) {
-                this.el.innerHTML = `<div class="nway-panel nway-lean">${this._controls()}${this._notes()}${stage}</div>`;
+                this.el.innerHTML = `<div class="nway-panel nway-lean">${this._controls()}${stage}</div>`;
                 return;
             }
             const rows = this._rows(d.items, 0);
             const off = Number(d.offset), total = Number(d.total);
             const scroll = window.Paging.mode() === 'scroll';
-            this.el.innerHTML = `<div class="nway-panel${this.lean ? ' nway-lean has-table' : ''}">${this._controls()}${this._notes()}${d.group_note ? `<div class="nway-note warn">${escapeHtml(d.group_note)}</div>` : ''}${stage}
+            this.el.innerHTML = `<div class="nway-panel${this.lean ? ' nway-lean has-table' : ''}">${this._controls()}${stage}
                 <div class="nway-card table-scope">
                     <div class="nway-body">${this._legend()}
                     <div class="nway-scroll">
@@ -3453,31 +3509,19 @@
                 this._gHit = null;
                 if (hit) { hit.scrollIntoView({ block: 'center' }); hit.classList.add('nway-hit'); }
             }
-            // Header and notes fold away once the table scrolls; they return at the top.
-            // Fold only if the table still overflows once their height goes to it:
-            // otherwise the browser clamps scrollTop under 30 and they unfold again.
-            const sc = this.el.querySelector('.nway-scroll'), view = this.el.closest('.nway-view');
-            if (sc && view) sc.addEventListener('scroll', () => {
-                const compact = view.classList.contains('nway-compact');
-                if (sc.scrollTop > 30 && !compact) {
-                    let folded = 0;
-                    view.querySelectorAll(':scope > .nway-hero, .nway-panel .nway-note').forEach(n => { folded += n.offsetHeight; });
-                    if (sc.scrollHeight - sc.clientHeight - folded > 40) view.classList.add('nway-compact');
-                } else if (sc.scrollTop <= 30 && compact) view.classList.remove('nway-compact');
-            }, { passive: true });
         }
 
         _renderStrings() {
             const s = this._str, d = this.data;
             let table;
             if (!s) table = '<div class="nway-state"><i class="fa-solid fa-spinner fa-spin"></i> Reading the strings...</div>';
-            else if (s.error) table = `<div class="nway-note err">${escapeHtml(s.error)}</div>`;
+            else if (s.error) table = `<div class="ui-notice error"><div>${escapeHtml(s.error)}</div></div>`;
             else {
                 const rows = this._rows(s.items, 0);
                 table = `<table id="nway-table" class="nway-table${this._sqLane() ? ' nway-sqlane' : ''}" style="width:${this._tableWidth()}px">${this._colgroup()}<thead>${this._head()}</thead><tbody>${rows || `<tr><td colspan="${d.columns.length + 7}" class="gap">No strings match. Strings exist only for files analysed with strings extraction.</td></tr>`}</tbody>${window.Paging.mode() === 'scroll' ? `<tfoot><tr><td class="nway-sentinel" colspan="${d.columns.length + 7}"></td></tr></tfoot>` : ''}</table>`;
             }
             const foot = s && !s.error ? window.Paging.footer({ offset: window.Paging.mode() === 'scroll' ? 0 : Number(s.offset), total: Number(s.total), size: STR_PAGE, shown: s.items.length }) : '';
-            this.el.innerHTML = `<div class="nway-panel">${this._controls()}${this._notes()}
+            this.el.innerHTML = `<div class="nway-panel">${this._controls()}
                 <div class="nway-card table-scope"><div class="nway-body">${this._legend()}<div class="nway-scroll">${table}</div></div>
                 <div class="table-footer"><div class="table-footer-left">${foot}</div></div></div></div>`;
             this._watchStr();
@@ -3593,8 +3637,40 @@
             return at < 0 ? null : this.data.items.filter(x => !x.header)[at];
         }
 
+        // The lineage page of this table, with the same filters, lens and track; the view and Ring settings picked last go with it.
+        openLineage(e) {
+            this._scrollSave();
+            const qs = this._lineageQs();
+            try {
+                const v = localStorage.getItem('nway.lview');
+                if (v && !qs.has('lview')) qs.set('lview', v);
+                const ring = JSON.parse(localStorage.getItem('nway.ring') || '{}');
+                for (const [k, val] of Object.entries(ring)) if (!qs.has(k) && typeof val === 'string' && val !== '') qs.set(k, val);
+            } catch (err) { /* storage unavailable: the page opens in its default view */ }
+            return window.Nav.openPath(`/diff/nway/lineage?${qs.toString()}`, e, { title: 'Lineage', type: 'bin_sim' });
+        }
+
+        // A non-modal dock (show(), the table stays live); its open state survives re-renders as the `open` attribute.
+        _dock(sel, flag, open) {
+            this[flag] = !!open;
+            const dk = this.el.querySelector(sel);
+            if (dk) { if (open && !dk.open) dk.show(); else if (!open && dk.open) dk.close(); }
+            const btn = this.el.querySelector(sel === '.nway-dock' ? '.ui-tools > [data-mdock]' : '[data-notes-btn]');
+            if (btn) btn.setAttribute('aria-pressed', String(!!open));
+        }
+
+        // The filter row under the tab bar: open or closed, per view in localStorage.
+        _fToggle() {
+            const open = !this._fOpen();
+            try { localStorage.setItem('ui.filters.nway', open ? '1' : '0'); } catch (err) { /* storage blocked */ }
+            const row = this.el.querySelector('.nway-frow'), box = this.el.querySelector('.ui-filterbox'), tog = box && box.querySelector('.toggle');
+            if (row) row.hidden = !open;
+            if (box) box.classList.toggle('open', open);
+            if (tog) { tog.setAttribute('aria-expanded', String(open)); tog.title = `${open ? 'Hide' : 'Show'} the filter row`; }
+        }
+
         _onClick(e) {
-            const t = e.target.closest('[data-trk-only],[data-role-toggle],[data-lens],[data-role-set],[data-role-pick],[data-nway-file],[data-set],[data-preset],[data-tab],[data-sort],[data-nav],[data-open-cluster],[data-focus-toggle],[data-clear],[data-fn-open],[data-gpeek],[data-gtoggle],[data-merge-diff],[data-gall],[data-gpick],[data-colx],[data-coldepth],[data-bandall],[data-stats-toggle],[data-inl],[data-ff-clear],[data-sqmode],[data-lane-graph],[data-open-shared],[data-lineage],[data-pick-by],[data-cmp-clear],[data-colpick],[data-colpick-clear],[data-more-toggle],[data-fam-clear],[data-str-q],[data-fn-q],[data-xp],[data-ftg],[data-fax],[data-fmore],[data-fgroup],[data-fswap],[data-flane],[data-greset],[data-ftdepth],[data-fclear],[data-trk],[data-dnode]');
+            const t = e.target.closest('[data-mdock],[data-ndock],[data-fbox],[data-unset],[data-cmp-open],[data-rebuild-open],[data-copy-link],[data-trk-only],[data-role-toggle],[data-lens],[data-role-set],[data-role-pick],[data-nway-file],[data-set],[data-preset],[data-tab],[data-sort],[data-nav],[data-open-cluster],[data-focus-toggle],[data-clear],[data-fn-open],[data-gpeek],[data-gtoggle],[data-merge-diff],[data-gall],[data-gpick],[data-colx],[data-coldepth],[data-bandall],[data-stats-toggle],[data-inl],[data-sqmode],[data-lane-graph],[data-open-shared],[data-lineage],[data-pick-by],[data-cmp-clear],[data-colpick],[data-colpick-clear],[data-fam-clear],[data-str-q],[data-fn-q],[data-xp],[data-ftg],[data-fax],[data-fmore],[data-fgroup],[data-fswap],[data-flane],[data-greset],[data-ftdepth],[data-fclear],[data-trk],[data-dnode]');
             if (!t) return;
             // a lit crosshair (or the chip's x) stops tracking
             if (t.dataset.trkOnly !== undefined) return this._trackOnly();
@@ -3633,23 +3709,22 @@
             if (t.dataset.fnQ !== undefined) return this._set({ view: 'functions', q: t.dataset.fnQ, offset: 0, sort_col: '' });
             if (t.dataset.strQ !== undefined) return this._set({ view: 'strings', q: t.dataset.strQ, offset: 0, sort_col: '' });
             if (t.dataset.famClear !== undefined) return this._set({ family: '', ignore: '', cover_min: '', leak_max: '', offset: 0, sort_col: '' });
-            if (t.dataset.lineage !== undefined) {
-                this._scrollSave();
-                // the view picked last on the lineage page (and the Ring's settings) go with it; a param already in the URL wins there
-                const qs = this._lineageQs();
-                try {
-                    const v = localStorage.getItem('nway.lview');
-                    if (v && !qs.has('lview')) qs.set('lview', v);
-                    const ring = JSON.parse(localStorage.getItem('nway.ring') || '{}');
-                    for (const [k, val] of Object.entries(ring)) if (!qs.has(k) && typeof val === 'string' && val !== '') qs.set(k, val);
-                } catch (err) { /* storage unavailable: the page opens in its default view */ }
-                const go = () => window.Nav.openPath(`/diff/nway/lineage?${qs.toString()}`, e, { title: 'Lineage', type: 'bin_sim' });
-                // fold the set header away first (the same transition as scrolling), then open the page
-                const view = this.el.closest('.nway-view');
-                if (!view || e.ctrlKey || e.metaKey || e.shiftKey || e.button || view.classList.contains('nway-compact') || !view.querySelector(':scope > .nway-hero:not([hidden])')) return go();
-                e.preventDefault();
-                view.classList.add('nway-compact');
-                return setTimeout(go, 300);
+            if (t.dataset.lineage !== undefined) return this.openLineage(e);
+            if (t.dataset.mdock) return this._dock('.nway-dock', '_dockOpen', t.dataset.mdock === 'open' && !(this._dockOpen && t.closest('.ui-tools') && !t.closest('.ui-seg')));
+            if (t.dataset.ndock) return this._dock('.nway-notes', '_notesOpen', t.dataset.ndock === 'open' && !this._notesOpen);
+            if (t.dataset.fbox !== undefined) return this._fToggle();
+            if (t.dataset.unset) return this._set({ [t.dataset.unset]: '', offset: 0 });
+            if (t.dataset.cmpOpen !== undefined) return this._compareOpen();
+            if (t.dataset.rebuildOpen !== undefined) {
+                if (this._noteOff) this._noteOff.delete('large');
+                this._notesOpen = true;
+                this.render();
+                const b = this.el.querySelector('.nway-notes [data-nway-rebuild]');
+                return b && b.click();
+            }
+            if (t.dataset.copyLink !== undefined) {
+                const done = () => window.showToast && showToast('Link copied', 'success');
+                return navigator.clipboard ? navigator.clipboard.writeText(window.location.href).then(done, () => {}) : undefined;
             }
             if (t.dataset.mergeDiff) {
                 const group = this.data.groups[t.dataset.mergeDiff];
@@ -3670,7 +3745,6 @@
                 this._scrollSave();
                 return this.render();
             }
-            if (t.dataset.ffClear !== undefined) return this._set({ feat_min: '', feat_max: '', support_min: '', offset: 0 });
             if (t.dataset.inl) return this._set({ [t.dataset.inl]: this.state[t.dataset.inl] === '1' ? '' : '1' });
             if (t.dataset.roleToggle !== undefined) {
                 this._ro = !this._roleOn();
@@ -3745,7 +3819,6 @@
             }
             if (t.dataset.preset) return this._set({ ...PRESETS.find(p => p[0] === t.dataset.preset)[2], offset: 0 });
             if (t.dataset.pickBy !== undefined) return this._pickBy();
-            if (t.dataset.moreToggle !== undefined) { this._moreOpen = !this._moreOpen; this._scrollSave(); return this.render(); }
             if (t.dataset.colpick !== undefined) {
                 const list = this._pickList(), v = t.dataset.colpick, i = list.indexOf(v);
                 if (i >= 0) list.splice(i, 1); else list.push(v);
@@ -3788,7 +3861,7 @@
                 const ev = new Set((this.state.group_merge || '').split(',').filter(Boolean));
                 if (t.checked) ev.add(t.dataset.ev); else ev.delete(t.dataset.ev);
                 this._set({ group_merge: [...ev].join(','), offset: 0 });
-            } else if (t.dataset.select) this._set({ [t.dataset.select]: t.value, ...(t.dataset.select === 'col_by' ? { col_pick: '', col_rest: '', side: '' } : {}), offset: 0 });
+            } else if (t.dataset.select) this._set({ [t.dataset.select]: t.value, ...(t.dataset.select === 'col_by' ? { col_pick: '', col_rest: '', side: '' } : {}), ...(t.dataset.select === 'tab' ? { sort_col: '' } : {}), offset: 0 });
             else if (t.dataset.range) this._set({ [t.dataset.range]: t.value, offset: 0 });
             else if (t.dataset.text) this._set({ [t.dataset.text]: t.value.trim(), offset: 0 });
         }
@@ -3924,12 +3997,12 @@
         const kilo = n => n >= 10000 ? `${Math.round(n / 1000)}k` : Number(n).toLocaleString();
         const icons = { fast: 'fa-bolt', balanced: 'fa-scale-balanced', deep: 'fa-layer-group' };
         // one button per build depth, its estimated time and the file pairs it reads
-        const depths = (err.depths || []).map(d => `<button type="button" class="btn-action nway-build-btn" data-k="${Number(d.pair_k)}" title="${escapeAttr(d.note || '')}" style="display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:150px;height:auto;padding:6px 10px;line-height:1.25;">
+        const depths = (err.depths || []).map(d => `<button type="button" class="ui-button nway-build-btn" data-k="${Number(d.pair_k)}" title="${escapeAttr(d.note || '')}" style="display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:150px;height:auto;padding:6px 10px;line-height:1.25;">
                 <span><i class="fa-solid ${icons[d.id] || 'fa-hammer'}"></i> ${escapeHtml(d.label)} <b>${span(Number(d.secs))}</b></span>
                 <span class="dim" style="font-size:0.72rem;">${kilo(d.pairs)} of ${kilo(d.total_pairs)} file pairs${Number(d.pair_k) === 0 ? ' · exact' : ''}</span>
-            </button>`).join('') || '<button type="button" class="btn-action nway-build-btn"><i class="fa-solid fa-hammer"></i> Build N-way</button>';
+            </button>`).join('') || '<button type="button" class="ui-button nway-build-btn"><i class="fa-solid fa-hammer"></i> Build N-way</button>';
         const ask = (note = '') => {
-            host.innerHTML = `<div class="nway-note warn"><b>Large set: ${Number(err.members)} files</b> (over ${Number(err.limit)}, <code>nway.auto_build_max_members</code>). Its N-way is built once as a background job; the table, call graph and function views then read that result. Deeper builds read more file pairs: fewer functions are split across rows, at a longer build. Times are estimates.${note ? `<div style="margin-top:4px;">${escapeHtml(note)}</div>` : ''}<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">${depths}</div></div>`;
+            host.innerHTML = `<div class="ui-notice warn"><div><b>Large set: ${Number(err.members)} files</b> (over ${Number(err.limit)}, <code>nway.auto_build_max_members</code>). Its N-way is built once as a background job; the table, call graph and function views then read that result. Deeper builds read more file pairs: fewer functions are split across rows, at a longer build. Times are estimates.${note ? `<div style="margin-top:4px;">${escapeHtml(note)}</div>` : ''}<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">${depths}</div></div></div>`;
             host.querySelectorAll('.nway-build-btn').forEach(b => { b.onclick = () => start(b.dataset.k); });
         };
         const start = async k => {

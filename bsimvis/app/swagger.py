@@ -687,6 +687,27 @@ class CollectionSearch(Resource):
         return search_collections()
 
 
+@ns_collection.route("/create")
+class CollectionCreate(Resource):
+    @ns_collection.expect(
+        api.model(
+            "CollectionCreate",
+            {
+                "name": fields.String(required=True, description="Collection name"),
+                "tlp": fields.String(description="clear, green, amber or red"),
+                "min_features": fields.Integer(description="BSim floor (0-10000)"),
+                "min_score": fields.Float(description="Edge score floor (0.0-1.0)"),
+                "algo": fields.String(description="Function similarity algorithm"),
+            },
+        )
+    )
+    def post(self):
+        """Creates an empty collection; the caller becomes its owner."""
+        from bsimvis.app.routes.search_collection import create_collection
+
+        return create_collection()
+
+
 @ns_collection.route("/delete")
 class CollectionDelete(Resource):
     @ns_collection.expect(

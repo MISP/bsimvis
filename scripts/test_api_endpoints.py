@@ -4339,6 +4339,37 @@ def run_all_tests():
         f"counts={counts_body}",
     )
 
+    print(_color("\n  [Collection Create]", BOLD))
+    cname = f"{COLLECTION}_created"
+    try:
+        made = requests.post(
+            f"{BASE_URL}/api/collection/create",
+            json={"name": cname, "tlp": "green", "min_features": 4, "min_score": 0.5},
+            timeout=30,
+        )
+        mp = (made.json().get("params") or {}) if made.ok else {}
+        check(
+            "POST /api/collection/create locks the given params",
+            made.status_code == 200
+            and mp.get("min_features", {}).get("value") == 4
+            and mp.get("min_features", {}).get("locked") is True,
+            f"status={made.status_code} body={made.text[:200]}",
+        )
+        again = requests.post(
+            f"{BASE_URL}/api/collection/create", json={"name": cname}, timeout=30
+        )
+        check("creating an existing collection is a 409", again.status_code == 409)
+        badn = requests.post(
+            f"{BASE_URL}/api/collection/create", json={"name": "a:b"}, timeout=30
+        )
+        check("a collection name with ':' is rejected", badn.status_code == 400)
+    except Exception as e:
+        check("collection create round trip", False, str(e))
+    finally:
+        requests.post(
+            f"{BASE_URL}/api/collection/delete", json={"collection": cname}, timeout=60
+        )
+
     print(_color("\n  [Collection Params]", BOLD))
     params_body = test_endpoint(
         "GET",

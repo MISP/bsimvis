@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 from flask import request
 from bsimvis.app.services.redis_client import get_redis
 from bsimvis.app.services.index_service import parse_timestamp
@@ -287,6 +288,49 @@ def delete_collection():
     except Exception as e:
         logging.error(f"Error in delete_collection route: {e}", exc_info=True)
         return {"error": str(e)}, 500
+
+
+_COLL_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
+
+
+def create_collection():
+    """Registers an empty collection with its locked params, TLP and owner."""
+    from bsimvis.app.services.collection_config import (
+        LOCKED_PARAMS,
+        get_collection_params,
+        set_collection_param,
+    )
+
+    data = request.json or {}
+    name = (data.get("name") or "").strip()
+    if not _COLL_NAME.match(name) or name in ("global", "pool"):
+        return {"error": "name: letters, digits, _ . - (max 64)"}, 400
+    user = access_service.current_user()
+    if user and not access_service.is_admin(user):
+        if not access_service.config_service.get("auth.create_collections", True):
+            return {"error": "collection creation is admin only"}, 403
+    for p, (lo, hi) in _PARAM_RANGES.items():
+        try:
+            if data.get(p) not in (None, "") and not lo <= float(data[p]) <= hi:
+                raise ValueError
+        except (TypeError, ValueError):
+            return {"error": f"{p} must be a number in {lo}..{hi}"}, 400
+    r = get_redis()
+    if not r.sadd("global:collections", name):
+        return {"error": f"collection '{name}' already exists"}, 409
+    try:
+        for p in LOCKED_PARAMS:
+            if data.get(p) not in (None, ""):
+                set_collection_param(name, p, data[p])
+        if data.get("tlp"):
+            access_service.set_access(name, tlp=data["tlp"], r=r)
+    except ValueError as e:
+        r.srem("global:collections", name)
+        r.delete(f"global:collection:{name}:meta")
+        return {"error": str(e)}, 400
+    if user:
+        access_service.claim(name, user, r)
+    return {"collection": name, "params": get_collection_params(name)}
 
 
 def clean_collection():

@@ -1100,13 +1100,13 @@ body.ring-dragging,body.ring-dragging .ring-root [data-drag]{cursor:grabbing}
         let byMod = new Map(), holdEls = new Map(), lit = [];
         const mkEl = (tag, text) => { const e = document.createElementNS(NS, tag); if (text != null) e.textContent = text; return e; };
 
-        // ---- controls: the lineage page's own segmented switches (.lin-seg, buttons with aria-pressed); the tunables sit behind "More"
+        // ---- controls: the lineage page's own segmented switches (.ui-seg, buttons with aria-pressed); the tunables sit behind "More"
         const seg = (label, tip, options, get, set) => {
             const wrap = document.createElement('span'), lab = document.createElement('span'), box = document.createElement('div');
             wrap.setAttribute('style', 'display:inline-flex;align-items:center;gap:6px');
             lab.className = 'lin-dim';
             lab.textContent = label;
-            box.className = 'lin-seg';
+            box.className = 'ui-seg sm';
             box.setAttribute('role', 'group');
             box.setAttribute('aria-label', label);
             box.setAttribute('title', tip);
@@ -1131,7 +1131,7 @@ body.ring-dragging,body.ring-dragging .ring-root [data-drag]{cursor:grabbing}
         if (!RING.MIN_OPTS.includes(S.min)) S.min = RING.MIN_PCT;
         const resetBtn = document.createElement('button');
         resetBtn.setAttribute('type', 'button');
-        resetBtn.className = 'lin-btn';
+        resetBtn.className = 'ui-button sm';
         resetBtn.textContent = 'Reset layout';
         resetBtn.title = 'Put every circle and ribbon back where it was computed';
         resetBtn.addEventListener('click', () => { S.sim.reset(); S.open.clear(); full(); ctx.fit(); });
@@ -1380,7 +1380,7 @@ body.ring-dragging,body.ring-dragging .ring-root [data-drag]{cursor:grabbing}
             crumb.replaceChildren();
             const n = S.fc && M ? M.byId.get(S.fc.id) : null;
             if (!n) { crumb.style.display = 'none'; return; }
-            const btn = (text, f) => { const b = document.createElement('button'); b.setAttribute('type', 'button'); b.className = 'lin-btn'; b.textContent = text; b.addEventListener('click', f); return b; };
+            const btn = (text, f) => { const b = document.createElement('button'); b.setAttribute('type', 'button'); b.className = 'ui-button sm'; b.textContent = text; b.addEventListener('click', f); return b; };
             const chain = [];
             for (let c = n; c; c = c.parent) chain.unshift(c);
             crumb.appendChild(btn('All', exitFocus));

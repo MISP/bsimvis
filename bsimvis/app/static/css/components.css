@@ -323,6 +323,11 @@ th.filtered { color: var(--accent) !important; }
 /* ── Entity pages: tools on a detail tab bar, key figures, side pane, meter, live dock ── */
 .bsim-tabbar { align-items: center; }
 .bsim-tabbar > .ui-tools { padding-bottom: 3px; }
+/* Tab labels never wrap; wide tools shrink and scroll sideways instead */
+.bsim-tabbar > .bsim-tab { white-space: nowrap; flex: none; }
+.bsim-tabbar:has(> .ui-tools:not(:empty)) > .bsim-tab { padding-inline: 12px; }
+.bsim-tabbar > .ui-tools { flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.bsim-tabbar > .ui-tools > * { flex: none; }
 .more-menu > summary.ui-button { height: 30px; padding: 0 12px; border-radius: var(--radius-sm); }
 .more-menu > summary.ui-button.icon { padding: 0; width: 30px; justify-content: center; }
 .more-menu > summary.ui-button.sm { height: 24px; padding: 0 8px; }

@@ -271,7 +271,7 @@ window.NwayView = {
         if (coh && !coh.error && coh.median < 0.4) warns.push('weak: probably not one function');
         if (c.functions > 1 && p.return_agree !== c.functions) warns.push(`return type ${typeText}`);
         if (m.sample.shown < m.sample.total) warns.push(`showing ${Number(m.sample.shown)} of ${Number(m.sample.total)}`);
-        const btn = (icon, label, tooltip, attr) => UI.Button.render({ className: 'btn-code-action', icon, label, tooltip, attr });
+        const btn = (icon, label, tooltip, attr) => UI.Button.render({ className: 'ui-button sm', icon, label, tooltip, attr });
         const links = this._heroLinks(m).map((l, i) => btn(l.icon, l.text, l.title, { 'data-hero-link': i })).join('')
             + (m.sample.shown < m.sample.total ? btn('fa-solid fa-sliders', 'Change sample', 'How many functions the comparison tabs take', { 'data-hero-sample': '' }) : '');
         el.innerHTML = `<div class="nway-hero-top">
@@ -289,11 +289,32 @@ window.NwayView = {
                 const l = hrefs[Number(a.dataset.heroLink)];
                 return window.Nav.openPath(l.href, e, { title: l.title });
             }
-            if (e.target.closest('[data-hero-sample]')) {
-                const n = Number(window.prompt(`Functions to compare (2 to ${m.sample.cap}):`, String(m.sample.shown)));
-                if (n >= 2) { this._sample = Math.min(n, m.sample.cap); this._writeFamilyState(); this._initFunction(); }
-            }
+            if (e.target.closest('[data-hero-sample]')) this._sampleDialog(m);
         };
+    },
+
+    // How many functions the comparison tabs take: a small form in a modal dialog.
+    _sampleDialog(m) {
+        let dlg = document.getElementById('nway-sample-dlg');
+        if (!dlg) {
+            dlg = document.createElement('dialog');
+            dlg.id = 'nway-sample-dlg';
+            dlg.className = 'ui-dialog';
+            this._container.appendChild(dlg);
+        }
+        const cap = Number(m.sample.cap);
+        dlg.innerHTML = `<form method="dialog"><div class="ui-dialog-head"><b>Change sample</b></div>
+            <label class="ui-field"><span class="lbl">Functions to compare (2 to ${cap})</span><input type="number" min="2" max="${cap}" value="${Number(m.sample.shown)}" required></label>
+            <div class="ui-row"><span class="end"><button class="ui-button" value="cancel" formnovalidate>Cancel</button> <button class="ui-button primary" value="ok">Apply</button></span></div></form>`;
+        dlg.onclose = () => {
+            const n = Number(dlg.querySelector('input').value);
+            if (dlg.returnValue !== 'ok' || !(n >= 2)) return;
+            this._sample = Math.min(n, cap);
+            this._writeFamilyState();
+            this._initFunction();
+        };
+        dlg.returnValue = '';
+        dlg.showModal();
     },
 
     // A rename from the hero: a stored cluster takes the new name too.
@@ -422,27 +443,41 @@ window.NwayView = {
         this.destroy();
         this._container.innerHTML = `
             <div class="nway-view nway-fill">
-                <div id="nway-file-hero" class="nway-hero" hidden></div>
+                <div id="nway-file-hero" class="ui-page-head one-row nway-phead" hidden></div>
                 <div id="nway-edit-home"></div>
                 <div id="nway-panel"></div>
+                <dialog id="nway-edit-dlg" class="ui-dialog nway-edit-dlg" aria-label="Edit set"><form method="dialog">
+                    <div class="ui-dialog-head"><b>Edit set</b><span class="end"><button class="ui-button sm icon ghost" value="close" title="Close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button></span></div>
+                    <div id="nway-edit-slot"></div>
+                </form></dialog>
             </div>`;
-        // The set editor sits above the panel until it has a table; then it moves into its More section.
-        const edit = this._editEl = document.createElement('details');
+        // The set editor: inline while there is no table, in the Edit set dialog once there is one.
+        const edit = this._editEl = document.createElement('div');
         edit.id = 'nway-edit';
         edit.className = 'nway-edit';
-        edit.hidden = !!this._set.cluster_uuid;
-        edit.open = !this._hasSet();
-        edit.innerHTML = `<summary>Edit set (${this._set.md5s.length} files${this._set.batch ? ' + 1 batch' : ''})</summary><div id="nway-set"></div>`;
-        document.getElementById('nway-edit-home').appendChild(edit);
+        edit.innerHTML = '<div id="nway-set"></div>';
+        this._placeEdit();
         this._renderSet();
         this._mount();
+    },
+
+    _placeEdit() {
+        const edit = this._editEl;
+        if (!edit) return;
+        const inline = !this._hasSet();
+        const home = document.getElementById(inline ? 'nway-edit-home' : 'nway-edit-slot');
+        if (home && edit.parentElement !== home) home.appendChild(edit);
+        edit.classList.toggle('ui-panel', inline);
+        const dlg = document.getElementById('nway-edit-dlg');
+        if (inline && dlg && dlg.open) dlg.close();
     },
 
     _mount() {
         const host = document.getElementById('nway-panel');
         if (!host) return;
+        this._placeEdit();
         if (!this._hasSet()) {
-            host.innerHTML = '<div class="nway-state">Add two or more files (or a batch) above, or pick rows in a file table and use "Add to compare set".</div>';
+            host.innerHTML = '<div class="ui-empty">Add two or more files (or a batch) above, or pick rows in a file table and use "Add to compare set".</div>';
             return;
         }
         this._panel = new NwayPanel(host, {
@@ -454,70 +489,77 @@ window.NwayView = {
             },
             onSource: ids => { this._set.md5s = ids.split(','); this._set.batch = ''; this._set.cluster_uuid = ''; this._renderSet(); },
             onData: d => this._renderFileHero(d),
+            // the ... menu sits at the right of the page head
             onSlot: (slot, actions) => {
-                // the ... menu (Compare, Family) sits at the right of the file-set header
                 const home = document.querySelector('[data-hero-actions]');
                 if (home && actions) home.replaceChildren(actions);
-                const edit = this._editEl;
-                if (!edit) return;
-                // a panel with a table keeps the editor in More (closed = out of the page); otherwise it shows above
-                if (slot) slot.appendChild(edit);
-                else if (actions) edit.remove();
-                else document.getElementById('nway-edit-home')?.appendChild(edit);
-                edit.classList.toggle('in-more', !!slot);
-                if (slot) edit.open = true;
             },
+            menuLinks: () => this._menuLinks(),
         });
         this._panel.load();
     },
 
-    // Header for the file set: where it came from, size, shared-code split, file-pair cohesion.
-    _renderFileHero(d) {
-        const el = document.getElementById('nway-file-hero');
-        if (!el || !d) return;
+    // Where the set came from, for the ... menu (the breadcrumb already leads back to a cluster).
+    _menuLinks() {
+        const s = this._set;
+        if (!s.batch) return [];
+        const coll = s.collection || (s.md5s[0] ? this._split(s.md5s[0]).coll : '');
+        return [['Batch files', `${window.Nav.buildUIUrl(coll, ['files'])}?batch_uuid=${encodeURIComponent(s.batch)}`, 'fa-solid fa-boxes-stacked']];
+    },
+
+    // The page head of a file set (table and lineage pages): icon, name, size, shared-code meter, cohesion, warnings, then
+    // the Table | Lineage switch, Edit set (table page) and the ... menu slot. Every server string goes through escapeHtml.
+    fileHead(d, s, page) {
         const files = d.file_columns || d.columns.filter(c => !c.kind);
-        const s = this._set, st = d.pair_stats, cnt = d.counts || {};
-        const plural = (n, w) => `${Number(n)} ${w}${n === 1 ? '' : 's'}`;
-        const kind = s.cluster_uuid ? 'Binary cluster' : s.batch ? 'Batch' : 'File set';
-        const where = s.cluster_uuid ? `cluster ${s.cluster_uuid.slice(0, 8)}` : s.batch ? `batch ${s.batch.slice(0, 8)}` : 'your selection';
-        // Back to where the set came from: the cluster, the batch's files, else the previous page.
-        const back = s.cluster_uuid ? NwayPanel.backUrl(new URLSearchParams(window.location.search))
-            : s.batch ? `${window.Nav.buildUIUrl(s.collection || (s.md5s[0] ? this._split(s.md5s[0]).coll : ''), ['files'])}?batch_uuid=${encodeURIComponent(s.batch)}` : '';
-        const backBtn = back || history.length > 1 ? UI.Button.render({ className: 'btn-code-action', icon: 'fa-solid fa-arrow-left', label: back ? kind : 'Back', tooltip: back ? `Back to the ${s.cluster_uuid ? 'cluster' : 'batch'}` : 'Back to the previous page', attr: { 'data-nway-back': '' } }) : '';
+        const st = d.pair_stats, cnt = d.counts || {};
+        const plural = (n, w) => `${Number(n).toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
+        const sc = d.shared_cluster;
+        const name = s.cluster_uuid ? (sc && sc.cluster_uuid === s.cluster_uuid && sc.cluster_name ? sc.cluster_name : `Cluster ${UI.shortId(s.cluster_uuid)}`)
+            : s.batch ? `Batch ${UI.shortId(s.batch)}` : plural(files.length, 'file');
+        const full = s.cluster_uuid ? `Binary cluster ${s.cluster_uuid}` : s.batch ? `Batch ${s.batch}` : 'Your file selection';
         const colls = [...new Set(files.map(f => f.collection).filter(Boolean))];
         const archs = [...new Set(files.map(f => (f.language_id || '').split(':')[0]).filter(Boolean))];
         const funcs = files.reduce((n, f) => n + (Number(f.functions) || 0), 0);
         const tot = t => (cnt[t] ? cnt[t].code + cnt[t].library : 0);
         const core = tot('core'), part = tot('partial'), uniq = tot('unique'), all = core + part + uniq;
-        const seg = (n, c) => (all ? `<b style="display:block;height:100%;width:${(n / all) * 100}%;background:${c}"></b>` : '');
-        const comp = all ? `<span style="display:inline-flex;height:8px;width:160px;border-radius:4px;overflow:hidden;background:rgba(127,127,127,.2)" title="${escapeAttr(`core ${core} · partial ${part} · unique ${uniq}`)}">${seg(core, 'var(--success)')}${seg(part, 'var(--accent)')}${seg(uniq, 'var(--token-address)')}</span> core ${core} · partial ${part} · unique ${uniq}` : '';
+        const seg = (n, c) => `<i style="--c:${c};width:${((n / all) * 100).toFixed(1)}%"></i>`;
+        const meter = all ? `<span class="ui-meter nway-meter" title="${escapeAttr(`Shared code: core ${core} · partial ${part} · unique ${uniq}`)}">${seg(core, 'var(--ok)')}${seg(part, 'var(--accent)')}${seg(uniq, 'var(--token-address)')}</span>` : '';
         let coh = '';
         if (st) {
-            const color = st.median >= 0.7 ? 'var(--success)' : st.median >= 0.4 ? 'var(--token-warning)' : 'var(--token-instruction)';
-            const pc = v => (v * 100).toFixed(0);
-            const tip = escapeAttr(`${st.scored} of ${st.total} file pairs scored`);
-            coh = `<span style="display:inline-flex;align-items:center;gap:8px" title="${tip}">cohesion<span class="nway-hbar"><i style="left:${pc(st.min)}%;right:${pc(1 - st.max)}%;background:${color}"></i><u style="left:${pc(st.median)}%"></u></span>min ${st.min.toFixed(2)} · <b style="color:${color}">median ${st.median.toFixed(2)}</b> · max ${st.max.toFixed(2)}</span>`;
+            const cls = st.median >= 0.7 ? 'ok' : st.median >= 0.4 ? 'run' : 'fail';
+            coh = `<span class="ui-chip ${cls}" title="${escapeAttr(`File-pair cohesion: min ${st.min.toFixed(2)} · median ${st.median.toFixed(2)} · max ${st.max.toFixed(2)}; ${st.scored} of ${st.total} pairs scored`)}">cohesion ${st.median.toFixed(2)}</span>`;
         }
         const warns = [];
-        if (st && st.median < 0.4) warns.push('weak: files may be unrelated');
-        if (st && st.scored < st.total) warns.push(`${st.total - st.scored} pairs unscored`);
-        const parts = [plural(files.length, 'file'), `${funcs.toLocaleString()} functions`, plural(colls.length, 'collection'), archs.join(' · ')].filter(Boolean);
-        // coming back from the lineage page: start folded, then unfold
-        let unfold = false;
-        try { unfold = sessionStorage.getItem('nway.heroAnim') === '1'; sessionStorage.removeItem('nway.heroAnim'); } catch (e) { /* storage unavailable */ }
-        const view = el.parentElement;
-        if (unfold) view.classList.add('nway-compact');
+        if (st && st.median < 0.4) warns.push(['weak', 'Weak cohesion: the files may be unrelated']);
+        if (st && st.scored < st.total) warns.push([`${st.total - st.scored} unscored`, `${st.total - st.scored} file pairs have no score`]);
+        const meta = [plural(files.length, 'file'), plural(funcs, 'function')].join(' · ');
+        const metaTip = [full, plural(colls.length, 'collection'), colls.join(', '), archs.join(' · ')].filter(Boolean).join(' · ');
+        const sw = `<span class="ui-seg" role="group" aria-label="View"><button type="button" data-nway-page="table" aria-pressed="${page === 'table'}" title="The N-way table"><i class="fa-solid fa-table"></i> Table</button><button type="button" data-nway-page="lineage" aria-pressed="${page === 'lineage'}" title="The lineage of these files: who inherited what from whom"><i class="fa-solid fa-sitemap"></i> Lineage</button></span>`;
+        const edit = page === 'table' && !s.cluster_uuid ? `<button type="button" class="ui-button" data-nway-edit title="${escapeAttr(`${s.md5s.length} files${s.batch ? ' + 1 batch' : ''}`)}"><i class="fa-solid fa-pen"></i> Edit set</button>` : '';
+        return `<span class="ui-ico"><i class="fa-solid fa-table-columns"></i></span><h2 title="${escapeAttr(full)}">${escapeHtml(name)}</h2>
+            <span class="ui-muted" title="${escapeAttr(metaTip)}">${escapeHtml(meta)}</span>${meter}${coh}${warns.map(([t, tip]) => `<span class="ui-chip run" title="${escapeAttr(tip)}">${escapeHtml(t)}</span>`).join('')}
+            <span class="end">${sw}${edit}<span data-hero-actions></span></span>`;
+    },
+
+    _renderFileHero(d) {
+        const el = document.getElementById('nway-file-hero');
+        if (!el || !d) return;
+        // the panel's ... menu is parked here: keep it across head redraws
+        const actions = el.querySelector('[data-hero-actions] > *');
         el.hidden = false;
-        el.innerHTML = `<div class="nway-hero-top">${backBtn}<span class="nway-hkind ${kind === 'File set' ? 'set' : ''}">${kind}</span><span class="dim">${escapeHtml(where)}</span><span class="nway-hero-actions" data-hero-actions></span></div>
-            <div class="nway-hero-meta dim">${comp}</div>
-            <div class="nway-hero-meta dim">${[...parts.map(escapeHtml), coh].join(' · ')}${warns.map(w => `<span class="nway-hpill warn">${escapeHtml(w)}</span>`).join('')}</div>`;
-        if (unfold) requestAnimationFrame(() => requestAnimationFrame(() => view.classList.remove('nway-compact')));
+        el.innerHTML = this.fileHead(d, this._set, 'table');
+        if (actions) el.querySelector('[data-hero-actions]').appendChild(actions);
         el.onclick = e => {
-            if (!e.target.closest('[data-nway-back]')) return;
-            if (back) return window.Nav.openPath(back, e);
-            e.preventDefault();
-            history.back();
+            if (e.target.closest('[data-nway-edit]')) return this._openEdit();
+            const pg = e.target.closest('[data-nway-page]');
+            if (pg && pg.dataset.nwayPage === 'lineage' && this._panel) this._panel.openLineage(e);
         };
+    },
+
+    _openEdit() {
+        const dlg = document.getElementById('nway-edit-dlg');
+        this._placeEdit();
+        if (dlg && !dlg.open) dlg.showModal();
     },
 
     // `coll:md5` (or a bare md5) -> its collection and md5.
@@ -542,11 +584,11 @@ window.NwayView = {
         const el = document.getElementById('nway-set');
         if (!el) return;
         const colls = await this._loadCollections();
-        const summary = document.querySelector('#nway-edit summary');
-        if (summary) summary.textContent = `Edit set (${this._set.md5s.length} files${this._set.batch ? ' + 1 batch' : ''})`;
+        const editBtn = document.querySelector('[data-nway-edit]');
+        if (editBtn) editBtn.title = `${this._set.md5s.length} files${this._set.batch ? ' + 1 batch' : ''}`;
         const pick = this._set.collection || (window.getRoutingState ? window.getRoutingState().collection : '') || '';
         const opts = sel => colls.map(c => `<option value="${escapeAttr(c)}" ${c === sel ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('');
-        const chip = (inner, title, i, kind) => `<span class="nway-chip" title="${escapeAttr(title)}">${inner}<button data-rm="${kind}" data-i="${i}" title="Remove">&times;</button></span>`;
+        const chip = (inner, title, i, kind) => `<span class="ui-chip nway-setchip" title="${escapeAttr(title)}">${inner}<button type="button" class="x" data-rm="${kind}" data-i="${i}" title="Remove" aria-label="Remove">&times;</button></span>`;
         const members = this._set.md5s.map((t, i) => {
             const { coll, md5 } = this._split(t);
             return chip(`${window.EntityRenderer.renderMd5(md5, { collection: coll })}${coll ? `<span>${escapeHtml(coll)}</span>` : ''}`, t, i, 'md5');
@@ -554,27 +596,21 @@ window.NwayView = {
             + (this._set.batch ? chip(`<span>batch ${escapeHtml(this._set.batch.slice(0, 8))}</span>`, this._set.batch, 0, 'batch') : '');
         const basket = window.NwayBasket ? window.NwayBasket.items() : [];
         el.innerHTML = `
-            <div class="nway-chips">${members || '<span class="dim">No files yet.</span>'}</div>
+            <div class="nway-chips">${members || '<span class="ui-muted">No files yet.</span>'}</div>
             <div class="nway-edit-grid">
-                <div class="nway-edit-col">
-                    <span class="nway-lbl">Paste md5s (<code>collection:md5</code>, or a bare md5)</span>
-                    <textarea id="nway-paste" class="nway-input" rows="3"></textarea>
-                    <div class="nway-edit-row">
-                        <select id="nway-paste-coll" class="nway-input" title="Collection for bare md5s">${opts(pick)}</select>
-                        <button id="nway-add-md5" class="top-action-btn">Add files</button>
-                    </div>
+                <label class="ui-field"><span class="lbl" title="collection:md5, or a bare md5 with the collection below">Paste md5s</span><textarea id="nway-paste" rows="3"></textarea></label>
+                <div class="ui-row">
+                    <select id="nway-paste-coll" title="Collection for bare md5s">${opts(pick)}</select>
+                    <button type="button" id="nway-add-md5" class="ui-button primary">Add files</button>
                 </div>
-                <div class="nway-edit-col">
-                    <span class="nway-lbl">Batch UUID (all its files)</span>
-                    <input id="nway-batch" type="text" class="nway-input" value="${escapeAttr(this._set.batch)}">
-                    <div class="nway-edit-row">
-                        <select id="nway-batch-coll" class="nway-input" title="Collection of the batch"><option value="">any collection</option>${opts(this._set.collection)}</select>
-                        <button id="nway-add-batch" class="top-action-btn">Use batch</button>
-                    </div>
+                <label class="ui-field"><span class="lbl" title="All the files of a batch">Batch UUID</span><input id="nway-batch" type="text" value="${escapeAttr(this._set.batch)}"></label>
+                <div class="ui-row">
+                    <select id="nway-batch-coll" title="Collection of the batch"><option value="">any collection</option>${opts(this._set.collection)}</select>
+                    <button type="button" id="nway-add-batch" class="ui-button">Use batch</button>
                 </div>
-                ${basket.length ? `<div class="nway-edit-col"><span class="nway-lbl">Compare set</span><button id="nway-use-basket" class="top-action-btn">Add ${basket.length} from compare set</button></div>` : ''}
+                ${basket.length ? `<div class="ui-row"><button type="button" id="nway-use-basket" class="ui-button">Add ${basket.length} from compare set</button></div>` : ''}
             </div>
-            <div id="nway-set-msg" class="nway-msg"></div>`;
+            <div id="nway-set-msg" class="ui-muted"></div>`;
 
         const msg = t => { el.querySelector('#nway-set-msg').textContent = t; };
         const apply = () => { this._renderSet(); this._writeUrl(this._state); this._mount(); };

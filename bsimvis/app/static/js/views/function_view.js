@@ -87,6 +87,7 @@ window.FunctionView = {
                                     <input type="text" id="fn-nbr-q" placeholder="Search similar functions by keywords..." oninput="FunctionView.debounceNeighborsSearch()">
                                     <i class="fa-solid fa-magnifying-glass search-icon-btn" onclick="FunctionView.searchNeighbors()" title="Search"></i>
                                 </div>
+                                <span class="ui-filterbox" id="fn-nbr-fbox"></span>
                             </div>
                             <div style="display:flex; gap:20px; flex-wrap:wrap;">
                                 <div class="home-card" style="padding:16px; min-width:160px;">
@@ -670,7 +671,11 @@ window.FunctionView = {
         if (panel) panel.style.display = (tabId === 'code') ? 'flex' : 'block';
 
         // ponytail: no hash-routing for tabs here -- #L<line> hash is already owned by scrollToLine()
-        if (tabId === 'neighbors') this.loadNeighborsPanel();
+        if (tabId === 'neighbors') {
+            this.loadNeighborsPanel();
+            const box = document.getElementById('fn-nbr-fbox');
+            if (box && window.UI && UI.FilterBox) UI.FilterBox.bind(box, document.getElementById('function-panel-neighbors'), 'function-neighbors');
+        }
         if (tabId === 'callgraph') this.loadCallGraphPanel();
         if (tabId === 'cfg') this.loadCfgPanel();
         if (tabId === 'strings') this.loadStringsPanel();

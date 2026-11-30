@@ -299,7 +299,7 @@ function renderFilterBox() {
     const hasTags = !!document.querySelector('[id^="tag-container-"]');
     box.classList.toggle('open', open);
     box.onclick = e => { if (e.target === box) toggleFilters(); };
-    box.innerHTML = `<span class="chips">${chips.map(c => `<span class="ui-chip" title="${escapeAttr(c.label + ': ' + c.v)}">${escapeHtml(c.label)}: ${escapeHtml(c.v)}<button class="x" title="Remove" onclick="removeListFilter(${escapeAttr(jsString(c.k))}, ${escapeAttr(jsString(c.v))})">&times;</button></span>`).join('')}</span>
+    box.innerHTML = `<span class="chips">${chips.map(c => `<span class="ui-chip" title="${escapeAttr(c.label + ': ' + c.v)}"><span class="ui-chip-t">${escapeHtml(c.label)}: ${escapeHtml(c.v)}</span><button class="x" title="Remove" onclick="removeListFilter(${escapeAttr(jsString(c.k))}, ${escapeAttr(jsString(c.v))})">&times;</button></span>`).join('')}</span>
         <button type="button" class="toggle" aria-expanded="${open}" onclick="toggleFilters()" title="${open ? 'Hide' : 'Show'} column filters">${chips.length ? `<span class="cnt">${chips.length}</span>` : 'Filters'}<i class="fa-solid fa-chevron-down"></i></button>
         ${chips.length ? '<button type="button" class="ui-button sm ghost" onclick="clearFilters()" title="Clear all filters">Clear</button>' : ''}
         <details class="more-menu"><summary title="Filter actions"><i class="fa-solid fa-ellipsis-vertical"></i></summary>

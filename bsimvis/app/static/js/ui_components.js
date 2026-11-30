@@ -237,7 +237,7 @@ window.UI = {
             scope.querySelectorAll('th.filtered').forEach(th => th.classList.remove('filtered'));
             cells.forEach(c => c.th && c.th.classList.add('filtered'));
             box.classList.toggle('open', open);
-            box.innerHTML = `<span class="chips">${cells.map((c, i) => `<span class="ui-chip" title="${escapeAttr(c.label + ': ' + c.v)}">${escapeHtml(c.label)}: ${escapeHtml(c.v)}<button type="button" class="x" data-i="${i}" title="Remove">&times;</button></span>`).join('')}</span>
+            box.innerHTML = `<span class="chips">${cells.map((c, i) => `<span class="ui-chip" title="${escapeAttr(c.label + ': ' + c.v)}"><span class="ui-chip-t">${escapeHtml(c.label)}: ${escapeHtml(c.v)}</span><button type="button" class="x" data-i="${i}" title="Remove">&times;</button></span>`).join('')}</span>
                 <button type="button" class="toggle" aria-expanded="${open}" title="${open ? 'Hide' : 'Show'} column filters">${cells.length ? `<span class="cnt">${cells.length}</span>` : 'Filters'}<i class="fa-solid fa-chevron-down"></i></button>
                 ${cells.length ? '<button type="button" class="ui-button sm ghost" data-clear title="Clear all filters">Clear</button>' : ''}`;
             const all = box.querySelector('[data-clear]');

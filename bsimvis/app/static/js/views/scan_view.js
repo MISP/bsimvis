@@ -240,6 +240,7 @@ window.ScanView = {
             <div style="margin-top:30px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
                     <h3 style="margin:0; font-size:0.9rem; text-transform:uppercase; letter-spacing:1px; color:var(--accent);">Recent Scans</h3>
+                    <span class="ui-filterbox" id="scan-fbox" style="margin-left:auto; margin-right:8px;"></span>
                     <button onclick="window.ScanViewInstance._loadRecentScans()" class="top-action-btn" title="Refresh"><i class="fa-solid fa-rotate-right"></i></button>
                 </div>
                 <div id="scan-list-container" class="table-container" style="border:1px solid var(--border); border-radius:8px; overflow:auto; background:var(--card-bg);">
@@ -324,7 +325,7 @@ window.ScanView = {
             const data = await res.json();
             if (!res.ok || data.error) throw new Error(data.error || 'Failed to load scans');
             this._scans = data.scans || [];
-            listEl.innerHTML = this._renderScanTable();
+            listEl.innerHTML = this._renderScanTable(); this._bindFbox();
         } catch (e) {
             listEl.innerHTML = `<div style="padding:15px; color:#f87171; font-size:0.85rem;">${escapeHtml(e.message)}</div>`;
         }
@@ -398,7 +399,12 @@ window.ScanView = {
             this._listSort = { col: key, dir: -1 };
         }
         const listEl = document.getElementById('scan-list-container');
-        if (listEl) listEl.innerHTML = this._renderScanTable();
+        if (listEl) listEl.innerHTML = this._renderScanTable(); this._bindFbox();
+    },
+
+    _bindFbox() {
+        const box = document.getElementById('scan-fbox'), el = document.getElementById('scan-list-container');
+        if (box && el && window.UI && UI.FilterBox) UI.FilterBox.bind(box, el, 'scan-list');
     },
 
     // Only the body is redrawn, so the filter input keeps focus and caret.

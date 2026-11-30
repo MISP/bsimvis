@@ -204,9 +204,11 @@ window.UI = {
     FilterBox: {
         isOpen(key) { try { return localStorage.getItem(`ui.filters.${key}`) === '1'; } catch (e) { return false; } },
         html(key) { return `<span class="ui-filterbox" data-fbox="${escapeAttr(key)}"></span>`; },
-        bind(box, scope, key, onClear) {
+        // extra() = [{ label, v, remove }]: filters kept outside the filter row (the top-bar search).
+        bind(box, scope, key, onClear, extra) {
             if (!box || !scope) return;
             box._fboxClear = onClear;
+            box._fboxExtra = extra;
             const refresh = () => UI.FilterBox.render(box, scope, key);
             if (scope._fboxOff) scope._fboxOff();
             let t = null;
@@ -218,14 +220,15 @@ window.UI = {
             // Inputs filled by code (URL restore, saved state) fire no event: watch the active set.
             // ponytail: 400 ms poll, stops when the box leaves the page; use a MutationObserver if it ever costs.
             clearInterval(box._fboxTimer);
-            let sig = UI.FilterBox.sig(scope);
+            let sig = UI.FilterBox.sig(scope, box);
             box._fboxTimer = setInterval(() => {
                 if (!box.isConnected || !scope.isConnected) return clearInterval(box._fboxTimer);
-                const now = UI.FilterBox.sig(scope);
+                const now = UI.FilterBox.sig(scope, box);
                 if (now !== sig) { sig = now; refresh(); }
             }, 400);
         },
-        sig(scope) { return UI.FilterBox.cells(scope).map(c => c.label + '=' + c.v).join('|'); },
+        sig(scope, box) { return UI.FilterBox.cells(scope).map(c => c.label + '=' + c.v).join('|') + '#' + UI.FilterBox.extras(box).map(c => c.v).join('|'); },
+        extras(box) { return (box && box._fboxExtra && box._fboxExtra()) || []; },
         cells(scope) {
             const out = [];
             scope.querySelectorAll('tr.filter-row').forEach(row => {
@@ -243,7 +246,8 @@ window.UI = {
         render(box, scope, key) {
             const open = UI.FilterBox.isOpen(key);
             scope.dataset.filters = open ? 'open' : 'closed';
-            const cells = UI.FilterBox.cells(scope);
+            const ex = UI.FilterBox.extras(box);
+            const cells = UI.FilterBox.cells(scope).concat(ex.map(e => ({ ...e, extra: e })));
             scope.querySelectorAll('th.filtered').forEach(th => th.classList.remove('filtered'));
             cells.forEach(c => c.th && c.th.classList.add('filtered'));
             box.classList.toggle('open', open);
@@ -251,12 +255,12 @@ window.UI = {
                 <button type="button" class="toggle" aria-expanded="${open}" title="${open ? 'Hide' : 'Show'} column filters">${cells.length ? `<span class="cnt">${cells.length}</span>` : 'Filters'}<i class="fa-solid fa-chevron-down"></i></button>
                 ${cells.length ? '<button type="button" class="ui-button sm ghost" data-clear title="Clear all filters">Clear</button>' : ''}`;
             const all = box.querySelector('[data-clear]');
-            if (all) all.onclick = () => { cells.forEach(c => UI.FilterBox.clear(c.td)); if (box._fboxClear) box._fboxClear(); };
+            if (all) all.onclick = () => { cells.forEach(c => c.extra ? c.extra.remove() : UI.FilterBox.clear(c.td)); if (box._fboxClear) box._fboxClear(); };
             box.querySelector('.toggle').onclick = () => {
                 try { localStorage.setItem(`ui.filters.${key}`, open ? '0' : '1'); } catch (e) { /* storage blocked */ }
                 UI.FilterBox.render(box, scope, key);
             };
-            box.querySelectorAll('.x').forEach(x => x.onclick = () => UI.FilterBox.clear(cells[+x.dataset.i].td));
+            box.querySelectorAll('.x').forEach(x => x.onclick = () => { const c = cells[+x.dataset.i]; if (c.extra) c.extra.remove(); else UI.FilterBox.clear(c.td); });
         },
         clear(td) {
             td.querySelectorAll('input:not([type=checkbox]):not([type=hidden]), select').forEach(el => {

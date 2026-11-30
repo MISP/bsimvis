@@ -755,7 +755,8 @@ window.FileView = {
         }
         host.innerHTML = html;
         const box = document.getElementById('fv-fbox');
-        if (box && window.UI && UI.FilterBox) UI.FilterBox.bind(box, document.getElementById(`file-panel-${tab}`), `file-${tab}`, () => { if (this.fvSelectedTag) this.clearTreeSelection(); });
+        if (box && window.UI && UI.FilterBox) UI.FilterBox.bind(box, document.getElementById(`file-panel-${tab}`), `file-${tab}`, () => { if (this.fvSelectedTag) this.clearTreeSelection(); },
+                tab === 'functions' ? () => (this.fnQ ? [{ label: 'Search', v: this.fnQ, remove: () => { this.fnQ = ''; this.registerSearch(); this.loadFunctionsTable({ reset: true }); } }] : []) : null);
         this.registerSearch();
     },
 

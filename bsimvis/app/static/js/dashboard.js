@@ -219,7 +219,7 @@ function toggleFilters() {
 }
 
 // Params that are layout, paging or the search box, never a filter chip.
-const FILTER_CHIP_SKIP = new Set(['q', 'sort_order', 'cluster_sort', 'algo']);
+const FILTER_CHIP_SKIP = new Set(['sort_order', 'cluster_sort', 'algo']);
 
 // Values the view puts in the URL by itself (refreshData defaults): not a filter the user set.
 function isDefaultFilter(viewKey, k, v) {
@@ -231,6 +231,7 @@ function isDefaultFilter(viewKey, k, v) {
 }
 
 function filterLabel(k) {
+    if (k === 'q') return 'Search';
     const f = (window.FunctionFilters?.commonFields || []).find(x => x.param === k)
         || (window.FileTree?.FIELDS || []).find(x => x.param === k);
     return f ? f.label : k.replace(/_/g, ' ');

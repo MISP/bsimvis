@@ -248,6 +248,35 @@ def inherited(r, collection, algo_ns, c_uuid):
     return out
 
 
+_REV = (
+    {}
+)  # (collection, algo_ns) -> (size, built at, {successor uuid: [history records]})
+
+
+def predecessors(r, collection, algo_ns, c_uuid, limit=12):
+    """Retired clusters that `c_uuid` descends from (it is one of their successors), best match first.
+    No stored index: the history hash is scanned once per size change or minute and kept in memory.
+    Each entry is the history record plus this uuid's `share` / `jaccard`."""
+    key = _key(collection, "uuid_history", algo_ns)
+    n = r.hlen(key)
+    if not n:
+        return []
+    hit = _REV.get((collection, algo_ns))
+    if not hit or hit[0] != n or time.time() - hit[1] > 60:
+        rev = {}
+        for _f, raw in r.hscan_iter(key, count=500):
+            rec = _loads(raw)
+            for s in rec.get("successors") or []:
+                rev.setdefault(s["uuid"], []).append(rec)
+        hit = _REV[(collection, algo_ns)] = (n, time.time(), rev)
+    out = []
+    for rec in hit[2].get(c_uuid, []):
+        mine = next(s for s in rec["successors"] if s["uuid"] == c_uuid)
+        out.append({**rec, "share": mine["share"], "jaccard": mine["jaccard"]})
+    out.sort(key=lambda x: (-x["jaccard"], -(x.get("retired_at") or 0)))
+    return out[:limit]
+
+
 def carry_data(r, collection, algo_ns, src, dst, tags=True, notes=True):
     """Copy tags / notes of uuid `src` onto `dst` (kept on `src` too) and
     drop the pending proposal. Notes keep their id, so a second copy is a no-op."""
@@ -297,6 +326,12 @@ if __name__ == "__main__":
         def hgetall(self, k):
             return dict(self.get(k, {}))
 
+        def hlen(self, k):
+            return len(self.get(k, {}))
+
+        def hscan_iter(self, k, count=0):
+            return iter(list(self.get(k, {}).items()))
+
         def delete(self, k):
             self.pop(k, None)
 
@@ -338,6 +373,15 @@ if __name__ == "__main__":
     l2u2 = {}
     carry_uuids(r, C, A, {20: new[11] + files(300)}, l2u2)
     assert [x["uuid"] for x in inherited(r, C, A, l2u2[20])] == ["merge"]
+    # a live cluster lists the retired ones it descends from, with its share of each
+    pre = predecessors(r, C, A, l2u[11])
+    assert (
+        [p["uuid"] for p in pre] == ["merge"]
+        and pre[0]["kind"] == "merged"
+        and pre[0]["share"] >= 0.8
+    ), pre
+    assert {p["uuid"] for p in predecessors(r, C, A, l2u[12])} == {"split"}
+    assert predecessors(r, C, A, "nobody") == []
     found = find(r, C, "merge", lambda axis, nt: A)
     assert [s["uuid"] for s in found["live"]] == [l2u2[20]], found
     assert carry_data(r, C, A, "merge", l2u2[20]) == {"tags": 1, "notes": 0}

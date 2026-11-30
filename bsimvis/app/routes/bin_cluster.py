@@ -1489,7 +1489,8 @@ def get_bin_cluster_history():
     A dead uuid answers `history`: its kind (reshaped / merged / split /
     dissolved), its live successors and the tags / notes it still holds.
     A live uuid answers `inherited`: retired clusters with analyst data whose
-    best successor it is, for the "copy their tags and notes here" proposal."""
+    best successor it is, for the "copy their tags and notes here" proposal, and
+    `predecessors`: every retired cluster it descends from (the History list)."""
     from bsimvis.app.services import cluster_history
 
     c_uuid = (request.args.get("uuid") or "").strip().lower()
@@ -1504,7 +1505,14 @@ def get_bin_cluster_history():
     axis = request.args.get("axis", "overall").strip().lower()
     node_type = request.args.get("node_type", "file").strip().lower()
     inherited = cluster_history.inherited(r, coll, algo_for(axis, node_type), c_uuid)
-    return {"uuid": c_uuid, "history": hist, "inherited": inherited}
+    return {
+        "uuid": c_uuid,
+        "history": hist,
+        "inherited": inherited,
+        "predecessors": cluster_history.predecessors(
+            r, coll, algo_for(axis, node_type), c_uuid
+        ),
+    }
 
 
 def carry_bin_cluster_history():

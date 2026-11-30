@@ -2131,6 +2131,14 @@ def test_bin_cluster_uuid_history():
             [x["uuid"] for x in (prop or {}).get("inherited", [])]
             == [merged["cluster_uuid"]],
         )
+        preds = (prop or {}).get("predecessors") or []
+        check(
+            "the successor lists the retired cluster as a predecessor",
+            [p["uuid"] for p in preds] == [merged["cluster_uuid"]]
+            and preds[0].get("kind") == "merged"
+            and any(s["uuid"] == succ for s in preds[0].get("successors", [])),
+            json.dumps(preds)[:300],
+        )
         carry = test_endpoint(
             "POST",
             "/api/bin_cluster/history/carry",

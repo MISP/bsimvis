@@ -30,6 +30,16 @@
 
     const CSS = `
 .cov { display:flex; flex-direction:column; gap:14px; padding-bottom:20px; }
+.cov-hub { display:grid; grid-template-columns:repeat(auto-fit, minmax(270px, 1fr)); gap:12px; }
+.cov-card { background:var(--card-bg); border:1px solid var(--border); border-radius:10px; padding:14px 16px; display:flex; flex-direction:column; gap:12px; min-width:0; }
+.cov-title { display:flex; align-items:center; gap:9px; min-width:0; flex-wrap:wrap; }
+.cov-title b { font-size:0.95rem; }
+.cov-ico { width:28px; height:28px; border-radius:7px; display:grid; place-items:center; flex-shrink:0; color:var(--c); background:color-mix(in srgb, var(--c) 16%, transparent); font-size:0.85rem; }
+.cov-info { color:var(--dim); font-size:0.78rem; cursor:help; }
+.cov-info:hover { color:var(--text); }
+.cov-big { margin-left:auto; font-size:1.35rem; font-weight:700; font-variant-numeric:tabular-nums; }
+.ui-panel-head > .cov-big + .end { margin-left:8px; }
+.cov-big small { font-size:0.7rem; color:var(--dim); font-weight:400; margin-left:4px; }
 .cov-eq { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; align-items:stretch; }
 .cov-eq > .ui-panel { height:100%; }
 .cov-foot { margin-top:auto; padding-top:4px; display:flex; gap:6px; flex-wrap:wrap; }

@@ -400,6 +400,8 @@ body [data-filters=open] tr.filter-row { display: table-row !important; }
 .ui-kv > dd { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ── Link: a bare <a> or .ui-link is accent text, underlined on hover. A link that acts is .ui-button. ── */
+/* An anchor with a class (home-card, home-btn, table links) is never underlined; .ui-link underlines on hover only. */
+a:where([class]) { text-decoration: none; }
 a:where(:not([class])), .ui-link { color: var(--accent); text-decoration: none; cursor: pointer; }
 a:where(:not([class])):visited, .ui-link:visited { color: var(--accent); }
 a:where(:not([class])):hover, .ui-link:hover { text-decoration: underline; text-underline-offset: 2px; }

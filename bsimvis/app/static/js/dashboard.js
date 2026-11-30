@@ -1883,7 +1883,7 @@ function updateUI(viewKey, collection, params, route, force = false) {
             const viewMode = params.get('view') || 'table';
             const countLimit = params.get('limit') || (viewMode === 'graph' ? DEFAULT_GRAPH_LIMIT : DEFAULT_PAGE_LIMIT);
             const seg = (fn, opts) => `<span class="ui-seg">${opts.map(([v, label]) =>
-                `<button class="view-btn" aria-pressed="${viewMode === v}" onclick="${fn}('${v}')">${label}</button>`).join('')}</span>`;
+                `<button aria-pressed="${viewMode === v}" onclick="${fn}('${v}')">${label}</button>`).join('')}</span>`;
 
             if (path === 'function-similarity') {
                 settingsHtml += seg('switchSimView', [['table', 'Table'], ['graph', 'Graph']]);
@@ -2259,7 +2259,7 @@ ${showExtraFileCols() ? `                        <th><input type="text" id="flt-
 
         // Sync view mode buttons active state
         const viewMode = params.get('view') || 'table';
-        document.querySelectorAll('.view-btn').forEach(btn => {
+        document.querySelectorAll('.view-btn, .ui-seg > button[onclick*="View("]').forEach(btn => {
             const onclickStr = btn.getAttribute('onclick') || '';
             const btnModeMatch = onclickStr.match(/switch.*View\('([^']+)'\)/);
             if (btnModeMatch) {

@@ -56,7 +56,7 @@ window.ExtIntel = (() => {
 
     // TLP:AMBER / RED: a click on an outbound site link asks first (the browser sends the hash out).
     const WARN = {
-        red: 'TLP:RED: this sample must not leave the instance. Continuing discloses its hash to a third party, and it cannot be taken back.',
+        red: 'TLP:RED: this sample must not leave the instance. Opening the site discloses its hash to a third party, and it cannot be taken back.',
         amber: 'TLP:AMBER: sharing is limited to your organisation. Continuing discloses this sample\'s hash to a third party.',
     };
     const tlpOf = async (coll) => {
@@ -65,7 +65,7 @@ window.ExtIntel = (() => {
             return ((await r.json()).collections || []).find(c => c.name === coll)?.tlp || 'clear';
         } catch (e) { return 'red'; } // unknown: fail closed
     };
-    function confirmOut(tlp, site) {
+    function confirmOut(tlp, site, verb) {
         return new Promise(resolve => {
             const d = document.createElement('dialog');
             d.className = 'ui-dialog';
@@ -74,7 +74,7 @@ window.ExtIntel = (() => {
                 <div class="ui-notice ${tlp === 'red' ? 'error' : 'warn'}"><i class="fa-solid fa-triangle-exclamation"></i><div>${escapeHtml(WARN[tlp])}</div></div>
                 <div class="ui-row" style="justify-content:flex-end; gap:8px;">
                     <button type="submit" value="no" class="ui-button" autofocus>Cancel</button>
-                    <button type="submit" value="yes" class="ui-button ${tlp === 'red' ? 'danger' : ''}">Send hash</button>
+                    <button type="submit" value="yes" class="ui-button ${tlp === 'red' ? 'danger' : ''}">${escapeHtml(verb)} ${escapeHtml(site)}</button>
                 </div></form>`;
             d.onclose = () => { resolve(d.returnValue === 'yes'); d.remove(); };
             document.body.appendChild(d);
@@ -82,9 +82,9 @@ window.ExtIntel = (() => {
         });
     }
     // true = go on (clear / green, or the user confirmed)
-    const guard = async (coll, site) => {
+    const guard = async (coll, site, verb = 'Open') => {
         const tlp = coll ? await tlpOf(coll) : 'clear';
-        return !WARN[tlp] || confirmOut(tlp, site);
+        return !WARN[tlp] || confirmOut(tlp, site, verb);
     };
     document.addEventListener('click', async (e) => {
         const a = e.target.closest?.('a[data-ext-out]');
@@ -273,7 +273,7 @@ window.ExtIntel = (() => {
                     ${['mb', 'mwdb'].map(s => cardHtml(s, st.cards[s], st.configured[s], have(), picks[s])).join('')}
                 </div>`;
             bindCopy(el);
-            el.querySelectorAll('[data-ext-lookup]').forEach(b => b.onclick = async () => { if (await guard(collection, NAMES[b.dataset.extLookup])) post('lookup', b); });
+            el.querySelectorAll('[data-ext-lookup]').forEach(b => b.onclick = async () => { if (await guard(collection, NAMES[b.dataset.extLookup], 'Look up on')) post('lookup', b); });
             el.querySelectorAll('[data-ext-import]').forEach(b => b.onclick = () => post('import', b));
             el.querySelectorAll('[data-ext-pick]').forEach(b => b.onclick = () => {
                 const p = picks[b.dataset.extPick];
@@ -311,7 +311,6 @@ window.ExtIntel = (() => {
         };
         const post = async (what, b) => {
             const source = b.dataset.extLookup || b.dataset.extImport;
-            if (what === 'lookup' && !await guard(collection, NAMES[source])) return;
             busy(b);
             try {
                 const body = { collection, source };
@@ -339,7 +338,7 @@ window.ExtIntel = (() => {
 
     // Bulk: an explicit lookup of the files a query matches, as one EXT_LOOKUP job.
     async function bulkLookup(collection) {
-        if (!await guard(collection, 'MalwareBazaar / MWDB')) return;
+        if (!await guard(collection, 'MalwareBazaar / MWDB', 'Look up on')) return;
         const q = window.prompt('Look up the files matching this file search (e.g. tag:recent, name:x). Empty = every file.', '');
         if (q === null) return;
         const params = new URLSearchParams({ collection, q, limit: 1000, bin_clusters: 'false' });

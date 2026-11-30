@@ -15,7 +15,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from bsimvis.app.services.redis_client import get_redis
 
 NAME = re.compile(r"^[a-z0-9][a-z0-9._-]{0,31}$")
-RESERVED = {"local"}
+RESERVED = {"local", "anonymous"}
 MIN_PASSWORD = 8
 _KEY = "global:user:{name}"
 _INDEX = "global:users"

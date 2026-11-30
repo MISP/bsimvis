@@ -311,5 +311,10 @@ default_role = "read"
 # TLP of a collection that has none set. Only clear / green hashes may be
 # looked up on MalwareBazaar / MWDB; red hides it from anyone not in its acl.
 default_tlp = "clear"
+# Let a caller with no session in, as the read-only "anonymous" user. Off: sign-in
+# is required everywhere. Its role is the collection acl's "anonymous" entry (none or
+# read), else `anonymous_role` on clear / green collections (none on amber / red).
+anonymous = false
+anonymous_role = "none"
 # A first upload into a collection nobody owns makes the uploader its owner.
 create_collections = true

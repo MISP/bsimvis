@@ -1136,7 +1136,7 @@ class Worker:
             from bsimvis.app.services import ext_intel_service as ext
             from bsimvis.app.services.index_service import file_sha256
 
-            md5, source = payload["md5"], payload["source"]
+            md5, source = payload["sample_md5"], payload["source"]
             raw = self.r_raw.get(f"{collection}:file:{md5}:raw")
             meta = self.r_data.get(f"{collection}:file:{md5}:meta")
             if raw is None or not meta:

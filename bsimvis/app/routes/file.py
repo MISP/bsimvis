@@ -1569,7 +1569,7 @@ def ext_intel_submit(file_md5):
     )
     job_id = job_service.create_job(
         JobType.EXT_SUBMIT,
-        {"collection": collection, "md5": file_md5, "source": source},
+        {"collection": collection, "sample_md5": file_md5, "source": source},
     )
     return {"status": "processing", "job_id": job_id, "card": card}
 

@@ -557,6 +557,40 @@ def test_entrypoint_backfill():
     )
 
 
+def test_file_overview():
+    """Overview tab read: origin / severity mix add up, strings are classified."""
+    print(_color(f"\n{'='*60}", CYAN))
+    print(_color(" File overview", BOLD))
+    print(_color(f"{'='*60}", CYAN))
+
+    ov = test_endpoint(
+        "GET",
+        f"/api/file/{file_md5}/overview",
+        params={"collection": COLLECTION},
+        label="GET /api/file/<md5>/overview",
+    )
+    comp = (ov or {}).get("composition") or {}
+    check(
+        "overview: origin and severity each add up to the function total",
+        not comp
+        or sum(comp["origin"].values())
+        == comp["total"]
+        == sum(comp["severity"].values()),
+        str(comp)[:200],
+    )
+    check(
+        "overview: strings carry a kind",
+        all(s.get("kind") for s in (ov or {}).get("strings", [])),
+    )
+    test_endpoint(
+        "GET",
+        "/api/file/0123456789abcdef0123456789abcdef/overview",
+        params={"collection": COLLECTION},
+        expected_status=404,
+        label="GET /api/file/<md5>/overview (missing file: 404)",
+    )
+
+
 def test_sha256():
     """sha256 is stored at ingest, searchable by field and bare q, and backfilled."""
     import hashlib
@@ -12969,6 +13003,7 @@ if __name__ == "__main__":
         test_cluster_rename,
         test_entrypoint_backfill,
         test_sha256,
+        test_file_overview,
         test_ext_intel,
         test_incremental_hierarchical_cluster_equivalence,
         test_bin_cluster_uuid_history,

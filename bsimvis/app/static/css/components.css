@@ -437,3 +437,23 @@ body.ui-full #breadcrumbs-container, body.ui-full #tabs-row { display: none; }
 [data-ui-full] .fa-compress, body.ui-full [data-ui-full] .fa-expand { display: none; }
 body.ui-full [data-ui-full] .fa-compress { display: inline; }
 .ui-treetable td.act, .ui-treetable th.act { width: 40px; padding-left: 4px; padding-right: 8px; text-align: right; }
+
+/* ── Overview cards (file view): auto-fit grid, stacked bar, compact list ── */
+.fv-ov-cards { display: flex; flex-direction: column; gap: 12px; margin-bottom: 12px; }
+.fo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.fo-grid.fo-two { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
+@media (max-width: 820px) { .fo-grid.fo-two { grid-template-columns: minmax(0, 1fr); } }
+.fo-trow { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 8px; padding: 6px 0; border-top: 1px solid var(--border); align-items: start; }
+.fo-trow:first-of-type { border-top: 0; }
+.fo-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.fo-bar { display: flex; height: 14px; border-radius: 3px; overflow: hidden; gap: 1px; margin: 4px 0 6px; background: var(--hover); }
+.fo-bar > i { display: block; height: 100%; }
+.fo-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 0.72rem; color: var(--dim); }
+.fo-legend > span > i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; }
+.fo-legend b { color: var(--text); font-weight: 500; font-family: monospace; }
+.fo-list > div { display: flex; gap: 8px; align-items: center; padding: 5px 0; border-top: 1px solid var(--border); font-size: 0.8rem; min-width: 0; }
+.fo-list > div:first-child { border-top: 0; }
+.fo-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fo-score { width: 56px; height: 6px; background: var(--hover); border-radius: 3px; overflow: hidden; flex: none; }
+.fo-score > i { display: block; height: 100%; background: var(--accent); }
+.fo-svg text { fill: var(--dim); font-size: 10px; }

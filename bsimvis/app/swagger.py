@@ -1372,6 +1372,22 @@ class FileExtIntel(Resource):
         return ext_intel(file_md5)
 
 
+@ns_file.route("/<string:file_md5>/overview")
+class FileOverview(Resource):
+    @ns_file.doc(
+        params={"collection": "Collection name (default: main)"},
+        description=(
+            "Overview tab data: origin and severity mix of the file's functions, "
+            "its notable functions and notable strings. Read-only."
+        ),
+    )
+    def get(self, file_md5):
+        """Composition and notable items of a file."""
+        from bsimvis.app.routes.file_overview import get_file_overview
+
+        return get_file_overview(file_md5)
+
+
 @ns_file.route("/<string:file_md5>/ext/lookup")
 class FileExtLookup(Resource):
     @ns_file.doc(

@@ -86,6 +86,7 @@ window.FileView = {
                 <!-- Overview -->
                 <div id="file-panel-overview" class="file-view-panel fv-ov">
                     <div class="ui-stats" id="fv-stats"></div>
+                    <div class="fv-ov-cards" id="fv-ov-cards"></div>
                     <div class="fv-ov-grid">
                         <div class="ui-panel"><div class="ui-section-head" style="margin:0;">Identity</div><dl class="ui-kv" id="fv-ov-identity"></dl></div>
                         <div class="ui-panel" id="fv-ov-class"></div>
@@ -256,6 +257,7 @@ window.FileView = {
             const file = data.file;
             this.clusters = data.bin_cluster_map || {};
             const inferredMeta = data.inferred_meta || {};
+            this.inferredMeta = inferredMeta;
 
             // Render Hero Header
             const fileName = file.file_name || file.file_names?.[0] || 'Unknown Binary';
@@ -423,6 +425,7 @@ window.FileView = {
                     `<div><div class="ui-section-head">${escapeHtml(cat)}</div><dl class="ui-kv">${kv(fields)}</dl></div>`).join('');
             };
             this.renderFileMetadata();
+            FileOverview.render(this, document.getElementById('fv-ov-cards'));
 
             // Export render function so dashboard pills can trigger it
             window.renderFileClustersTab = () => {

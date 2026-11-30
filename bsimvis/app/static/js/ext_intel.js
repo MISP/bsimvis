@@ -2,7 +2,9 @@
 // MWDB lookup cards. A lookup sends the hash to a third party, so it runs only on
 // an explicit click; opening the page reads the server's cache and nothing else.
 window.ExtIntel = (() => {
-    const NAMES = { mb: 'MalwareBazaar', mwdb: 'MWDB' };
+    const NAMES = { mb: 'MalwareBazaar', mwdb: 'MWDB', vt: 'VirusTotal', kunai: 'Kunai Sandbox' };
+    const KEYS = { mb: 'MB_API_KEY', mwdb: 'MWDB_API_KEY', vt: 'VT_API_KEY' };
+    const SANDBOX = ['vt', 'kunai']; // sources that also take the file itself
     let mwdbUrl = 'https://mwdb.cert.pl';
     let curColl = '';
 
@@ -37,22 +39,38 @@ window.ExtIntel = (() => {
     }
     // TLP:AMBER / RED: a click on an outbound site link asks first (the browser sends the hash out).
     const WARN = {
-        red: 'TLP:RED: this sample must not leave the instance. Opening the site discloses its hash to a third party, and it cannot be taken back.',
         amber: 'TLP:AMBER: sharing is limited to your organisation. Continuing discloses this sample\'s hash to a third party.',
     };
+    const tlpCache = {};
     const tlpOf = async (coll) => {
+        if (tlpCache[coll]) return tlpCache[coll];
         try {
             const r = await fetch(`/api/collection/search?q=${encodeURIComponent(coll)}`);
-            return ((await r.json()).collections || []).find(c => c.name === coll)?.tlp || 'clear';
+            return (tlpCache[coll] = ((await r.json()).collections || []).find(c => c.name === coll)?.tlp || 'clear');
         } catch (e) { return 'red'; } // unknown: fail closed
     };
-    function confirmOut(tlp, site, verb) {
+    // TLP:RED never leaves: say so, the caller stops.
+    function blocked(site) {
+        const d = document.createElement('dialog');
+        d.className = 'ui-dialog';
+        d.innerHTML = `<form method="dialog">
+            <div class="ui-dialog-head">${tlpChip('red', true)}<b>Blocked</b></div>
+            <div class="ui-notice error"><i class="fa-solid fa-ban"></i><div>TLP:RED: nothing about this sample goes to ${escapeHtml(site)}: no lookup, upload or link with its hash.</div></div>
+            <div class="ui-row" style="justify-content:flex-end;"><button type="submit" class="ui-button" autofocus>OK</button></div></form>`;
+        d.onclose = () => d.remove();
+        document.body.appendChild(d);
+        d.showModal();
+    }
+    function confirmOut(tlp, site, verb, upload) {
+        const text = upload
+            ? `This uploads the file itself to ${site}. ${site === 'VirusTotal' ? 'VirusTotal shares uploaded files with its community.' : 'The public Kunai sandbox lists every submission, with its hashes, to anyone.'} It cannot be taken back.`
+            : WARN[tlp];
         return new Promise(resolve => {
             const d = document.createElement('dialog');
             d.className = 'ui-dialog';
             d.innerHTML = `<form method="dialog">
-                <div class="ui-dialog-head">${tlpChip(tlp, true)}<b>Send hash to ${escapeHtml(site)}?</b></div>
-                <div class="ui-notice ${tlp === 'red' ? 'error' : 'warn'}"><i class="fa-solid fa-triangle-exclamation"></i><div>${escapeHtml(WARN[tlp])}</div></div>
+                <div class="ui-dialog-head">${tlpChip(tlp, true)}<b>Send ${upload ? 'file' : 'hash'} to ${escapeHtml(site)}?</b></div>
+                <div class="ui-notice ${tlp === 'red' ? 'error' : 'warn'}"><i class="fa-solid fa-triangle-exclamation"></i><div>${escapeHtml(text)}</div></div>
                 <div class="ui-row" style="justify-content:flex-end; gap:8px;">
                     <button type="submit" value="no" class="ui-button" autofocus>Cancel</button>
                     <button type="submit" value="yes" class="ui-button ${tlp === 'red' ? 'danger' : ''}">${escapeHtml(verb)} ${escapeHtml(site)}</button>
@@ -63,14 +81,26 @@ window.ExtIntel = (() => {
         });
     }
     // true = go on (clear / green, or the user confirmed)
-    const guard = async (coll, site, verb = 'Open') => {
+    const guard = async (coll, site, verb = 'Open', upload = false) => {
         const tlp = coll ? await tlpOf(coll) : 'clear';
-        return !WARN[tlp] || confirmOut(tlp, site, verb);
+        if (tlp === 'red') { blocked(site); return false; }
+        return !(WARN[tlp] || upload) || confirmOut(tlp, site, verb, upload);
     };
+    // A RED collection's outbound links lose their href (no middle click, no copy).
+    const lockLinks = async (root, coll) => {
+        if (await tlpOf(coll) !== 'red') return;
+        root.querySelectorAll('a[data-ext-out]').forEach(a => {
+            a.removeAttribute('href'); a.setAttribute('aria-disabled', 'true'); a.style.opacity = '.45';
+        });
+    };
+    document.addEventListener('auxclick', (e) => {
+        if (e.target.closest?.('a[data-ext-out]')) e.preventDefault();
+    }, true);
     document.addEventListener('click', async (e) => {
         const a = e.target.closest?.('a[data-ext-out]');
         if (!a || a.dataset.extOk) return;
         e.preventDefault();
+        if (!a.getAttribute('href')) { blocked(a.dataset.extOut); return; }
         if (await guard(a.dataset.coll, a.dataset.extOut)) {
             a.dataset.extOk = '1'; a.click(); delete a.dataset.extOk;
         }
@@ -132,18 +162,25 @@ window.ExtIntel = (() => {
             <i class="fa-${picked ? 'solid fa-square-check' : 'regular fa-square'}" style="font-size:0.7rem;"></i>${escapeHtml(tag)}</button>`;
     }
 
-    function cardHtml(source, card, configured, have, picks) {
+    function cardHtml(source, card, configured, have, picks, canSubmit) {
         const name = NAMES[source];
-        const btn = configured
+        const pending = card && card.pending;
+        const btn = (configured
             ? `<button type="button" class="ui-button sm" data-ext-lookup="${source}"
-                 title="Sends this file's hash to ${name}. Do not use on TLP:RED samples.">
-                 <i class="fa-solid fa-satellite-dish"></i> ${card ? 'Look up again' : 'Look up'}</button>`
-            : '';
+                 title="Sends this file's hash to ${name}.">
+                 <i class="fa-solid fa-satellite-dish"></i> ${card ? 'Look up again' : source === 'kunai' ? 'Find' : 'Look up'}</button>`
+            : '') + (configured && canSubmit && SANDBOX.includes(source) && !pending
+            ? ` <button type="button" class="ui-button sm" data-ext-submit="${source}"
+                 title="Uploads the file itself to ${name}.">
+                 <i class="fa-solid fa-cloud-arrow-up"></i> Submit</button>` : '')
+            + (pending ? ` <button type="button" class="ui-button sm" data-ext-refresh="${source}" title="Check the analysis"><i class="fa-solid fa-rotate"></i> Refresh</button>` : '');
         let body;
         if (!configured && !card) {
-            body = note(`<i class="fa-solid fa-plug-circle-xmark"></i> Not configured: set <code>${source === 'mb' ? 'MB_API_KEY' : 'MWDB_API_KEY'}</code> in the server's .env.`);
+            body = note(`<i class="fa-solid fa-plug-circle-xmark"></i> Not configured: set <code>${KEYS[source]}</code> in the server's .env.`);
         } else if (!card) {
             body = note(`Not looked up yet. Nothing has been sent to ${name}.`);
+        } else if (pending) {
+            body = note(`<i class="fa-solid fa-spinner fa-spin"></i> ${escapeHtml(card.status || 'queued')} on ${name}. ${card.url ? `<a data-ext-out="${name}" data-coll="${escapeAttr(curColl)}" href="${escapeAttr(card.url)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Open</a>` : ''}`);
         } else if (card.error) {
             body = `<div class="ui-notice error"><i class="fa-solid fa-circle-exclamation"></i><div>${escapeHtml(card.error)}</div></div>`;
         } else if (!card.found) {
@@ -154,6 +191,7 @@ window.ExtIntel = (() => {
             const nPick = todo.filter(t => picks.has(t)).length;
             const rows = [
                 ['Names', (card.names || []).join(', ')], ['Type', card.file_type],
+                ['Detections', card.detections], ['Analysis', card.status],
             ].filter(([, v]) => v).map(([k, v]) =>
                 `<tr><td class="bin-sim-mc-label">${k}</td><td>${escapeHtml(String(v))}</td></tr>`).join('');
             body = `
@@ -187,7 +225,7 @@ window.ExtIntel = (() => {
     // Ours vs each source: the best value (oldest first seen, latest last seen) is
     // starred; any value can be written on the file, or both best ones at once.
     function datesHtml(file, cards) {
-        const srcs = ['mb', 'mwdb'].filter(s => cards[s]?.found);
+        const srcs = ['mb', 'mwdb', 'vt'].filter(s => cards[s]?.found);
         if (!srcs.some(s => cards[s].first_seen || cards[s].last_seen)) return '';
         const best = {};
         const rows = DATES.map(([f, label, pick]) => {
@@ -236,19 +274,24 @@ window.ExtIntel = (() => {
             return;
         }
         if (st.mwdb_url) mwdbUrl = st.mwdb_url;
+        const tlp = await tlpOf(collection);
+        const canSubmit = tlp !== 'red';
         const have = () => new Set(file.user_tags || []);
         // Every not-yet-imported tag starts picked; a click drops it.
         const picks = {};
         const resetPicks = (s) => { picks[s] = new Set((st.cards[s]?.tags || []).filter(t => !have().has(`${s}:${t}`))); };
-        ['mb', 'mwdb'].forEach(resetPicks);
+        ['mb', 'mwdb', 'vt'].forEach(resetPicks);
         const draw = () => {
             el.innerHTML = `
-                <div class="ui-section-head">External intel <details class="ui-info"><summary aria-label="About lookups">i</summary><div>A lookup sends this file's hash to the third party. Nothing is sent unless you click.</div></details></div>
+                <div class="ui-section-head">External intel <details class="ui-info"><summary aria-label="About lookups">i</summary><div>A lookup sends this file's hash to the third party; Submit sends the file itself. Nothing is sent unless you click. TLP:RED sends nothing.</div></details></div>
                 ${datesHtml(file, st.cards)}
                 <div style="display:flex; gap:14px; flex-wrap:wrap;">
-                    ${['mb', 'mwdb'].map(s => cardHtml(s, st.cards[s], st.configured[s], have(), picks[s])).join('')}
+                    ${['mb', 'mwdb', 'vt', 'kunai'].map(s => cardHtml(s, st.cards[s], st.configured[s], have(), picks[s] || new Set(), canSubmit)).join('')}
                 </div>`;
             bindCopy(el);
+            lockLinks(el, collection);
+            el.querySelectorAll('[data-ext-submit]').forEach(b => b.onclick = async () => { if (await guard(collection, NAMES[b.dataset.extSubmit], 'Upload to', true)) post('submit', b); });
+            el.querySelectorAll('[data-ext-refresh]').forEach(b => b.onclick = () => post('refresh', b));
             el.querySelectorAll('[data-ext-lookup]').forEach(b => b.onclick = async () => { if (await guard(collection, NAMES[b.dataset.extLookup], 'Look up on')) post('lookup', b); });
             el.querySelectorAll('[data-ext-import]').forEach(b => b.onclick = () => post('import', b));
             el.querySelectorAll('[data-ext-pick]').forEach(b => b.onclick = () => {
@@ -286,11 +329,11 @@ window.ExtIntel = (() => {
             draw();
         };
         const post = async (what, b) => {
-            const source = b.dataset.extLookup || b.dataset.extImport;
+            const source = b.dataset.extLookup || b.dataset.extImport || b.dataset.extSubmit || b.dataset.extRefresh;
             busy(b);
             try {
                 const body = { collection, source };
-                if (what === 'lookup') body.confirm_tlp = true; // guard() already asked for AMBER / RED
+                if (what === 'lookup' || what === 'submit') body.confirm_tlp = true; // guard() already asked
                 if (what === 'import') body.tags = [...picks[source]];
                 const res = await fetch(`${api}/${what}`, {
                     method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -298,7 +341,8 @@ window.ExtIntel = (() => {
                 });
                 const j = await res.json();
                 if (!res.ok) throw new Error(j.error || res.status);
-                if (what === 'lookup') { st.cards[source] = j.card; resetPicks(source); }
+                if (what === 'lookup' || what === 'refresh') { st.cards[source] = j.card; resetPicks(source); }
+                else if (what === 'submit') { st.cards[source] = j.card; window.showToast?.('Upload queued', 'success'); poll(source); }
                 else {
                     file.user_tags = [...new Set([...(file.user_tags || []), ...j.added])];
                     picks[source].clear();
@@ -309,6 +353,29 @@ window.ExtIntel = (() => {
             }
             draw();
         };
+        // Pending sandbox cards advance on their own while the page is open.
+        const poll = (source) => {
+            const tick = async () => {
+                if (!el.isConnected || !st.cards[source]?.pending) return;
+                if (st.cards[source].status !== 'uploading') {
+                    try {
+                        const res = await fetch(`${api}/refresh`, {
+                            method: 'POST', headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ collection, source }),
+                        });
+                        const j = await res.json();
+                        if (res.ok && j.card) { st.cards[source] = j.card; draw(); }
+                    } catch (e) { /* retry */ }
+                } else {
+                    const res = await fetch(`${api}?collection=${encodeURIComponent(collection)}`);
+                    const j = res.ok ? await res.json() : null;
+                    if (j?.cards?.[source]) { st.cards[source] = j.cards[source]; draw(); }
+                }
+                setTimeout(tick, 8000);
+            };
+            setTimeout(tick, 4000);
+        };
+        ['vt', 'kunai'].forEach(s => st.cards[s]?.pending && poll(s));
         draw();
     }
 
@@ -321,7 +388,7 @@ window.ExtIntel = (() => {
         const res = await fetch(`/api/file/search?${params}`);
         const md5s = res.ok ? ((await res.json()).files || []).map(f => f.file_md5).filter(Boolean) : [];
         if (!md5s.length) { window.showToast?.('No file matches', 'info'); return; }
-        if (!window.confirm(`Send ${md5s.length} hash(es) to MalwareBazaar and MWDB (where configured)? Do not use on TLP:RED samples.`)) return;
+        if (!window.confirm(`Send ${md5s.length} hash(es) to MalwareBazaar and MWDB (where configured)? `)) return;
         const importTags = window.confirm('Also import the tags found as mb:<tag> / mwdb:<tag>?');
         const r = await fetch('/api/file/ext/lookup_bulk', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },

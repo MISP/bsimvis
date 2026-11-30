@@ -1,12 +1,15 @@
 """MalwareBazaar and MWDB clients, and the per-file lookup cache.
 
-Every call here sends a hash to a third party. Nothing in the app calls them on
-its own: only an explicit user action (a Look up button, a bulk lookup job, the
-`bsimvis fetch` CLI). An instance may hold TLP:RED samples.
+Every call here sends a hash (or, for `submit`, the whole file) to a third party.
+Nothing in the app calls them on its own: only an explicit user action (a Look up
+or Submit button, a bulk lookup job, the `bsimvis fetch` CLI). A TLP:RED collection
+never talks to any of them, whoever asks. A submit always needs `confirmed`.
 
 Cache: `{coll}:file:{md5}:ext:{source}` = JSON {source, found, fetched_at, tags,
 family, first_seen, last_seen, names, url, error}. Imported tags are `mb:<tag>`
-/ `mwdb:<tag>` user tags written by the "ext" writer.
+/ `mwdb:<tag>` / `vt:<tag>` user tags written by the "ext" writer. A sandbox
+source (`vt`, `kunai`) also keeps `analysis_id`, `status` and `pending` while a
+submitted file is being analysed; `refresh()` advances it.
 """
 
 import json
@@ -18,9 +21,13 @@ import time
 import requests
 
 MB_URL = "https://mb-api.abuse.ch/api/v1/"
-SOURCES = ("mb", "mwdb")
-TAG_PREFIX = {"mb": "mb", "mwdb": "mwdb"}
-KEY_ENV = {"mb": "MB_API_KEY", "mwdb": "MWDB_API_KEY"}
+VT_URL = "https://www.virustotal.com/api/v3"
+VT_DIRECT_MAX = 32 * 1024 * 1024  # larger files go through /files/upload_url
+VT_MAX = 650 * 1024 * 1024
+SOURCES = ("mb", "mwdb", "vt", "kunai")
+SUBMIT = ("vt", "kunai")  # sources that take the file itself
+TAG_PREFIX = {s: s for s in SOURCES}
+KEY_ENV = {"mb": "MB_API_KEY", "mwdb": "MWDB_API_KEY", "vt": "VT_API_KEY"}
 
 
 def _call(fn, *a, retries=(5, 15, 45, 90), **kw):
@@ -154,8 +161,102 @@ class Mwdb:
         return sha, self._get(f"file/{sha}/download").content, meta
 
 
+class Vt:
+    def __init__(self, retries=(5, 15, 45, 90)):
+        self.s = requests.Session()
+        self.s.headers["x-apikey"] = os.environ["VT_API_KEY"]
+        self.retries = retries
+
+    def _get(self, path):
+        return _call(
+            self.s.get, f"{VT_URL}/{path}", timeout=120, retries=self.retries
+        ).json()["data"]
+
+    def raw(self, h):
+        """The file object, or None when VirusTotal does not know the hash."""
+        try:
+            return self._get(f"files/{h}")
+        except requests.HTTPError as e:
+            if e.response is not None and e.response.status_code == 404:
+                return None
+            raise
+
+    def upload(self, name, data):
+        """-> analysis id."""
+        if len(data) > VT_MAX:
+            raise RuntimeError("file is over VirusTotal's 650 MB limit")
+        url = f"{VT_URL}/files"
+        if len(data) > VT_DIRECT_MAX:
+            url = self._get("files/upload_url")
+        r = _call(
+            self.s.post,
+            url,
+            files={"file": (name, data)},
+            timeout=1800,
+            retries=self.retries,
+        )
+        return r.json()["data"]["id"]
+
+    def analysis(self, aid):
+        return self._get(f"analyses/{aid}")["attributes"]["status"]
+
+
+def kunai_base():
+    return os.environ.get("KUNAI_URL", "https://sandbox.kunai.rocks").rstrip("/")
+
+
+class Kunai:
+    """Kunai sandbox. No key: the public instance is open (and shows every submission)."""
+
+    def __init__(self, retries=(5, 15, 45, 90)):
+        self.base = kunai_base()
+        self.s = requests.Session()
+        self.retries = retries
+
+    def _data(self, r):
+        j = r.json()
+        if j.get("error"):
+            raise RuntimeError(str(j["error"])[:200])
+        return j["data"]
+
+    def _get(self, path, **params):
+        return self._data(
+            _call(
+                self.s.get,
+                f"{self.base}/api/{path}",
+                params=params,
+                timeout=120,
+                retries=self.retries,
+            )
+        )
+
+    def raw(self, h):
+        """The newest analysis of that hash, or None."""
+        items = self._get("analyses/search", hash=h, limit=20)["analyses"]
+        return max(items, key=lambda a: a["date"]) if items else None
+
+    def analyze(self, name, data):
+        """-> analysis uuid."""
+        return self._data(
+            _call(
+                self.s.post,
+                f"{self.base}/api/analyze",
+                files={"file": (name, data)},
+                timeout=1800,
+                retries=self.retries,
+            )
+        )
+
+    def status(self, uuid):
+        return self._get(f"analysis/{uuid}/status")
+
+
 def _tag_value(t):
     return re.sub(r"\s+", "-", str(t).strip().lower())
+
+
+def _utc(ts):
+    return time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(ts)) if ts else None
 
 
 def summarize(source, d):
@@ -176,6 +277,38 @@ def summarize(source, d):
             "url": f"https://bazaar.abuse.ch/sample/{d.get('sha256_hash')}/",
             "tags": list(dict.fromkeys(_tag_value(t) for t in tags if t)),
         }
+    if source == "vt":
+        a = d.get("attributes") or {}
+        st = a.get("last_analysis_stats") or {}
+        total = sum(st.values())
+        fam = (a.get("popular_threat_classification") or {}).get(
+            "suggested_threat_label"
+        )
+        names = [a["meaningful_name"]] if a.get("meaningful_name") else []
+        return {
+            "found": True,
+            "family": fam,
+            "names": names,
+            "first_seen": _utc(a.get("first_submission_date")),
+            "last_seen": _utc(a.get("last_analysis_date")),
+            "file_type": a.get("type_description"),
+            "detections": f"{st.get('malicious', 0)}/{total}" if total else None,
+            "url": f"https://www.virustotal.com/gui/file/{d.get('id')}",
+            "tags": list(
+                dict.fromkeys(_tag_value(t) for t in [fam, *(a.get("tags") or [])] if t)
+            ),
+        }
+    if source == "kunai":
+        return {
+            "found": True,
+            "status": d.get("status"),
+            "pending": d.get("status") in ("unqueued", "queued", "running"),
+            "analysis_id": d.get("uuid"),
+            "first_seen": None,
+            "last_seen": None,
+            "url": f"{kunai_base()}/analysis/{d.get('uuid')}",
+            "tags": [],
+        }
     tags = [t["tag"] for t in d.get("tags") or [] if t.get("tag")]
     fam = [t for t in tags if ":" not in t]
     return {
@@ -195,32 +328,115 @@ def cache_key(collection, md5, source):
 
 
 def configured():
-    return {s: bool(os.environ.get(KEY_ENV[s])) for s in SOURCES}
+    return {
+        **{s: bool(os.environ.get(k)) for s, k in KEY_ENV.items()},
+        "kunai": True,
+    }
+
+
+def _client(source, retries):
+    return {"mb": Bazaar, "mwdb": Mwdb, "vt": Vt, "kunai": Kunai}[source](retries)
+
+
+def gate(r, collection, source, confirmed=False, upload=False):
+    """Raises unless this collection may talk to `source`. TLP:RED never does."""
+    if source not in SOURCES:
+        raise ValueError(f"unknown source {source!r}")
+    if source in KEY_ENV and not os.environ.get(KEY_ENV[source]):
+        raise RuntimeError(f"{KEY_ENV[source]} is not set on the server")
+    from bsimvis.app.services import access_service
+
+    tlp = access_service.get_access(collection, r)["tlp"]
+    if tlp in access_service.BLOCK_TLPS:
+        raise PermissionError(
+            f"{collection} is TLP:{tlp.upper()}: nothing leaves the instance"
+        )
+    if (upload or tlp not in access_service.EXT_TLPS) and not confirmed:
+        raise PermissionError(
+            f"{collection} is TLP:{tlp.upper()}: confirm in the UI to send"
+            if not upload
+            else "uploading a file needs confirmation (confirm_tlp)"
+        )
+
+
+def _store(r, collection, md5, source, doc):
+    r.set(cache_key(collection, md5, source), json.dumps(doc))
+    return doc
 
 
 def lookup(r, collection, md5, source, sha256=None, retries=(5, 15), confirmed=False):
     """Ask `source` about one file, cache and return the card. Sends the hash out.
 
-    AMBER / RED collections need `confirmed` (the user accepted the UI warning)."""
-    if source not in SOURCES:
-        raise ValueError(f"unknown source {source!r}")
-    if not os.environ.get(KEY_ENV[source]):
-        raise RuntimeError(f"{KEY_ENV[source]} is not set on the server")
-    from bsimvis.app.services import access_service
-
-    tlp = access_service.get_access(collection, r)["tlp"]
-    if tlp not in access_service.EXT_TLPS and not confirmed:
-        raise PermissionError(
-            f"{collection} is TLP:{tlp.upper()}, hashes stay here (confirm in the UI to override)"
-        )
-    client = (Bazaar if source == "mb" else Mwdb)(retries=retries)
+    AMBER collections need `confirmed` (the user accepted the UI warning); RED never."""
+    gate(r, collection, source, confirmed)
     doc = {"source": source, "fetched_at": int(time.time() * 1000)}
     try:
-        doc.update(summarize(source, client.raw(sha256 or md5)))
+        doc.update(summarize(source, _client(source, retries).raw(sha256 or md5)))
     except Exception as e:
         doc.update({"found": False, "tags": [], "error": str(e)[:300]})
-    r.set(cache_key(collection, md5, source), json.dumps(doc))
-    return doc
+    return _store(r, collection, md5, source, doc)
+
+
+def submit(r, collection, md5, source, data, sha256=None, confirmed=False):
+    """Upload the file itself to a sandbox source and cache a pending card.
+
+    Kunai: reuses an existing analysis of the same hash. VT: lookups happen after
+    the analysis completes (`refresh`). The file is sent under its md5, not its name."""
+    if source not in SUBMIT:
+        raise ValueError(f"{source!r} takes no uploads")
+    gate(r, collection, source, confirmed, upload=True)
+    doc = {"source": source, "fetched_at": int(time.time() * 1000), "tags": []}
+    try:
+        client = _client(source, (5, 15))
+        old = client.raw(sha256 or md5) if source == "kunai" else None
+        if old:
+            doc.update(summarize(source, old))
+        else:
+            aid = (
+                client.analyze(md5, data)
+                if source == "kunai"
+                else client.upload(md5, data)
+            )
+            doc.update(
+                found=source == "kunai", pending=True, status="queued", analysis_id=aid
+            )
+            if source == "kunai":
+                doc["url"] = f"{kunai_base()}/analysis/{aid}"
+    except Exception as e:
+        doc.update({"found": False, "error": str(e)[:300]})
+    return _store(r, collection, md5, source, doc)
+
+
+def refresh(r, collection, md5, source, sha256=None):
+    """Advance a pending sandbox card. Sends the analysis id (VT: the hash once it is done)."""
+    gate(r, collection, source, confirmed=True)
+    card = cached(r, collection, md5).get(source)
+    if not card or not card.get("pending") or not card.get("analysis_id"):
+        return card
+    try:
+        client = _client(source, (5, 15))
+        st = (
+            client.status(card["analysis_id"])
+            if source == "kunai"
+            else client.analysis(card["analysis_id"])
+        )
+        if source == "kunai":
+            card.update(status=st, pending=st in ("unqueued", "queued", "running"))
+            if st == "failed":
+                card["error"] = "Kunai analysis failed"
+        elif st == "completed":
+            card = {
+                **card,
+                **summarize("vt", client.raw(sha256 or md5)),
+                "pending": False,
+                "status": st,
+            }
+        else:
+            card["status"] = st
+    except Exception as e:
+        card["error"] = str(e)[:300]
+    card["fetched_at"] = int(time.time() * 1000)
+    return _store(r, collection, md5, source, card)
 
 
 def cached(r, collection, md5):
@@ -262,6 +478,28 @@ def demo():
     )
     assert mw["family"] == "mirai" and mw["tags"] == ["yara:win_x", "mirai"], mw
     assert summarize("mb", None) == {"found": False, "tags": []}
+    vt = summarize(
+        "vt",
+        {
+            "id": "ef" * 32,
+            "attributes": {
+                "last_analysis_stats": {"malicious": 5, "undetected": 60},
+                "popular_threat_classification": {
+                    "suggested_threat_label": "trojan.mirai"
+                },
+                "tags": ["elf", "Upx"],
+                "first_submission_date": 86400,
+            },
+        },
+    )
+    assert vt["detections"] == "5/65" and vt["tags"] == [
+        "trojan.mirai",
+        "elf",
+        "upx",
+    ], vt
+    assert vt["first_seen"] == "1970-01-02 00:00:00"
+    kn = summarize("kunai", {"uuid": "u1", "status": "running"})
+    assert kn["pending"] and kn["url"].endswith("/analysis/u1"), kn
     print("ext_intel_service: ok")
 
 

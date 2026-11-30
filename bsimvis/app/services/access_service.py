@@ -34,6 +34,8 @@ ROLES = ("none", "read", "annotate", "write", "owner")
 TLPS = ("clear", "green", "amber", "red")
 # A hash may leave the instance (MalwareBazaar / MWDB) only at these levels.
 EXT_TLPS = ("clear", "green")
+# ... and never at these: no lookup, upload or outbound link, admins included.
+BLOCK_TLPS = ("red",)
 LOCAL_USER = "local"
 ANON = "anonymous"  # reserved in user_service; the key in an acl too
 ANON_ROLES = ("none", "read")

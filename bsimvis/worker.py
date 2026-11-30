@@ -1132,6 +1132,28 @@ class Worker:
                     )
             return True
 
+        elif jtype == JobType.EXT_SUBMIT.value:
+            from bsimvis.app.services import ext_intel_service as ext
+            from bsimvis.app.services.index_service import file_sha256
+
+            md5, source = payload["md5"], payload["source"]
+            raw = self.r_raw.get(f"{collection}:file:{md5}:raw")
+            meta = self.r_data.get(f"{collection}:file:{md5}:meta")
+            if raw is None or not meta:
+                raise RuntimeError("No stored bytes for this file")
+            card = ext.submit(
+                self.r_data,
+                collection,
+                md5,
+                source,
+                raw,
+                file_sha256(json.loads(meta), raw),
+                confirmed=True,  # the route checked confirm_tlp before queueing
+            )
+            if card.get("error"):
+                raise RuntimeError(card["error"])
+            return True
+
         elif jtype == JobType.BACKFILL_SHA256.value:
             cursor = str(payload.get("cursor", "0"))
             next_cursor, seen, changed = self.metadata_service.backfill_sha256(

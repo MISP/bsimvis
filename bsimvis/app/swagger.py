@@ -1325,16 +1325,26 @@ ext_lookup_model = api.model(
     "ExtLookup",
     {
         "collection": fields.String(default="main"),
-        "source": fields.String(description="mb | mwdb", required=True),
+        "source": fields.String(description="mb | mwdb | vt | kunai", required=True),
     },
 )
 ext_import_model = api.model(
     "ExtImport",
     {
         "collection": fields.String(default="main"),
-        "source": fields.String(description="mb | mwdb", required=True),
+        "source": fields.String(description="mb | mwdb | vt | kunai", required=True),
         "tags": fields.List(
             fields.String, description="Only these card tags (bare, no prefix)"
+        ),
+    },
+)
+ext_submit_model = api.model(
+    "ExtSubmit",
+    {
+        "collection": fields.String(default="main"),
+        "source": fields.String(description="vt | kunai", required=True),
+        "confirm_tlp": fields.Boolean(
+            description="Required: the user accepted the upload warning", required=True
         ),
     },
 )
@@ -1387,6 +1397,33 @@ class FileExtImport(Resource):
         from bsimvis.app.routes.file import ext_intel_import
 
         return ext_intel_import(file_md5)
+
+
+@ns_file.route("/<string:file_md5>/ext/submit")
+class FileExtSubmit(Resource):
+    @ns_file.doc(
+        description=(
+            "Uploads the stored file to VirusTotal or the Kunai sandbox (job). "
+            "The file itself leaves the instance: needs confirm_tlp, never on TLP:RED."
+        )
+    )
+    @ns_file.expect(ext_submit_model)
+    def post(self, file_md5):
+        """Queues an upload of the file to a sandbox."""
+        from bsimvis.app.routes.file import ext_intel_submit
+
+        return ext_intel_submit(file_md5)
+
+
+@ns_file.route("/<string:file_md5>/ext/refresh")
+class FileExtRefresh(Resource):
+    @ns_file.doc(description="Advances a pending VT / Kunai analysis card.")
+    @ns_file.expect(ext_lookup_model)
+    def post(self, file_md5):
+        """Polls the sandbox for a submitted file."""
+        from bsimvis.app.routes.file import ext_intel_refresh
+
+        return ext_intel_refresh(file_md5)
 
 
 @ns_file.route("/ext/lookup_bulk")

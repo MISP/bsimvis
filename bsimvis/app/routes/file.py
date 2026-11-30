@@ -1,6 +1,7 @@
 from flask import current_app, request
 import json
 import hashlib
+import time
 from bsimvis.app.services import (
     archive_service,
     lineage_service,
@@ -1447,6 +1448,7 @@ def ext_intel(file_md5):
     return {
         "configured": ext.configured(),
         "mwdb_url": ext.mwdb_base(),
+        "kunai_url": ext.kunai_base(),
         "cards": ext.cached(get_redis(), collection, file_md5),
     }
 
@@ -1502,7 +1504,7 @@ def ext_intel_bulk():
 
     data = request.json or {}
     collection = data.get("collection", "main")
-    sources = [s for s in data.get("sources") or [] if s in ext.SOURCES]
+    sources = [s for s in data.get("sources") or [] if s in ("mb", "mwdb")]
     md5s = [m for m in data.get("md5s") or [] if isinstance(m, str)]
     if not sources or not md5s:
         return {"error": "sources and md5s are required"}, 400
@@ -1512,6 +1514,8 @@ def ext_intel_bulk():
     from bsimvis.app.services import access_service
 
     tlp = access_service.get_access(collection)["tlp"]
+    if tlp in access_service.BLOCK_TLPS:
+        return {"error": f"{collection} is TLP:{tlp.upper()}: nothing leaves"}, 403
     if tlp not in access_service.EXT_TLPS and not data.get("confirm_tlp"):
         return {"error": f"{collection} is TLP:{tlp.upper()}, hashes stay here"}, 403
     job_id = job_service.create_job(
@@ -1525,3 +1529,67 @@ def ext_intel_bulk():
         },
     )
     return {"status": "processing", "job_id": job_id, "sources": sources}
+
+
+def ext_intel_submit(file_md5):
+    """Queues an upload of the stored file to a sandbox (EXT_SUBMIT). Sends the file out."""
+    from bsimvis.app.services import ext_intel_service as ext
+    from bsimvis.app.services.redis_client import get_raw_redis
+
+    data = request.json or {}
+    collection = data.get("collection", "main")
+    source = data.get("source")
+    if source not in ext.SUBMIT:
+        return {"error": f"source must be one of {list(ext.SUBMIT)}"}, 400
+    if not _ext_file(file_md5, collection):
+        return {"error": "File not found"}, 404
+    if not get_raw_redis().exists(f"{collection}:file:{file_md5}:raw"):
+        return {"error": "No stored bytes for this file"}, 400
+    try:
+        ext.gate(
+            get_redis(), collection, source, bool(data.get("confirm_tlp")), upload=True
+        )
+    except PermissionError as e:
+        return {"error": str(e)}, 403
+    except RuntimeError as e:
+        return {"error": str(e)}, 400
+    card = ext._store(
+        get_redis(),
+        collection,
+        file_md5,
+        source,
+        {
+            "source": source,
+            "found": False,
+            "pending": True,
+            "status": "uploading",
+            "tags": [],
+            "fetched_at": int(time.time() * 1000),
+        },
+    )
+    job_id = job_service.create_job(
+        JobType.EXT_SUBMIT,
+        {"collection": collection, "md5": file_md5, "source": source},
+    )
+    return {"status": "processing", "job_id": job_id, "card": card}
+
+
+def ext_intel_refresh(file_md5):
+    """Advances a pending sandbox card. Sends only the analysis id."""
+    from bsimvis.app.services import ext_intel_service as ext
+
+    data = request.json or {}
+    collection = data.get("collection", "main")
+    source = data.get("source")
+    if source not in ext.SUBMIT:
+        return {"error": f"source must be one of {list(ext.SUBMIT)}"}, 400
+    found = _ext_file(file_md5, collection)
+    if not found:
+        return {"error": "File not found"}, 404
+    try:
+        card = ext.refresh(get_redis(), collection, file_md5, source, found[1])
+    except PermissionError as e:
+        return {"error": str(e)}, 403
+    except RuntimeError as e:
+        return {"error": str(e)}, 400
+    return {"card": card}

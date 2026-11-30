@@ -158,6 +158,15 @@ never call them on page load, in a build, or from a test that can see the keys. 
 user tags, writer `ext`. The file `sha256` field comes from Ghidra's `Executable SHA256`
 (containers hash their bytes); `BACKFILL_SHA256` fills older files.
 
+**TLP:RED never leaves** (`access_service.BLOCK_TLPS`): no lookup, upload, bulk job or outbound
+link carrying a hash, admins included. `ext_intel_service.gate` is the one check; the UI's
+`guard` / `lockLinks` (`ext_intel.js`) mirror it. VirusTotal (`VT_API_KEY`, server-wide) and the
+Kunai sandbox (`KUNAI_URL`, default the public sandbox.kunai.rocks, which lists every submission)
+add a lookup *and* a **Submit** that uploads the stored `:raw` bytes (as `EXT_SUBMIT`, under the
+md5, never the file name; VT over 32 MB goes through `/files/upload_url`). A submit always needs
+`confirm_tlp`, even on clear / green. A pending card (`pending`, `analysis_id`) advances through
+`POST /api/file/{md5}/ext/refresh`; bulk lookup stays MB / MWDB only.
+
 ## Strings
 
 `string_service.py` owns the per-file string table (key layout in

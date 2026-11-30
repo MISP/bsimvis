@@ -645,10 +645,51 @@ def test_ext_intel():
     test_endpoint(
         "POST",
         f"{base}/lookup",
-        data={"collection": COLLECTION, "source": "vt"},
+        data={"collection": COLLECTION, "source": "nope"},
         expected_status=400,
         label="POST ext/lookup unknown source (400)",
     )
+    test_endpoint(
+        "POST",
+        f"{base}/submit",
+        data={"collection": COLLECTION, "source": "mb", "confirm_tlp": True},
+        expected_status=400,
+        label="POST ext/submit to a source that takes no upload (400)",
+    )
+    # TLP gate, straight on the service: it raises before any network call.
+    from bsimvis.app.services import ext_intel_service as ext
+    from bsimvis.app.services.redis_client import get_redis as _gr
+
+    gr = _gr()
+    probe = f"tlpgate_{uuid.uuid4().hex[:8]}"
+    mk = f"global:collection:{probe}:meta"
+
+    def blocked(tlp, **kw):
+        gr.hset(mk, "tlp", tlp)
+        try:
+            ext.gate(gr, probe, "kunai", **kw)
+            return False
+        except PermissionError:
+            return True
+
+    try:
+        check(
+            "TLP:RED blocks a lookup even when confirmed",
+            blocked("red", confirmed=True),
+        )
+        check(
+            "TLP:RED blocks an upload even when confirmed",
+            blocked("red", confirmed=True, upload=True),
+        )
+        check("TLP:AMBER lookup needs confirmation", blocked("amber"))
+        check(
+            "TLP:AMBER lookup passes once confirmed",
+            not blocked("amber", confirmed=True),
+        )
+        check("TLP:CLEAR lookup needs none", not blocked("clear"))
+        check("an upload always needs confirmation", blocked("clear", upload=True))
+    finally:
+        gr.delete(mk)
     test_endpoint(
         "POST",
         f"{base}/import",

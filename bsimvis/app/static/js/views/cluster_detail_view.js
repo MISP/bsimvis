@@ -1355,6 +1355,12 @@ window.ClusterDetailView = {
     swimCard(rows) {
         if (!rows.length) return `${FnCards.head('fa-solid fa-timeline', 'Families over time')}<div class="ui-empty">No dated family holds it.</div>`;
         const fams = this._fams(rows), ax = this._axis(fams);
+        const DAY = 86400000, days = new Map();
+        fams.forEach((x, k) => x.held.forEach(t => { const d = Math.floor(toEpochMs(t) / DAY) * DAY; const e = days.get(d) || days.set(d, []).get(d); e[k] = (e[k] || 0) + 1; }));
+        const cols = [...days].map(([d, e]) => {
+            const per = fams.map((x, k) => e[k] ? `${x.name || x.bin_cluster_id}: ${e[k]} file${e[k] > 1 ? 's' : ''}` : '').filter(Boolean);
+            return `<a style="left:${ax.pos(d + DAY / 2)}%" title="${escapeAttr(`${new Date(d).toISOString().slice(0, 10)}\n${per.join('\n')}`)}"></a>`;
+        }).join('');
         const lanes = fams.map(x => {
             const l = ax.pos(x.first), w = Math.max(0.5, ax.pos(x.last) - l);
             const fl = ax.pos(x.t0), fw = Math.max(0.5, ax.pos(x.t1) - fl), tail = ax.pos(x.t1) - (l + w);
@@ -1364,7 +1370,7 @@ window.ClusterDetailView = {
                 <div class="ui-lane" style="--c:${x.c}" title="${escapeAttr(tip)}"><u style="left:${fl}%; width:${fw}%"></u>${tail > 0.5 ? `<s style="left:${l + w}%; width:${tail}%"></s>` : ''}<b style="left:${l}%; width:${w}%"></b>${x.held.map(t => `<i style="left:${ax.pos(t)}%"></i>`).join('')}</div>
                 <span class="ui-lane-n">${x.holders}/${x.files}</span></div>`;
         }).join('');
-        return `${FnCards.head('fa-solid fa-timeline', 'Families over time', fams.length, '<span class="dim" style="font-size:0.68rem;"><i class="fa-solid fa-square" style="opacity:.25"></i> family &nbsp;<i class="fa-solid fa-square"></i> function &nbsp;<i class="fa-solid fa-bars-staggered" style="opacity:.5"></i> without it</span>')}<div class="ui-lanes">${lanes}${this._axisRow(ax)}</div>`;
+        return `${FnCards.head('fa-solid fa-timeline', 'Families over time', fams.length, '<span class="dim" style="font-size:0.68rem;"><i class="fa-solid fa-square" style="opacity:.25"></i> family &nbsp;<i class="fa-solid fa-square"></i> function &nbsp;<i class="fa-solid fa-bars-staggered" style="opacity:.5"></i> without it</span>')}<div class="ui-lanes"><div class="ui-lane-cols">${cols}</div>${lanes}${this._axisRow(ax)}</div>`;
     },
 
     /** B: cumulative files holding the function over time, one stacked band per family. */

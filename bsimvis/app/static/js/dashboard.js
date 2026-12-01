@@ -3541,9 +3541,7 @@ const UIParams = {
     includeHeaders: localStorage.getItem('includeHeaders') === 'true',
     useFloatingWindows: localStorage.getItem('useFloatingWindows') === null ? false : localStorage.getItem('useFloatingWindows') === 'true',
     lightTheme: localStorage.getItem('lightTheme') === 'true',
-    pagingMode: localStorage.getItem('pagingMode') === 'scroll' ? 'scroll' : 'page',
-    fnLayout: localStorage.getItem('fnLayout') === 'overview' ? 'overview' : 'rail',
-    diffLayout: localStorage.getItem('diffLayout') === 'strip' ? 'strip' : 'rail'
+    pagingMode: localStorage.getItem('pagingMode') === 'scroll' ? 'scroll' : 'page'
 };
 window.UIParams = UIParams;
 

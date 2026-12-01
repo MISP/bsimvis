@@ -65,7 +65,7 @@ window.DiffView = {
         // Build HTML Layout
         this.container.innerHTML = `
             <div style="display:flex; flex-direction:column; flex:1; overflow:hidden; height:100%; width:100%;">
-                <div id="meta-container" style="display:flex; flex-direction:column; gap:8px; padding:6px 10px 0; flex-shrink:0;"></div>
+                <div id="meta-container" style="display:flex; flex-direction:row; gap:10px; margin-bottom:5px; flex-shrink:0;"></div>
                 
                 <div id="similarity-bar" style="display:none; padding:10px 10px 0; font-size:0.9rem; flex-direction:column; align-items:stretch;">
                     <div class="sim-info" style="display:flex; width:100%; justify-content:space-between; align-items:center;">
@@ -156,7 +156,6 @@ window.DiffView = {
                     </div>
                 </div>
 
-                <div id="diff-code-row">
                 <div id="bsim-scroll" style="display:none; flex:1; overflow-y:auto; overflow-x:hidden; position:relative;">
                     <div id="bsim-vheight" style="position:absolute; width:1px; top:0; left:0; z-index:-1;"></div>
                     <div id="bsim-sticky" style="display:flex; height:100%; width:100%; position:sticky; top:0;">
@@ -177,9 +176,6 @@ window.DiffView = {
                             </button>
                         </div>
                     </div>
-                </div>
-
-                <aside id="diff-rail" class="fn-rail"></aside>
                 </div>
 
                 <div id="bsim-graph-diff-wrap" style="display:none; flex:1; height:100%; width:100%; position:relative; min-height:500px;">
@@ -407,7 +403,7 @@ window.DiffView = {
             
             const id1 = `${p.collection_a}:func:${p.md5_a}:${p.addr_a}`;
             const id2 = `${p.collection_b}:func:${p.md5_b}:${p.addr_b}`;
-            this.renderFacts(data.meta1, data.meta2, id1, id2);
+            metaContainer.innerHTML = this.formatMetaCard(data.meta1, id1, true) + this.formatMetaCard(data.meta2, id2, false);
             this.fetchSimilarity(id1, id2);
             if (typeof window.updateDiffQueueUI === 'function') window.updateDiffQueueUI();
 
@@ -1085,39 +1081,6 @@ window.DiffView = {
         if (window.copyRichText) {
             window.copyRichText(rows, btn, { showDiffs: true });
         }
-    },
-
-    // Head with both coloured signatures, then either a paired stats strip (Paired) or a compare rail beside the code (Compare).
-    renderFacts(a, b, id1, id2) {
-        const mc = document.getElementById('meta-container');
-        if (!mc || !a || !b) return;
-        this._facts = { a, b, id1, id2 };
-        const strip = window.UIParams && UIParams.diffLayout === 'strip';
-        const swap = `<button type="button" class="ui-button sm icon ghost" id="swap-btn" title="Swap sides"><i class="fa-solid fa-right-left"></i></button>`;
-        const side = (tag, m) => `<span class="ui-chip">${tag}</span><span class="mono">${FnFacts.sig(m)}</span><span class="ui-muted" title="${escapeAttr(m.file_name || '')}">${escapeHtml(m.file_name || '')}</span>`;
-        const seg = `<span class="ui-seg sm" title="Diff page layout"><button type="button" aria-pressed="${!strip}" onclick="DiffView.setLayout('rail')">Compare</button><button type="button" aria-pressed="${strip}" onclick="DiffView.setLayout('strip')">Paired</button></span>`;
-        let h = `<div class="ui-page-head one-row" style="margin:0; flex-wrap:wrap;">${side('A', a)}${swap}${side('B', b)}<span class="end">${seg}</span></div>`;
-        const cardsA = FnFacts.cards(a, id1, { relationNav: 'DiffView', side: 'l', callsTitle: 'Calls A', only: strip ? undefined : ['calls'] });
-        const cardsB = FnFacts.cards(b, id2, { relationNav: 'DiffView', side: 'r', callsTitle: 'Calls B', only: strip ? undefined : ['calls'] });
-        if (strip) {
-            h += FnFacts.pairStats(a, b)
-                + `<details class="ui-panel"><summary>Identity, tags and calls</summary><div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:8px;"><div class="fn-cards" style="grid-template-columns:1fr;">${cardsA}</div><div class="fn-cards" style="grid-template-columns:1fr;">${cardsB}</div></div></details>`;
-        }
-        mc.innerHTML = h;
-        const row = document.getElementById('diff-code-row'), rail = document.getElementById('diff-rail');
-        if (row) row.classList.toggle('railed', !strip);
-        if (rail) rail.innerHTML = strip ? '' : `<div class="ui-panel"><div class="ui-section-head" style="margin:0 0 6px;">Compare <label class="ui-check" style="margin-left:auto;"><input type="checkbox" id="diff-only" onchange="DiffView.compareOnly(this.checked)"> differences</label></div><div id="diff-cmp">${FnFacts.compare(a, b, false)}</div></div>${cardsA}${cardsB}`;
-    },
-
-    compareOnly(on) {
-        const f = this._facts, el = document.getElementById('diff-cmp');
-        if (f && el) el.innerHTML = FnFacts.compare(f.a, f.b, on);
-    },
-
-    setLayout(l) {
-        if (window.setUIParam) window.setUIParam('diffLayout', l);
-        const f = this._facts;
-        if (f) this.renderFacts(f.a, f.b, f.id1, f.id2);
     },
 
     formatMetaCard(m, fullId, isLeft) {

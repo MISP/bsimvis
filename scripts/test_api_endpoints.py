@@ -649,6 +649,12 @@ def test_function_context():
             label="GET /api/function/emerging",
         )
         check("emerging: lists clusters", isinstance((em or {}).get("clusters"), list))
+        if (em or {}).get("clusters"):
+            check("emerging: includes full lineage scope", "scope" in em["clusters"][0])
+        split = (em or {}).get("split")
+        if split:
+            check("emerging: split has linked branches", len(split["branches"]) == 2
+                  and all("events" in b and "cluster_uuid" in b for b in split["branches"]))
         for lv in ("coarse", "fine"):
             test_endpoint(
                 "GET",

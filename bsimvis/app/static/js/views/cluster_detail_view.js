@@ -830,7 +830,7 @@ window.ClusterDetailView = {
                 </div>
             </div>
             <div style="display:grid; grid-template-columns:minmax(0, 1.5fr) minmax(0, 1fr); gap:12px; margin-top:12px; align-items:start;">
-                <div class="ui-panel" id="cl-ov-swim">${FnCards.head('fa-solid fa-timeline', 'Families over time')}<div class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i></div></div>
+                <div class="ui-panel" id="cl-ov-swim">${FnCards.head('fa-solid fa-code-branch', 'Branch divergence')}<div class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i></div></div>
                 <div class="ui-panel" id="cl-ov-birth">${FnCards.head('fa-solid fa-chart-area', 'Files holding it')}<div class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i></div></div>
             </div>`;
         const code = document.getElementById('cl-ov-code');
@@ -1332,7 +1332,7 @@ window.ClusterDetailView = {
             if (!d || tok !== this._famTok || !document.getElementById('cl-ov-swim')) return;
             const fams = this._famRows = (d.clusters || []).filter(x => x.held && x.held.length);
             set('cl-ov-emerging', this.emergingCard(d.clusters || [], d));
-            set('cl-ov-swim', this.swimCard(fams));
+            set('cl-ov-swim', d.split ? this.splitCard(d.split) : this.swimCard(d.clusters || []));
             set('cl-ov-birth', this.birthCard(fams));
         }).catch(console.error);
     },
@@ -1365,32 +1365,61 @@ window.ClusterDetailView = {
         return { t0, t1, pos: ms => (toEpochMs(ms) - t0) / span * 100, ticks };
     },
 
-    _axisRow(ax) {
-        const d = ms => new Date(ms).toISOString().slice(0, 7);
-        return `<div class="ui-axis"><span>${d(ax.t0)}</span>${ax.ticks.map(([y, p]) => `<span style="left:${p}%">${y}</span>`).join('')}<span class="r">${d(ax.t1)}</span></div>`;
+    _axisRow(ax, extra = '') {
+        const d = ms => new Date(ms).toISOString().slice(0, extra && ax.t1 - ax.t0 < 90 * 86400000 ? 10 : 7);
+        return `<div class="ui-axis ${extra}"><span>${d(ax.t0)}</span>${ax.ticks.map(([y, p]) => `<span style="left:${p}%">${y}</span>`).join('')}<span class="r">${d(ax.t1)}</span></div>`;
     },
 
-    /** A: one lane per family on a shared date axis; bar = first to last holder, dots = holder files. */
+    splitCard(split) {
+        const ax = this._axisOf(split.t0, split.t1);
+        const date = ms => new Date(ms).toISOString().slice(0, 10);
+        const branches = split.branches.map(b => {
+            const marks = b.events.map(e => {
+                const kind = e.held === e.files ? 'held' : e.held ? 'mixed' : 'absent';
+                const when = e.first === e.last ? date(e.first) : `${date(e.first)}–${date(e.last)}`;
+                return `<i class="${kind}" style="left:${Math.max(1, Math.min(99, ax.pos((e.first + e.last) / 2)))}%" title="${escapeAttr(`${when}: ${e.held}/${e.files} files hold this function`)}"></i>`;
+            }).join('');
+            return `<div class="ui-split-branch"><div class="ui-split-name" title="${escapeAttr(`${b.name || b.cluster_id}: ${b.holders}/${b.files} files hold this function${b.undated ? `, ${b.undated} undated` : ''}`)}"><span>${this._famName(b)}</span><b>${b.holders}/${b.files}</b></div><div class="ui-split-track">${marks}</div></div>`;
+        }).join('');
+        const change = split.change;
+        const tip = change ? `${change.before[0]}/${change.before[1]} older files → ${change.after[0]}/${change.after[1]} newer files hold this function; coverage ${change.kind === 'gain' ? 'rose' : 'fell'} by ${date(change.at)}` : 'Sibling file clusters differ in function coverage';
+        return `${FnCards.head('fa-solid fa-code-branch', 'Branch divergence')}<div class="ui-divergence"><div class="ui-split-parent"><span>${this._famName(split.parent)}</span><b title="${escapeAttr(tip)}">${split.parent.files} → ${split.branches.map(b => b.files).join(' + ')}${split.other ? ` + ${split.other}` : ''}</b></div>
+            <div class="ui-split-graph"><svg class="ui-split-fork" viewBox="0 0 42 140" aria-hidden="true"><path d="M8 0 V35 M8 35 C8 64 32 66 32 105"/><circle cx="8" cy="35" r="4"/><circle cx="32" cy="105" r="4"/></svg>${branches}</div>
+            ${this._axisRow(ax, 'ui-split-axis')}<div class="ui-split-foot"><span title="${escapeAttr(tip)}">${change ? `${date(change.at)} · ${change.before[0]}/${change.before[1]} → ${change.after[0]}/${change.after[1]}` : 'Different coverage across sibling clusters'}</span><span title="Similarity-tree siblings; the fork does not date or prove evolutionary ancestry">Similarity split ⓘ</span></div></div>`;
+    },
+
+    /** The strongest dated changes in holder-bearing file lineages, including absent files. */
     swimCard(rows) {
-        if (!rows.length) return `${FnCards.head('fa-solid fa-timeline', 'Families over time', undefined, this._levelSeg())}<div class="ui-empty">No dated family holds it.</div>`;
-        const fams = this._fams(rows), ax = this._axis(fams);
-        const DAY = 86400000, days = new Map();
-        const bump = (k, t, w) => { const d = Math.floor(toEpochMs(t) / DAY) * DAY; const e = days.get(d) || days.set(d, []).get(d); (e[k] = e[k] || [0, 0])[w]++; };
-        fams.forEach((x, k) => { x.held.forEach(t => bump(k, t, 0)); (x.lack || []).forEach(t => bump(k, t, 1)); });
-        const cols = [...days].map(([d, e]) => {
-            const per = fams.map((x, k) => e[k] ? `${x.name || x.bin_cluster_id}: ${e[k][0]} hold, ${e[k][1]} without` : '').filter(Boolean);
-            return `<a style="left:${ax.pos(d + DAY / 2)}%" title="${escapeAttr(`${new Date(d).toISOString().slice(0, 10)}\n${per.join('\n')}`)}"></a>`;
-        }).join('');
+        const head = FnCards.head('fa-solid fa-timeline', 'Families over time', undefined, this._levelSeg());
+        const dated = rows.filter(x => x.scope && x.scope.held && x.scope.held.length && x.scope.t0 < x.scope.t1);
+        if (!dated.length) return `${head}<div class="ui-empty">No dated related files.</div>`;
+        const changed = dated.filter(x => x.scope.change).sort((a, b) =>
+            b.scope.change.strength * b.relevance / Math.log1p(b.members) - a.scope.change.strength * a.relevance / Math.log1p(a.members)
+            || a.scope.files - b.scope.files), seen = new Set(), picked = [];
+        for (const x of changed) {
+            const key = `${x.scope.change.kind}:${x.scope.change.at}`;
+            if (!seen.has(key)) { picked.push(x); seen.add(key); }
+            if (picked.length === 3) break;
+        }
+        for (const x of dated) {
+            if (picked.length === 3) break;
+            if (!x.scope.change) picked.push(x);
+        }
+        const fams = picked.map((x, i) => ({ ...x, ...x.scope, c: `hsl(${(i * 137.5) % 360} 55% 55%)` }));
+        const day = ms => new Date(toEpochMs(ms)).toISOString().slice(0, 10);
         const lanes = fams.map(x => {
-            const l = ax.pos(x.first), w = Math.max(0.5, ax.pos(x.last) - l);
-            const fl = ax.pos(x.t0), fw = Math.max(0.5, ax.pos(x.t1) - fl), tail = ax.pos(x.t1) - (l + w);
-            const d = ms => new Date(toEpochMs(ms)).toISOString().slice(0, 10);
-            const tip = `Family ${d(x.t0)} to ${d(x.t1)} (${x.files} files)\nFunction ${d(x.first)} to ${d(x.last)} (${x.holders} files)`;
-            return `<div class="ui-lane-row"><span class="ui-lane-name" title="${escapeAttr(x.name || '')}"><i class="fa-solid fa-circle" style="color:${x.c}"></i> ${this._famName(x)}</span>
-                <div class="ui-lane" style="--c:${x.c}" title="${escapeAttr(tip)}"><u style="left:${fl}%; width:${fw}%"></u>${tail > 0.5 ? `<s style="left:${l + w}%; width:${tail}%"></s>` : ''}<b style="left:${l}%; width:${w}%"></b>${(x.lack || []).map(t => `<i class="no" style="left:${ax.pos(t)}%"></i>`).join('')}${x.held.map(t => `<i style="left:${ax.pos(t)}%"></i>`).join('')}</div>
-                <span class="ui-lane-n">${x.holders}/${x.files}</span></div>`;
+            const ax = this._axisOf(toEpochMs(x.t0), toEpochMs(x.t1));
+            const change = x.change, marker = change ? `<em class="ui-lane-cut" style="left:${ax.pos(change.at)}%" title="Coverage shift by ${day(change.at)}"></em>` : '';
+            const days = new Map(), DAY = 86400000;
+            (x.held || []).forEach(t => { const d = Math.floor(toEpochMs(t) / DAY) * DAY; const n = days.get(d) || [0, 0]; n[0]++; days.set(d, n); });
+            (x.lack || []).forEach(t => { const d = Math.floor(toEpochMs(t) / DAY) * DAY; const n = days.get(d) || [0, 0]; n[1]++; days.set(d, n); });
+            const marks = [...days].map(([d, n]) => n.map((count, i) => count ? `<i class="${i ? 'without' : 'with'}" style="left:${Math.max(1, Math.min(99, ax.pos(d + DAY / 2)))}%; width:${Math.min(16, 5 + count * 2)}px" title="${day(d)}: ${count} ${i ? 'without' : 'holding'} (sampled when numerous)"></i>` : '').join('')).join('');
+            return `<div class="ui-change-row" style="--c:${x.c}"><div class="ui-change-head"><span title="${escapeAttr(x.name || '')}"><i class="fa-solid fa-circle" style="color:${x.c}"></i> ${this._famName(x)}</span><span>${x.holders}/${x.files} files</span></div>
+                <div class="ui-change-plot"><u></u>${marker}${marks}</div>
+                ${this._axisRow(ax, 'ui-change-axis')}
+                <div class="ui-change-summary">${change ? `Coverage ${change.kind === 'gain' ? 'rose' : 'fell'} by ${day(change.at)} · ${change.before[0]}/${change.before[1]} older files → ${change.after[0]}/${change.after[1]} newer files hold it` : 'No sharp coverage shift detected'}</div></div>`;
         }).join('');
-        return `${FnCards.head('fa-solid fa-timeline', 'Families over time', fams.length < rows.length ? `${fams.length} of ${rows.length}` : fams.length, '<span class="dim" style="font-size:0.68rem;"><i class="fa-solid fa-square" style="opacity:.25"></i> family &nbsp;<i class="fa-solid fa-square"></i> function &nbsp;<i class="fa-solid fa-bars-staggered" style="opacity:.5"></i> without it</span> <span class="dim" style="font-size:0.68rem;"><i class="fa-solid fa-circle" style="font-size:0.4rem; vertical-align:middle;"></i> file lacking it</span> ' + this._levelSeg())}<div class="ui-lanes"><div class="ui-lane-cols">${cols}</div>${lanes}${this._axisRow(ax)}</div>`;
+        return `${head}<div class="ui-lanes">${lanes}</div><div class="ui-change-legend">Each row uses its own date range. Upper mark: holds function · lower mark: without function · line: observed shift. A shift may separate branches.</div>`;
     },
 
     /** Stacked cumulative area, one band per family: `dates(x)` sampled dates standing for `total(x)` files, on the shared axis. */

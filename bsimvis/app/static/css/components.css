@@ -93,6 +93,18 @@ button.ui-chip[aria-pressed=true] { color: var(--c); border-color: var(--c); bac
 .ui-lane > i.no { top: 4.5px; width: 5px; height: 5px; margin-left: -2.5px; background: var(--text); box-shadow: none; opacity: .75; }
 .ui-lane > b { position: absolute; top: 5px; height: 4px; background: var(--c); border-radius: 2px; }
 .ui-lane > i { position: absolute; top: 3px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1.5px var(--card-bg, var(--bg)); }
+.ui-change-row { margin-bottom: 10px; }
+.ui-change-head { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.ui-change-head > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-change-head > span:last-child { flex: none; color: var(--dim); }
+.ui-change-plot { position: relative; height: 30px; }
+.ui-change-plot > u { position: absolute; left: 0; right: 0; top: 14px; height: 2px; background: var(--border); }
+.ui-change-plot > i { position: absolute; height: 8px; transform: translateX(-50%); border-radius: 2px; }
+.ui-change-plot > i.with { top: 3px; background: var(--c); }
+.ui-change-plot > i.without { bottom: 3px; background: var(--text); opacity: .75; }
+.ui-change-plot > .ui-lane-cut { position: absolute; top: 0; bottom: 0; border-left: 2px solid var(--warning); z-index: 1; }
+.ui-change-summary { margin: 3px 0 0; color: var(--dim); font-size: .68rem; }
+.ui-change-legend { padding: 0 12px 10px; color: var(--dim); font-size: .66rem; }
 .ui-lanes { position: relative; }
 .ui-lane-cols { position: absolute; top: 6px; bottom: 26px; left: calc(12px + (100% - 24px) * .3 + 8px); right: 54px; z-index: 2; }
 .ui-lane-cols > a { position: absolute; top: 0; bottom: 0; width: 7px; margin-left: -3px; }
@@ -101,6 +113,24 @@ button.ui-chip[aria-pressed=true] { color: var(--c); border-color: var(--c); bac
 .ui-axis > span { position: absolute; top: 2px; transform: translateX(-50%); }
 .ui-axis > span:first-child { left: 0; transform: none; }
 .ui-axis > span.r { right: 0; transform: none; }
+.ui-change-axis { margin: 4px 0 0; }
+.ui-divergence { padding: 8px 12px 10px; font-size: .72rem; }
+.ui-split-parent, .ui-split-name, .ui-split-foot { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.ui-split-parent > span, .ui-split-name > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ui-split-parent > b, .ui-split-name > b { flex: none; font-size: .68rem; }
+.ui-split-parent > b { color: var(--dim); }
+.ui-split-graph { position: relative; padding-left: 46px; margin-top: 6px; }
+.ui-split-fork { position: absolute; left: 0; top: 0; width: 42px; height: 140px; overflow: visible; }
+.ui-split-fork path { fill: none; stroke: var(--dim); stroke-width: 2; stroke-dasharray: 4 4; }
+.ui-split-fork circle { fill: var(--card-bg); stroke: var(--dim); stroke-width: 2; }
+.ui-split-branch { height: 70px; }
+.ui-split-track { position: relative; height: 24px; margin-top: 3px; }
+.ui-split-track::before { content: ''; position: absolute; left: 0; right: 0; top: 11px; height: 2px; background: var(--border); }
+.ui-split-track > i { position: absolute; top: 5px; width: 12px; height: 12px; border-radius: 50%; transform: translateX(-50%); border: 2px solid var(--card-bg); background: var(--success); }
+.ui-split-track > i.absent { background: var(--danger); }
+.ui-split-track > i.mixed { background: linear-gradient(90deg, var(--success) 50%, var(--danger) 50%); }
+.ui-split-axis { margin: 0 0 0 46px; }
+.ui-split-foot { color: var(--dim); font-size: .65rem; margin-top: 7px; }
 .ui-lane-title { margin: 8px 12px 0; font-size: 0.68rem; color: var(--dim); }
 .ui-lane-title > b { color: var(--text, inherit); margin-left: 4px; }
 .ui-area { display: block; width: calc(100% - 24px); height: 90px; margin: 2px 12px 0; }

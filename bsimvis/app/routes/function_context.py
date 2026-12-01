@@ -127,6 +127,8 @@ def emergence(dates, holders, born=0.25, adopt=0.5, gone=0.25, bins=24):
     k = min(bins, len(dated))
     step = max(1, len(held) // 300)
     out["held"] = held[::step]
+    lack = [d for d, f in dated if f not in holders]
+    out["lack"] = lack[:: max(1, len(lack) // 300)]
     out["all"] = [d for d, _ in dated][:: max(1, len(dated) // 300)]
     out["t0"], out["t1"] = dated[0][0], dated[-1][0]
     out["strip"] = [

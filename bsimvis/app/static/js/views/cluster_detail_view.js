@@ -1375,9 +1375,10 @@ window.ClusterDetailView = {
         if (!rows.length) return `${FnCards.head('fa-solid fa-timeline', 'Families over time', undefined, this._levelSeg())}<div class="ui-empty">No dated family holds it.</div>`;
         const fams = this._fams(rows), ax = this._axis(fams);
         const DAY = 86400000, days = new Map();
-        fams.forEach((x, k) => x.held.forEach(t => { const d = Math.floor(toEpochMs(t) / DAY) * DAY; const e = days.get(d) || days.set(d, []).get(d); e[k] = (e[k] || 0) + 1; }));
+        const bump = (k, t, w) => { const d = Math.floor(toEpochMs(t) / DAY) * DAY; const e = days.get(d) || days.set(d, []).get(d); (e[k] = e[k] || [0, 0])[w]++; };
+        fams.forEach((x, k) => { x.held.forEach(t => bump(k, t, 0)); (x.lack || []).forEach(t => bump(k, t, 1)); });
         const cols = [...days].map(([d, e]) => {
-            const per = fams.map((x, k) => e[k] ? `${x.name || x.bin_cluster_id}: ${e[k]} file${e[k] > 1 ? 's' : ''}` : '').filter(Boolean);
+            const per = fams.map((x, k) => e[k] ? `${x.name || x.bin_cluster_id}: ${e[k][0]} hold, ${e[k][1]} without` : '').filter(Boolean);
             return `<a style="left:${ax.pos(d + DAY / 2)}%" title="${escapeAttr(`${new Date(d).toISOString().slice(0, 10)}\n${per.join('\n')}`)}"></a>`;
         }).join('');
         const lanes = fams.map(x => {
@@ -1386,10 +1387,10 @@ window.ClusterDetailView = {
             const d = ms => new Date(toEpochMs(ms)).toISOString().slice(0, 10);
             const tip = `Family ${d(x.t0)} to ${d(x.t1)} (${x.files} files)\nFunction ${d(x.first)} to ${d(x.last)} (${x.holders} files)`;
             return `<div class="ui-lane-row"><span class="ui-lane-name" title="${escapeAttr(x.name || '')}"><i class="fa-solid fa-circle" style="color:${x.c}"></i> ${this._famName(x)}</span>
-                <div class="ui-lane" style="--c:${x.c}" title="${escapeAttr(tip)}"><u style="left:${fl}%; width:${fw}%"></u>${tail > 0.5 ? `<s style="left:${l + w}%; width:${tail}%"></s>` : ''}<b style="left:${l}%; width:${w}%"></b>${x.held.map(t => `<i style="left:${ax.pos(t)}%"></i>`).join('')}</div>
+                <div class="ui-lane" style="--c:${x.c}" title="${escapeAttr(tip)}"><u style="left:${fl}%; width:${fw}%"></u>${tail > 0.5 ? `<s style="left:${l + w}%; width:${tail}%"></s>` : ''}<b style="left:${l}%; width:${w}%"></b>${(x.lack || []).map(t => `<i class="no" style="left:${ax.pos(t)}%"></i>`).join('')}${x.held.map(t => `<i style="left:${ax.pos(t)}%"></i>`).join('')}</div>
                 <span class="ui-lane-n">${x.holders}/${x.files}</span></div>`;
         }).join('');
-        return `${FnCards.head('fa-solid fa-timeline', 'Families over time', fams.length < rows.length ? `${fams.length} of ${rows.length}` : fams.length, '<span class="dim" style="font-size:0.68rem;"><i class="fa-solid fa-square" style="opacity:.25"></i> family &nbsp;<i class="fa-solid fa-square"></i> function &nbsp;<i class="fa-solid fa-bars-staggered" style="opacity:.5"></i> without it</span> ' + this._levelSeg())}<div class="ui-lanes"><div class="ui-lane-cols">${cols}</div>${lanes}${this._axisRow(ax)}</div>`;
+        return `${FnCards.head('fa-solid fa-timeline', 'Families over time', fams.length < rows.length ? `${fams.length} of ${rows.length}` : fams.length, '<span class="dim" style="font-size:0.68rem;"><i class="fa-solid fa-square" style="opacity:.25"></i> family &nbsp;<i class="fa-solid fa-square"></i> function &nbsp;<i class="fa-solid fa-bars-staggered" style="opacity:.5"></i> without it</span> <span class="dim" style="font-size:0.68rem;"><i class="fa-solid fa-circle" style="font-size:0.4rem; vertical-align:middle;"></i> file lacking it</span> ' + this._levelSeg())}<div class="ui-lanes"><div class="ui-lane-cols">${cols}</div>${lanes}${this._axisRow(ax)}</div>`;
     },
 
     /** Stacked cumulative area, one band per family: `dates(x)` sampled dates standing for `total(x)` files, on the shared axis. */

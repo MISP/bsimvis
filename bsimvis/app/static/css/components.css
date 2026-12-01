@@ -90,6 +90,7 @@ button.ui-chip[aria-pressed=true] { color: var(--c); border-color: var(--c); bac
 .ui-lane { position: relative; height: 14px; }
 .ui-lane > u { position: absolute; top: 1px; height: 12px; background: color-mix(in srgb, var(--dim) 18%, transparent); border-radius: 2px; }
 .ui-lane > s { position: absolute; top: 1px; height: 12px; text-decoration: none; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--dim) 45%, transparent) 0 2px, transparent 2px 5px); border-radius: 2px; }
+.ui-lane > i.no { top: 4.5px; width: 5px; height: 5px; margin-left: -2.5px; background: var(--text); box-shadow: none; opacity: .75; }
 .ui-lane > b { position: absolute; top: 5px; height: 4px; background: var(--c); border-radius: 2px; }
 .ui-lane > i { position: absolute; top: 3px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1.5px var(--card-bg, var(--bg)); }
 .ui-lanes { position: relative; }

@@ -474,23 +474,10 @@ body.ui-full [data-ui-full] .fa-compress { display: inline; }
 /* Function facts (FnFacts): code with a facts rail, overview with a code peek, A | B compare */
 .fn-rail { width: 300px; flex: none; display: flex; flex-direction: column; gap: 8px; overflow: auto; min-height: 0; padding: 0 0 0 10px; }
 .fn-rail .ui-stats { grid-template-columns: 1fr 1fr; }
-.fn-rail > * { flex: none; }
 .fn-ov { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; }
 .fn-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; align-items: start; }
 .fn-peek { display: flex; flex-direction: column; height: 340px; min-height: 0; border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
 .fn-peek.tall { height: 72vh; }
-.fn-card > summary { cursor: pointer; list-style: none; display: flex; gap: 8px; align-items: center; font-weight: 600; font-size: 0.85rem; }
-.fn-card > summary::-webkit-details-marker { display: none; }
-.fn-card > summary .n { margin-left: auto; font-weight: 400; color: var(--dim); font-size: 0.75rem; }
-.fn-card[open] > summary { margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
-.fn-card .relation-list { background: none; border: 0; padding: 0; min-height: 0; max-height: 220px; flex-direction: column; flex-wrap: nowrap; gap: 1px; }
-.fn-card .relation-list.none { justify-content: flex-start; }
-.fn-card .relation-tag { background: none; border: 0; padding: 1px 0; transform: none; }
-.fn-card .relation-tag:hover { background: none; text-decoration: underline; }
-.fn-fchip code { font-family: var(--mono, monospace); color: var(--accent); }
-.fn-fchip { margin: 0 4px 4px 0; cursor: pointer; }
-.nofeat .feature-highlight { text-decoration: none !important; background: none !important; border-bottom: 0 !important; }
-.fn-rail .ui-table.compact th, .fn-rail .ui-table.compact td { padding: 3px 6px; }
 .fn-diffrow td { background: color-mix(in srgb, var(--warning) 14%, transparent); }
 #diff-code-row { display: contents; }
 #diff-code-row.railed { display: flex; flex: 1; min-height: 0; }

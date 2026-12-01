@@ -90,6 +90,7 @@ button.ui-chip[aria-pressed=true] { color: var(--c); border-color: var(--c); bac
 .ui-lane { position: relative; height: 14px; }
 .ui-lane > u { position: absolute; top: 1px; height: 12px; background: color-mix(in srgb, var(--dim) 18%, transparent); border-radius: 2px; }
 .ui-lane > s { position: absolute; top: 1px; height: 12px; text-decoration: none; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--dim) 45%, transparent) 0 2px, transparent 2px 5px); border-radius: 2px; }
+.ui-lane > i { position: absolute; top: 1px; width: 1px; height: 12px; background: var(--bg); opacity: .7; }
 .ui-lane > b { position: absolute; top: 1px; height: 12px; background: var(--c); border-radius: 2px; }
 .ui-axis { position: relative; height: 14px; margin: 4px 42px 0 calc(30% + 8px); font-size: 0.64rem; color: var(--dim); border-top: 1px solid var(--border); }
 .ui-axis > span { position: absolute; top: 2px; transform: translateX(-50%); }

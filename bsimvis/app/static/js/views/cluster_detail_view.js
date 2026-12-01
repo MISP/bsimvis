@@ -1361,7 +1361,7 @@ window.ClusterDetailView = {
             const d = ms => new Date(toEpochMs(ms)).toISOString().slice(0, 10);
             const tip = `Family ${d(x.t0)} to ${d(x.t1)} (${x.files} files)\nFunction ${d(x.first)} to ${d(x.last)} (${x.holders} files)`;
             return `<div class="ui-lane-row"><span class="ui-lane-name" title="${escapeAttr(x.name || '')}"><i class="fa-solid fa-circle" style="color:${x.c}"></i> ${this._famName(x)}</span>
-                <div class="ui-lane" style="--c:${x.c}" title="${escapeAttr(tip)}"><u style="left:${fl}%; width:${fw}%"></u>${tail > 0.5 ? `<s style="left:${l + w}%; width:${tail}%"></s>` : ''}<b style="left:${l}%; width:${w}%"></b></div>
+                <div class="ui-lane" style="--c:${x.c}" title="${escapeAttr(tip)}"><u style="left:${fl}%; width:${fw}%"></u>${tail > 0.5 ? `<s style="left:${l + w}%; width:${tail}%"></s>` : ''}<b style="left:${l}%; width:${w}%"></b>${x.held.map(t => `<i style="left:${ax.pos(t)}%"></i>`).join('')}</div>
                 <span class="ui-lane-n">${x.holders}/${x.files}</span></div>`;
         }).join('');
         return `${FnCards.head('fa-solid fa-timeline', 'Families over time', fams.length, '<span class="dim" style="font-size:0.68rem;"><i class="fa-solid fa-square" style="opacity:.25"></i> family &nbsp;<i class="fa-solid fa-square"></i> function &nbsp;<i class="fa-solid fa-bars-staggered" style="opacity:.5"></i> without it</span>')}<div class="ui-lanes">${lanes}${this._axisRow(ax)}</div>`;

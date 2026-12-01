@@ -56,14 +56,28 @@ window.FnFacts = {
     },
 
     _card(title, body, n) {
-        return `<div class="ui-panel"><div class="ui-section-head" style="margin:0 0 6px;">${title}${n ? ` <span class="ui-muted">${n}</span>` : ''}</div>${body}</div>`;
+        return `<details class="ui-panel fn-card" open><summary>${title}${n ? `<span class="n">${n}</span>` : ''}</summary>${body}</details>`;
+    },
+
+    // BSim features of the open function: tokens carrying a feature hash, from the code rows.
+    featCard(rows, total) {
+        const seen = new Map();
+        for (const row of rows || []) for (const t of row.tokens || []) for (const h of (t.hash_list || [])) {
+            const e = seen.get(h) || { n: 0, t: t.text };
+            e.n++; seen.set(h, e);
+        }
+        const top = [...seen.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 8);
+        const rep = [...seen.values()].filter(e => e.n > 1).length;
+        const chips = top.map(([h, e]) => `<span class="ui-chip fn-fchip" data-h="${escapeAttr(h)}" title="${escapeAttr(h)}"><code>${escapeHtml(String(h).slice(0, 8))}</code> ${escapeHtml(String(e.t).slice(0, 14))} <b>x${e.n}</b></span>`).join('');
+        return this._card('BSim features', `<label class="ui-check" style="margin-bottom:6px;"><input type="checkbox" id="fn-feat-toggle" checked onchange="FunctionView.toggleFeatures(this.checked)"> Mark feature tokens in code</label><div>${chips || '<span class="ui-muted">none</span>'}</div>`,
+            `${total ?? seen.size} · ${rep} repeat`);
     },
 
     // Identity, tags, calls and clusters as cards. `opts` goes to renderFunctionMetadata (relationNav for the diff).
     cards(m, fullId, opts = {}) {
         if (!m) return '';
         const p = window.renderFunctionMetadata(null, m, fullId, { ...opts, parts: true });
-        const only = opts.only || ['identity', 'tags', 'calls', 'clusters'];
+        const only = opts.only || ['identity', 'features', 'tags', 'calls', 'clusters'];
         const feat = m.bsim_features_count !== undefined
             ? `<a href="#" onclick="navigateToFeatures(${escapeAttr(jsString(fullId))}, event); return false;" title="Show features">${escapeHtml(String(m.bsim_features_count))}</a>` : null;
         const ident = this._kv([
@@ -73,6 +87,7 @@ window.FnFacts = {
         ]);
         const rel = (label, html, list) => `<div class="ui-muted" style="margin:6px 0 2px;">${label} (${(list || []).length})</div>${html}`;
         return (only.includes('identity') ? this._card('Identity', ident) : '')
+            + (only.includes('features') && opts.featHtml ? opts.featHtml : '')
             + (only.includes('tags') ? this._card('Tags', `${p.tagsHtml || '<span class="ui-muted">none</span>'}`) : '')
             + (only.includes('calls') ? this._card(opts.callsTitle || 'Calls', rel('Callers', p.callersHtml, m.callers) + rel('Callees', p.calleesHtml, m.callees)) : '')
             + (only.includes('clusters') && p.clustersHtml ? this._card('Clusters', p.clustersHtml) : '');

@@ -67,7 +67,7 @@ window.DiffView = {
             <div style="display:flex; flex-direction:column; flex:1; overflow:hidden; height:100%; width:100%;">
                 <div id="meta-container" style="display:flex; flex-direction:column; gap:8px; padding:6px 10px 0; flex-shrink:0;"></div>
                 
-                <div id="similarity-bar" style="display:none; padding:10px 10px 0; font-size:0.9rem; flex-direction:column; align-items:stretch;">
+                <div id="similarity-bar" style="display:none; padding:2px 10px 0; font-size:0.85rem; flex-direction:column; align-items:stretch;">
                     <div class="sim-info" style="display:flex; width:100%; justify-content:space-between; align-items:center;">
                         <div style="display:flex; align-items:center; gap:10px;">
                             <span class="sim-label" style="font-weight:bold;">Similarity:</span>
@@ -81,7 +81,7 @@ window.DiffView = {
                             <div id="similarity-tags-container" style="display:flex; align-items:center;"></div>
                         </div>
                     </div>
-                    <div class="bsim-tabbar" id="diff-view-tabs" style="margin:10px 0 0;">
+                    <div class="bsim-tabbar" id="diff-view-tabs" style="margin:4px 0 0;">
                         <button id="btn-diff-mode-code" class="bsim-tab active" onclick="switchDiffMode('code')"><i class="fa-solid fa-code"></i> Code Diff</button>
                         <button id="btn-diff-mode-graph" class="bsim-tab" onclick="switchDiffMode('graph')"><i class="fa-solid fa-diagram-project"></i> Call Graph Diff</button>
                         <button id="btn-diff-mode-similarity" class="bsim-tab" onclick="switchDiffMode('similarity')"><i class="fa-solid fa-link"></i> Call Graph Similarity</button>
@@ -1101,7 +1101,7 @@ window.DiffView = {
         const cardsB = FnFacts.cards(b, id2, { relationNav: 'DiffView', side: 'r', callsTitle: 'Calls B', only: strip ? undefined : ['calls'] });
         if (strip) {
             h += FnFacts.pairStats(a, b)
-                + `<details class="ui-panel"><summary>Identity, tags and calls</summary><div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:8px;"><div class="fn-cards" style="grid-template-columns:1fr;">${cardsA}</div><div class="fn-cards" style="grid-template-columns:1fr;">${cardsB}</div></div></details>`;
+                + `<details class="ui-panel" style="padding:6px 12px;"><summary style="cursor:pointer;">Identity, tags and calls</summary><div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:8px;"><div class="fn-cards" style="grid-template-columns:1fr;">${cardsA}</div><div class="fn-cards" style="grid-template-columns:1fr;">${cardsB}</div></div></details>`;
         }
         mc.innerHTML = h;
         const row = document.getElementById('diff-code-row'), rail = document.getElementById('diff-rail');
@@ -1118,26 +1118,6 @@ window.DiffView = {
         if (window.setUIParam) window.setUIParam('diffLayout', l);
         const f = this._facts;
         if (f) this.renderFacts(f.a, f.b, f.id1, f.id2);
-    },
-
-    formatMetaCard(m, fullId, isLeft) {
-        if (!m) return "";
-        const swapIcon = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3L4 7l4 4"/><path d="M4 7h16"/><path d="M16 21l4-4-4-4"/><path d="M20 17H4"/></svg>`;
-        const swapBtnHtml = isLeft ? `<button class="swap-btn" id="swap-btn" title="Swap Sides" style="background:none; border:none; color:var(--text); cursor:pointer; padding:0; display:flex; align-items:center; justify-content:center;">${swapIcon}</button>` : '';
-
-        if (window.renderFunctionMetadata) {
-            const cardHtml = window.renderFunctionMetadata(null, m, fullId, {
-                showDiffBtn: true,
-                showCodeLink: true,
-                relationNav: 'DiffView',
-                side: isLeft ? 'l' : 'r',
-                detailId: `meta-more-${isLeft ? 'l' : 'r'}`,
-                detailsToggleFn: 'toggleBothDetail()',
-                rightHeaderHtml: swapBtnHtml
-            });
-            return `<div style="flex:1; min-width:0;">${cardHtml}</div>`;
-        }
-        return "";
     },
 
     async fetchSimilarity(id1, id2) {

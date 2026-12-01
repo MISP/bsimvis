@@ -824,7 +824,7 @@ window.ClusterDetailView = {
                 <div class="ui-panel" id="cl-ov-code" title="${escapeAttr(`Most central function${cen ? `, centrality ${cen}` : ''}`)}">${FnCards.codePreview(rows, { id: 'cl-ov', title: `★ ${fnName(m) || 'medoid'}`, open: `Nav.openPath('${url}', event)`, openTitle: 'Open the function page', copy: "window.copyRichText && copyRichText(FnCards._rows['cl-ov'], this)" })}</div>
                 <div style="display:flex; flex-direction:column; gap:12px; min-width:0;">
                     <div class="ui-panel" id="cl-ov-timeline">${FnCards.head('fa-solid fa-clock-rotate-left', 'Cluster timeline')}<div class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i></div></div>
-                    <div class="ui-panel" id="cl-ov-emerging">${FnCards.head('fa-solid fa-seedling', 'Where it shows up')}<div class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i></div></div>
+                    <div class="ui-panel" id="cl-ov-emerging">${FnCards.head('fa-solid fa-diagram-project', 'Families')}<div class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i></div></div>
                     <div class="ui-panel" id="cl-ov-tags">${FnCards.tags(m, c.medoid)}</div>
                     <div class="ui-panel" id="cl-ov-spread">${FnCards.spread([], c.medoid)}</div>
                 </div>
@@ -1320,23 +1320,22 @@ window.ClusterDetailView = {
         return d && !isNaN(d) ? d.toISOString().slice(0, 10) : '---';
     },
 
-    /** File clusters holding this function cluster: when it first shows up there and how widely since (server `emergence`). */
+    /** File clusters holding this function cluster: trend icon, name, files in date order (filled = holds it), count. Detail in the tooltip. */
     emergingCard(rows) {
         const day = ms => ms ? new Date(toEpochMs(ms)).toISOString().slice(0, 10) : '---';
-        const rank = { emerging: 0, gone: 1, stable: 2 };
-        const shown = rows.filter(x => x.verdict in rank).sort((a, b) => rank[a.verdict] - rank[b.verdict]).slice(0, 8);
-        const strip = x => `<span class="ui-strip" title="Files of the cluster in date order, filled where they hold this function">${(x.strip || []).map(v => `<i style="opacity:${(0.12 + 0.88 * v).toFixed(2)}"></i>`).join('')}</span>`;
-        const why = x => ({
-            emerging: `New here: ${x.before} older files lack it, ${Math.round(x.share_after * 100)}% of the ${x.after} since ${day(x.first)} have it`,
-            gone: `Gone since ${day(x.last)}: ${x.since_last} newer files lack it`,
-            stable: `In ${x.holders} of ${x.files} files, ${day(x.first)} to ${day(x.last)}`,
+        const T = { emerging: ['fa-arrow-trend-up', 'var(--ok)', 0], gone: ['fa-arrow-trend-down', 'var(--danger)', 1], stable: ['fa-equals', 'var(--dim)', 2] };
+        const tip = x => ({
+            emerging: `Emerging: first held ${day(x.first)}, ${Math.round(x.share_after * 100)}% of the ${x.after} files since; ${x.before} older files lack it`,
+            gone: `Gone: last held ${day(x.last)}, ${x.since_last} newer files lack it`,
+            stable: `Held from ${day(x.first)} to ${day(x.last)}`,
         })[x.verdict];
-        const body = shown.length ? shown.map(x => `<div class="fn-emerg" style="padding:6px 0;">
-            <div style="display:flex; gap:8px; align-items:center; justify-content:space-between;">
-                <span>${x.cluster_uuid ? `<a href="${escapeAttr(this.clusterHref(x.cluster_uuid))}">${escapeHtml(x.name || UI.shortId(x.cluster_uuid))}</a>` : escapeHtml(x.bin_cluster_id)}</span>
-                <span class="ui-chip ${x.verdict === 'emerging' ? 'ok' : x.verdict === 'gone' ? 'fail' : ''}">${escapeHtml(x.verdict)}</span></div>
-            ${strip(x)}<div class="dim">${escapeHtml(why(x))}</div></div>`).join('') : '<div class="ui-empty">No dated file cluster holds it.</div>';
-        return `${FnCards.head('fa-solid fa-seedling', 'Where it shows up')}${body}`;
+        const shown = rows.filter(x => x.verdict in T).sort((a, b) => T[a.verdict][2] - T[b.verdict][2]).slice(0, 8);
+        const body = shown.length ? shown.map(x => `<div class="ui-row" style="gap:8px; padding:4px 0; align-items:center;" title="${escapeAttr(tip(x))}">
+            <i class="fa-solid ${T[x.verdict][0]}" style="color:${T[x.verdict][1]}; width:14px; text-align:center;"></i>
+            <span style="flex:0 1 40%; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${x.cluster_uuid ? `<a href="${escapeAttr(this.clusterHref(x.cluster_uuid))}">${escapeHtml(x.name || UI.shortId(x.cluster_uuid))}</a>` : escapeHtml(x.bin_cluster_id)}</span>
+            <span class="ui-strip" style="flex:1; margin:0;">${(x.strip || []).map(v => `<i style="opacity:${(0.12 + 0.88 * v).toFixed(2)}"></i>`).join('')}</span>
+            <span class="dim" style="font-size:0.7rem;">${x.holders}/${x.files}</span></div>`).join('') : '<div class="ui-empty">No dated family holds it.</div>';
+        return `${FnCards.head('fa-solid fa-diagram-project', 'Families')}${body}`;
     },
 
     memberCols() { return this.isBinary ? 5 : 4; },

@@ -649,6 +649,28 @@ def test_function_context():
             label="GET /api/function/emerging",
         )
         check("emerging: lists clusters", isinstance((em or {}).get("clusters"), list))
+        for lv in ("coarse", "fine"):
+            test_endpoint(
+                "GET",
+                "/api/function/emerging",
+                params={
+                    "collection": COLLECTION,
+                    "cluster_id": params["cluster_id"],
+                    "level": lv,
+                },
+                label=f"GET /api/function/emerging (level={lv})",
+            )
+        test_endpoint(
+            "GET",
+            "/api/function/emerging",
+            params={
+                "collection": COLLECTION,
+                "cluster_id": params["cluster_id"],
+                "level": "x",
+            },
+            expected_status=400,
+            label="GET /api/function/emerging (bad level: 400)",
+        )
     test_endpoint(
         "GET",
         "/api/function/emerging",

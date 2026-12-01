@@ -163,18 +163,28 @@ def _first_date(meta):
 MAX_FILES = 5000  # files read per family; a bigger family is sampled
 
 
-def get_emerging():
-    """Every file cluster (family) holding function cluster `cluster_id`.
+# how deep the kept clusters nest (cluster_display.prune depth): one lane per top family .. fine splits
+LEVELS = {"coarse": 1, "medium": 3, "fine": 6}
 
-    A holder file belongs to the family that holds it directly (`direct_members`),
-    so a file counts once and nested parents are not repeated.
+
+def get_emerging():
+    """Every family holding function cluster `cluster_id`.
+
+    Families are the clusters the file search keeps (`cluster_display`), at a
+    `level` of coarse / medium / fine. A holder file belongs to its deepest kept
+    cluster, so it counts once; a kept parent keeps what its kept children do not.
     """
     collection = request.args.get("collection", "main")
     cid = request.args.get("cluster_id", "").strip()
     if not cid:
         return {"error": "cluster_id is required"}, 400
+    level = request.args.get("level", "medium")
+    if level not in LEVELS:
+        return {"error": "level is coarse, medium or fine"}, 400
     algo = resolve_collection_algo(collection, request.args.get("algo"))
     from bsimvis.app.routes.bin_cluster import bin_cluster_algo
+    from bsimvis.app.services.cluster_display import load_display_tree, score
+    from bsimvis.app.services.redis_client import get_queue_redis
 
     bin_algo = bin_cluster_algo(collection, request.args.get("algo"))
     r = get_redis()
@@ -185,15 +195,27 @@ def get_emerging():
             for x in r.smembers(f"{collection}:cluster:{algo}:{cid}:members")
         }
     }
+    tree = load_display_tree(
+        r, collection, bin_algo, get_queue_redis(), depth=LEVELS[level]
+    )
     mine = sorted(h for h in holders if h.startswith(f"{collection}:file:"))
     pipe = r.pipeline(transaction=False)
     for h in mine:
         pipe.smembers(f"{h}:bin_clusters:{bin_algo}")
-    cands = {_s(c) for got in pipe.execute() for c in got}
+    cands = {_s(c) for got in pipe.execute() for c in got} & set(tree)
+    kids = {}
+    for c, v in tree.items():
+        kids.setdefault(v.get("parent"), []).append(c)
     rows, placed = [], set()
-    for bc in sorted(cands):
-        base = f"{collection}:bin_cluster:{bin_algo}:{bc}"
-        files = [_s(x) for x in r.srandmember(f"{base}:direct_members", MAX_FILES)]
+    for bc in cands:
+        base = f"{collection}:bin_cluster:{bin_algo}"
+        # what the kept children do not hold: the family's own files
+        own = r.sdiff(
+            f"{base}:{bc}:members", *[f"{base}:{k}:members" for k in kids.get(bc, [])]
+        )
+        files = [_s(x) for x in own]
+        if len(files) > MAX_FILES:
+            files = files[:: len(files) // MAX_FILES + 1]
         files = [f if ":file:" in f else f"{collection}:file:{f}" for f in files]
         if not holders & set(files):
             continue
@@ -204,20 +226,25 @@ def get_emerging():
             f: _first_date(json.loads(raw) if raw else {})
             for f, raw in zip(files, pipe.execute())
         }
-        raw = r.get(f"{base}:meta")
+        raw = r.get(f"{base}:{bc}:meta")
         meta = json.loads(raw) if raw else {}
         placed |= holders & set(files)
+        v = tree[bc]
         rows.append(
             {
                 "bin_cluster_id": bc,
                 "cluster_uuid": meta.get("cluster_uuid"),
                 "name": meta.get("cluster_name"),
+                "members": v["n"],
+                "relevance": round(score(v["n"], v["coh"]), 3),
+                "parent": v.get("parent"),
                 **emergence(dates, holders),
             }
         )
-    rows.sort(key=lambda x: (x.get("first") or float("inf"), x["bin_cluster_id"]))
+    rows.sort(key=lambda x: -x["relevance"])
     return {
         "cluster_id": cid,
+        "level": level,
         "holders": len(holders),
         "in_family": len(placed),
         "clusters": rows,

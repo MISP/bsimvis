@@ -848,13 +848,8 @@ window.ClusterDetailView = {
         fetch(`/api/function/context?${new URLSearchParams({ ...base, cluster_id: c.cluster_id })}`).then(r => r.ok ? r.json() : null).then(d => {
             if (live() && d) set('cl-ov-timeline', FnCards.timeline(d.cluster, false, 'cl-ov-timeline'));
         }).catch(console.error);
-        fetch(`/api/function/emerging?${new URLSearchParams({ collection: f.collection, cluster_id: c.cluster_id })}`).then(r => r.ok ? r.json() : null).then(d => {
-            if (!live() || !d) return;
-            const fams = (d.clusters || []).filter(x => x.held && x.held.length);
-            set('cl-ov-emerging', this.emergingCard(d.clusters || [], d));
-            set('cl-ov-swim', this.swimCard(fams));
-            set('cl-ov-birth', this.birthCard(fams));
-        }).catch(console.error);
+        this._fam = { collection: f.collection, cluster_id: c.cluster_id, level: (this._fam || {}).level || 'medium' };
+        this.loadFamilies();
         fetch(`/api/similarity/search?${new URLSearchParams({ ...base, min_score: window.defaultMinScore ? window.defaultMinScore() : '0.9', limit: '30', use_cache: 'true' })}`).then(r => r.ok ? r.json() : null).then(d => {
             if (live() && d) set('cl-ov-spread', FnCards.spread(d.pairs || d.items || d.results || [], c.medoid));
         }).catch(console.error);
@@ -1328,9 +1323,30 @@ window.ClusterDetailView = {
         return d && !isNaN(d) ? d.toISOString().slice(0, 10) : '---';
     },
 
-    /** Families that hold this function cluster, by first date held; each gets a hue. */
+    /** Fetch the families of the open function cluster at the chosen level and draw the three cards. */
+    loadFamilies() {
+        const q = this._fam, tok = this._famTok = (this._famTok || 0) + 1;
+        const set = (id, html) => { const x = document.getElementById(id); if (x) x.innerHTML = html; };
+        ['cl-ov-swim', 'cl-ov-birth', 'cl-ov-emerging'].forEach(id => set(id, '<div class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i></div>'));
+        fetch(`/api/function/emerging?${new URLSearchParams(q)}`).then(r => r.ok ? r.json() : null).then(d => {
+            if (!d || tok !== this._famTok || !document.getElementById('cl-ov-swim')) return;
+            const fams = (d.clusters || []).filter(x => x.held && x.held.length);
+            set('cl-ov-emerging', this.emergingCard(d.clusters || [], d));
+            set('cl-ov-swim', this.swimCard(fams));
+            set('cl-ov-birth', this.birthCard(fams));
+        }).catch(console.error);
+    },
+
+    setFamLevel(level) { this._fam.level = level; this.loadFamilies(); },
+
+    _levelSeg() {
+        const L = (this._fam || {}).level || 'medium';
+        return `<span class="ui-seg sm">${[['coarse', 'Coarse'], ['medium', 'Medium'], ['fine', 'Fine']].map(([k, t]) => `<button type="button" aria-pressed="${k === L}" onclick="ClusterDetailView.setFamLevel('${k}')">${t}</button>`).join('')}</span>`;
+    },
+
+    /** Families that hold this function cluster, most relevant first; each gets a hue. */
     _fams(rows) {
-        return [...rows].sort((a, b) => a.first - b.first).slice(0, 40).map((x, i) => ({ ...x, c: `hsl(${(i * 137.5) % 360} 55% 55%)` }));
+        return [...rows].slice(0, 40).map((x, i) => ({ ...x, c: `hsl(${(i * 137.5) % 360} 55% 55%)` }));
     },
 
     _famName(x) {
@@ -1353,7 +1369,7 @@ window.ClusterDetailView = {
 
     /** A: one lane per family on a shared date axis; bar = first to last holder, dots = holder files. */
     swimCard(rows) {
-        if (!rows.length) return `${FnCards.head('fa-solid fa-timeline', 'Families over time')}<div class="ui-empty">No dated family holds it.</div>`;
+        if (!rows.length) return `${FnCards.head('fa-solid fa-timeline', 'Families over time', undefined, this._levelSeg())}<div class="ui-empty">No dated family holds it.</div>`;
         const fams = this._fams(rows), ax = this._axis(fams);
         const DAY = 86400000, days = new Map();
         fams.forEach((x, k) => x.held.forEach(t => { const d = Math.floor(toEpochMs(t) / DAY) * DAY; const e = days.get(d) || days.set(d, []).get(d); e[k] = (e[k] || 0) + 1; }));
@@ -1370,13 +1386,13 @@ window.ClusterDetailView = {
                 <div class="ui-lane" style="--c:${x.c}" title="${escapeAttr(tip)}"><u style="left:${fl}%; width:${fw}%"></u>${tail > 0.5 ? `<s style="left:${l + w}%; width:${tail}%"></s>` : ''}<b style="left:${l}%; width:${w}%"></b>${x.held.map(t => `<i style="left:${ax.pos(t)}%"></i>`).join('')}</div>
                 <span class="ui-lane-n">${x.holders}/${x.files}</span></div>`;
         }).join('');
-        return `${FnCards.head('fa-solid fa-timeline', 'Families over time', fams.length < rows.length ? `${fams.length} of ${rows.length}` : fams.length, '<span class="dim" style="font-size:0.68rem;"><i class="fa-solid fa-square" style="opacity:.25"></i> family &nbsp;<i class="fa-solid fa-square"></i> function &nbsp;<i class="fa-solid fa-bars-staggered" style="opacity:.5"></i> without it</span>')}<div class="ui-lanes"><div class="ui-lane-cols">${cols}</div>${lanes}${this._axisRow(ax)}</div>`;
+        return `${FnCards.head('fa-solid fa-timeline', 'Families over time', fams.length < rows.length ? `${fams.length} of ${rows.length}` : fams.length, '<span class="dim" style="font-size:0.68rem;"><i class="fa-solid fa-square" style="opacity:.25"></i> family &nbsp;<i class="fa-solid fa-square"></i> function &nbsp;<i class="fa-solid fa-bars-staggered" style="opacity:.5"></i> without it</span> ' + this._levelSeg())}<div class="ui-lanes"><div class="ui-lane-cols">${cols}</div>${lanes}${this._axisRow(ax)}</div>`;
     },
 
     /** B: cumulative files holding the function over time, one stacked band per family. */
     birthCard(rows) {
         if (!rows.length) return `${FnCards.head('fa-solid fa-chart-area', 'Files holding it')}<div class="ui-empty">No dated family holds it.</div>`;
-        const fams = this._fams(rows), ax = this._axis(fams), N = 60;
+        const fams = this._fams(rows).sort((a, b) => a.first - b.first), ax = this._axis(fams), N = 60;
         const at = fams.map(x => { const h = x.held.map(toEpochMs).sort((a, b) => a - b), k = x.held.length ? x.holders / x.held.length : 1; let p = 0; return Array.from({ length: N + 1 }, (_, i) => { const t = ax.t0 + (ax.t1 - ax.t0) * i / N; while (p < h.length && h[p] <= t) p++; return p * k; }); });
         const tot = Array.from({ length: N + 1 }, (_, i) => at.reduce((s, a) => s + a[i], 0)), max = Math.max(1, ...tot);
         let base = Array(N + 1).fill(0);

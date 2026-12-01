@@ -828,6 +828,10 @@ window.ClusterDetailView = {
                     <div class="ui-panel" id="cl-ov-tags">${FnCards.tags(m, c.medoid)}</div>
                     <div class="ui-panel" id="cl-ov-spread">${FnCards.spread([], c.medoid)}</div>
                 </div>
+            </div>
+            <div style="display:grid; grid-template-columns:minmax(0, 1.5fr) minmax(0, 1fr); gap:12px; margin-top:12px; align-items:start;">
+                <div class="ui-panel" id="cl-ov-swim">${FnCards.head('fa-solid fa-timeline', 'Families over time')}<div class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i></div></div>
+                <div class="ui-panel" id="cl-ov-birth">${FnCards.head('fa-solid fa-chart-area', 'Files holding it')}<div class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i></div></div>
             </div>`;
         const code = document.getElementById('cl-ov-code');
         if (window.applyLocks) window.applyLocks(code);
@@ -845,7 +849,11 @@ window.ClusterDetailView = {
             if (live() && d) set('cl-ov-timeline', FnCards.timeline(d.cluster, false, 'cl-ov-timeline'));
         }).catch(console.error);
         fetch(`/api/function/emerging?${new URLSearchParams({ collection: f.collection, cluster_id: c.cluster_id })}`).then(r => r.ok ? r.json() : null).then(d => {
-            if (live() && d) set('cl-ov-emerging', this.emergingCard(d.clusters || []));
+            if (!live() || !d) return;
+            const fams = (d.clusters || []).filter(x => x.held && x.held.length);
+            set('cl-ov-emerging', this.emergingCard(d.clusters || []));
+            set('cl-ov-swim', this.swimCard(fams));
+            set('cl-ov-birth', this.birthCard(fams));
         }).catch(console.error);
         fetch(`/api/similarity/search?${new URLSearchParams({ ...base, min_score: window.defaultMinScore ? window.defaultMinScore() : '0.9', limit: '30', use_cache: 'true' })}`).then(r => r.ok ? r.json() : null).then(d => {
             if (live() && d) set('cl-ov-spread', FnCards.spread(d.pairs || d.items || d.results || [], c.medoid));
@@ -1320,7 +1328,59 @@ window.ClusterDetailView = {
         return d && !isNaN(d) ? d.toISOString().slice(0, 10) : '---';
     },
 
-    /** File clusters holding this function cluster: trend icon, name, files in date order (filled = holds it), count. Detail in the tooltip. */
+    /** Families that hold this function cluster, by first date held; each gets a hue. */
+    _fams(rows) {
+        return [...rows].sort((a, b) => a.first - b.first).slice(0, 12).map((x, i) => ({ ...x, c: `hsl(${(i * 137.5) % 360} 55% 55%)` }));
+    },
+
+    _famName(x) {
+        return x.cluster_uuid ? `<a href="${escapeAttr(this.clusterHref(x.cluster_uuid))}">${escapeHtml(x.name || UI.shortId(x.cluster_uuid))}</a>` : escapeHtml(x.bin_cluster_id);
+    },
+
+    /** Date axis shared by the two charts: [t0, t1] over every family, and the % position of a date on it. */
+    _axis(fams) {
+        const t0 = Math.min(...fams.map(x => toEpochMs(x.t0))), t1 = Math.max(...fams.map(x => toEpochMs(x.t1)));
+        const span = Math.max(1, t1 - t0);
+        const ticks = [];
+        for (let y = new Date(t0).getUTCFullYear() + 1; Date.UTC(y, 0, 1) < t1; y++) ticks.push([y, (Date.UTC(y, 0, 1) - t0) / span * 100]);
+        return { t0, t1, pos: ms => (toEpochMs(ms) - t0) / span * 100, ticks };
+    },
+
+    _axisRow(ax) {
+        const d = ms => new Date(ms).toISOString().slice(0, 7);
+        return `<div class="ui-axis"><span>${d(ax.t0)}</span>${ax.ticks.map(([y, p]) => `<span style="left:${p}%">${y}</span>`).join('')}<span class="r">${d(ax.t1)}</span></div>`;
+    },
+
+    /** A: one lane per family on a shared date axis; bar = first to last holder, dots = holder files. */
+    swimCard(rows) {
+        if (!rows.length) return `${FnCards.head('fa-solid fa-timeline', 'Families over time')}<div class="ui-empty">No dated family holds it.</div>`;
+        const fams = this._fams(rows), ax = this._axis(fams);
+        const lanes = fams.map(x => {
+            const l = ax.pos(x.first), w = Math.max(0.5, ax.pos(x.last) - l);
+            return `<div class="ui-lane-row"><span class="ui-lane-name" title="${escapeAttr(x.name || '')}"><i class="fa-solid fa-circle" style="color:${x.c}"></i> ${this._famName(x)}</span>
+                <div class="ui-lane" style="--c:${x.c}"><b style="left:${l}%; width:${w}%"></b>${x.held.map(t => `<i style="left:${ax.pos(t)}%"></i>`).join('')}</div>
+                <span class="ui-lane-n">${x.holders}/${x.files}</span></div>`;
+        }).join('');
+        return `${FnCards.head('fa-solid fa-timeline', 'Families over time', fams.length)}<div class="ui-lanes">${lanes}${this._axisRow(ax)}</div>`;
+    },
+
+    /** B: cumulative files holding the function over time, one stacked band per family. */
+    birthCard(rows) {
+        if (!rows.length) return `${FnCards.head('fa-solid fa-chart-area', 'Files holding it')}<div class="ui-empty">No dated family holds it.</div>`;
+        const fams = this._fams(rows), ax = this._axis(fams), N = 60;
+        const at = fams.map(x => { const h = x.held.map(toEpochMs).sort((a, b) => a - b), k = x.held.length ? x.holders / x.held.length : 1; let p = 0; return Array.from({ length: N + 1 }, (_, i) => { const t = ax.t0 + (ax.t1 - ax.t0) * i / N; while (p < h.length && h[p] <= t) p++; return p * k; }); });
+        const tot = Array.from({ length: N + 1 }, (_, i) => at.reduce((s, a) => s + a[i], 0)), max = Math.max(1, ...tot);
+        let base = Array(N + 1).fill(0);
+        const bands = fams.map((x, f) => {
+            const top = base.map((b, i) => b + at[f][i]);
+            const pts = [...top.map((v, i) => `${(i / N * 100).toFixed(2)},${(100 - v / max * 100).toFixed(2)}`), ...base.map((v, i) => `${((N - i) / N * 100).toFixed(2)},${(100 - base[N - i] / max * 100).toFixed(2)}`)];
+            base = top;
+            return `<polygon points="${pts.join(' ')}" fill="${x.c}" opacity="0.85"><title>${escapeAttr(x.name || x.bin_cluster_id)}</title></polygon>`;
+        }).join('');
+        return `${FnCards.head('fa-solid fa-chart-area', 'Files holding it', Math.round(max))}<svg viewBox="0 0 100 100" preserveAspectRatio="none" class="ui-area">${bands}</svg>${this._axisRow(ax)}`;
+    },
+
+    /** Compact list of the families: trend icon, name, strip, count. Detail in the tooltip. */
     emergingCard(rows) {
         const day = ms => ms ? new Date(toEpochMs(ms)).toISOString().slice(0, 10) : '---';
         const T = { emerging: ['fa-arrow-trend-up', 'var(--ok)', 0], gone: ['fa-arrow-trend-down', 'var(--danger)', 1], stable: ['fa-equals', 'var(--dim)', 2] };
@@ -1330,12 +1390,11 @@ window.ClusterDetailView = {
             stable: `Held from ${day(x.first)} to ${day(x.last)}`,
         })[x.verdict];
         const shown = rows.filter(x => x.verdict in T).sort((a, b) => T[a.verdict][2] - T[b.verdict][2]).slice(0, 8);
-        const body = shown.length ? shown.map(x => `<div class="ui-row" style="gap:8px; padding:4px 0; align-items:center;" title="${escapeAttr(tip(x))}">
-            <i class="fa-solid ${T[x.verdict][0]}" style="color:${T[x.verdict][1]}; width:14px; text-align:center;"></i>
-            <span style="flex:0 1 40%; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${x.cluster_uuid ? `<a href="${escapeAttr(this.clusterHref(x.cluster_uuid))}">${escapeHtml(x.name || UI.shortId(x.cluster_uuid))}</a>` : escapeHtml(x.bin_cluster_id)}</span>
-            <span class="ui-strip" style="flex:1; margin:0;">${(x.strip || []).map(v => `<i style="opacity:${(0.12 + 0.88 * v).toFixed(2)}"></i>`).join('')}</span>
-            <span class="dim" style="font-size:0.7rem;">${x.holders}/${x.files}</span></div>`).join('') : '<div class="ui-empty">No dated family holds it.</div>';
-        return `${FnCards.head('fa-solid fa-diagram-project', 'Families')}${body}`;
+        const body = shown.length ? `<div class="ui-lanes">${shown.map(x => `<div class="ui-lane-row" title="${escapeAttr(tip(x))}">
+            <span class="ui-lane-name"><i class="fa-solid ${T[x.verdict][0]}" style="color:${T[x.verdict][1]}"></i> ${this._famName(x)}</span>
+            <span class="ui-strip">${(x.strip || []).map(v => `<i style="opacity:${(0.12 + 0.88 * v).toFixed(2)}"></i>`).join('')}</span>
+            <span class="ui-lane-n">${x.holders}/${x.files}</span></div>`).join('')}</div>` : '<div class="ui-empty">No dated family holds it.</div>';
+        return `${FnCards.head('fa-solid fa-diagram-project', 'Families', shown.length)}${body}`;
     },
 
     memberCols() { return this.isBinary ? 5 : 4; },

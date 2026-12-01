@@ -81,6 +81,21 @@ button.ui-chip[aria-pressed=true] { color: var(--c); border-color: var(--c); bac
 /* ── Strip: one cell per bucket, opacity = share (files in date order holding something) ── */
 .ui-strip { display: flex; gap: 1px; height: 12px; margin: 4px 0; }
 .ui-strip > i { flex: 1; min-width: 2px; background: var(--accent); border-radius: 1px; }
+/* ── Lanes: name | track | count rows on a shared axis; strip inside a lane row is a sparkline ── */
+.ui-lanes { padding: 6px 12px 10px; font-size: 0.72rem; }
+.ui-lane-row { display: grid; grid-template-columns: minmax(80px, 30%) 1fr 34px; gap: 8px; align-items: center; padding: 3px 0; }
+.ui-lane-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-lane-name > i { font-size: 0.6rem; margin-right: 4px; }
+.ui-lane-n { color: var(--dim); font-size: 0.68rem; }
+.ui-lane { position: relative; height: 14px; }
+.ui-lane > b { position: absolute; top: 6px; height: 2px; background: var(--c); opacity: .45; }
+.ui-lane > i { position: absolute; top: 3px; width: 2px; height: 8px; background: var(--c); }
+.ui-axis { position: relative; height: 14px; margin: 4px 42px 0 calc(30% + 8px); font-size: 0.64rem; color: var(--dim); border-top: 1px solid var(--border); }
+.ui-axis > span { position: absolute; top: 2px; transform: translateX(-50%); }
+.ui-axis > span:first-child { left: 0; transform: none; }
+.ui-axis > span.r { right: 0; transform: none; }
+.ui-area { display: block; width: calc(100% - 24px); height: 150px; margin: 8px 12px 0; }
+.ui-area + .ui-axis { margin: 4px 12px 10px; }
 /* ── TLP: a square chip tinted in app colours ── */
 .ui-tlp {
     --c: var(--dim); display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: var(--radius-sm); flex: none;

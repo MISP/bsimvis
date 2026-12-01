@@ -125,6 +125,9 @@ def emergence(dates, holders, born=0.25, adopt=0.5, gone=0.25, bins=24):
         since_last=sum(1 for d, _ in dated if d > last),
     )
     k = min(bins, len(dated))
+    step = max(1, len(held) // 300)
+    out["held"] = held[::step]
+    out["t0"], out["t1"] = dated[0][0], dated[-1][0]
     out["strip"] = [
         round(
             sum(

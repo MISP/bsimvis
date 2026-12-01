@@ -832,7 +832,8 @@ window.ClusterDetailView = {
             <div style="display:grid; grid-template-columns:minmax(0, 1.5fr) minmax(0, 1fr); gap:12px; margin-top:12px; align-items:start;">
                 <div class="ui-panel" id="cl-ov-swim">${FnCards.head('fa-solid fa-code-branch', 'Branch divergence')}<div class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i></div></div>
                 <div class="ui-panel" id="cl-ov-birth">${FnCards.head('fa-solid fa-chart-area', 'Files holding it')}<div class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i></div></div>
-            </div>`;
+            </div>
+            <div class="ui-panel" id="cl-ov-over" style="margin-top:12px;">${FnCards.head('fa-solid fa-timeline', 'Families over time')}<div class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i></div></div>`;
         const code = document.getElementById('cl-ov-code');
         if (window.applyLocks) window.applyLocks(code);
         code.onclick = e => {
@@ -1327,12 +1328,13 @@ window.ClusterDetailView = {
     loadFamilies() {
         const q = this._fam, tok = this._famTok = (this._famTok || 0) + 1;
         const set = (id, html) => { const x = document.getElementById(id); if (x) x.innerHTML = html; };
-        ['cl-ov-swim', 'cl-ov-birth', 'cl-ov-emerging'].forEach(id => set(id, '<div class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i></div>'));
+        ['cl-ov-swim', 'cl-ov-over', 'cl-ov-birth', 'cl-ov-emerging'].forEach(id => set(id, '<div class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i></div>'));
         fetch(`/api/function/emerging?${new URLSearchParams(q)}`).then(r => r.ok ? r.json() : null).then(d => {
             if (!d || tok !== this._famTok || !document.getElementById('cl-ov-swim')) return;
             const fams = this._famRows = (d.clusters || []).filter(x => x.held && x.held.length);
             set('cl-ov-emerging', this.emergingCard(d.clusters || [], d));
-            set('cl-ov-swim', d.split ? this.splitCard(d.split) : this.swimCard(d.clusters || []));
+            set('cl-ov-swim', d.split ? this.splitCard(d.split) : `${FnCards.head('fa-solid fa-code-branch', 'Branch divergence')}<div class="ui-empty">No sibling clusters to compare</div>`);
+            set('cl-ov-over', this.swimCard(d.clusters || []));
             set('cl-ov-birth', this.birthCard(fams));
         }).catch(console.error);
     },

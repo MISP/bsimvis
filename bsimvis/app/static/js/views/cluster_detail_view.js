@@ -1389,12 +1389,15 @@ window.ClusterDetailView = {
         return `${FnCards.head('fa-solid fa-timeline', 'Families over time', fams.length < rows.length ? `${fams.length} of ${rows.length}` : fams.length, '<span class="dim" style="font-size:0.68rem;"><i class="fa-solid fa-square" style="opacity:.25"></i> family &nbsp;<i class="fa-solid fa-square"></i> function &nbsp;<i class="fa-solid fa-bars-staggered" style="opacity:.5"></i> without it</span> ' + this._levelSeg())}<div class="ui-lanes"><div class="ui-lane-cols">${cols}</div>${lanes}${this._axisRow(ax)}</div>`;
     },
 
-    /** B: cumulative files holding the function over time, one stacked band per family. */
-    birthCard(rows) {
-        if (!rows.length) return `${FnCards.head('fa-solid fa-chart-area', 'Files holding it')}<div class="ui-empty">No dated family holds it.</div>`;
-        const fams = this._fams(rows).sort((a, b) => a.first - b.first), ax = this._axis(fams), N = 60;
-        const at = fams.map(x => { const h = x.held.map(toEpochMs).sort((a, b) => a - b), k = x.held.length ? x.holders / x.held.length : 1; let p = 0; return Array.from({ length: N + 1 }, (_, i) => { const t = ax.t0 + (ax.t1 - ax.t0) * i / N; while (p < h.length && h[p] <= t) p++; return p * k; }); });
-        const tot = Array.from({ length: N + 1 }, (_, i) => at.reduce((s, a) => s + a[i], 0)), max = Math.max(1, ...tot);
+    /** Stacked cumulative area, one band per family: `dates(x)` sampled dates standing for `total(x)` files, on the shared axis. */
+    _stack(fams, ax, dates, total) {
+        const N = 60;
+        const at = fams.map(x => {
+            const h = dates(x).map(toEpochMs).sort((a, b) => a - b), k = h.length ? total(x) / h.length : 0;
+            let p = 0;
+            return Array.from({ length: N + 1 }, (_, i) => { const t = ax.t0 + (ax.t1 - ax.t0) * i / N; while (p < h.length && h[p] <= t) p++; return p * k; });
+        });
+        const max = Math.max(1, ...Array.from({ length: N + 1 }, (_, i) => at.reduce((s, a) => s + a[i], 0)));
         let base = Array(N + 1).fill(0);
         const bands = fams.map((x, f) => {
             const top = base.map((b, i) => b + at[f][i]);
@@ -1402,7 +1405,17 @@ window.ClusterDetailView = {
             base = top;
             return `<polygon points="${pts.join(' ')}" fill="${x.c}" opacity="0.85"><title>${escapeAttr(x.name || x.bin_cluster_id)}</title></polygon>`;
         }).join('');
-        return `${FnCards.head('fa-solid fa-chart-area', 'Files holding it', Math.round(max))}<svg viewBox="0 0 100 100" preserveAspectRatio="none" class="ui-area">${bands}</svg>${this._axisRow(ax)}`;
+        return { max: Math.round(max), svg: `<svg viewBox="0 0 100 100" preserveAspectRatio="none" class="ui-area">${bands}</svg>` };
+    },
+
+    /** B: files holding the function over time, and under it the families' whole growth, same colours and axis. */
+    birthCard(rows) {
+        if (!rows.length) return `${FnCards.head('fa-solid fa-chart-area', 'Files holding it')}<div class="ui-empty">No dated family holds it.</div>`;
+        const fams = this._fams(rows).sort((a, b) => a.first - b.first), ax = this._axis(fams);
+        const fn = this._stack(fams, ax, x => x.held, x => x.holders);
+        const all = this._stack(fams, ax, x => x.all || [], x => x.dated);
+        const lab = (icon, t, n) => `<div class="ui-lane-title"><i class="fa-solid ${icon}"></i> ${t} <b>${n}</b></div>`;
+        return `${FnCards.head('fa-solid fa-chart-area', 'Files holding it', fn.max)}${lab('fa-code', 'With the function', fn.max)}${fn.svg}${lab('fa-folder-tree', 'Whole clusters', all.max)}${all.svg}${this._axisRow(ax)}`;
     },
 
     /** Compact list of the families: trend icon, name, strip, count. Detail in the tooltip. */

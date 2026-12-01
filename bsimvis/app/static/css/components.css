@@ -78,6 +78,9 @@ button.ui-chip[aria-pressed=true] { color: var(--c); border-color: var(--c); bac
 .ui-chip.pending { --c: var(--token-register); }
 .ui-chip.role { --c: var(--info); }
 
+/* ── Strip: one cell per bucket, opacity = share (files in date order holding something) ── */
+.ui-strip { display: flex; gap: 1px; height: 12px; margin: 4px 0; }
+.ui-strip > i { flex: 1; min-width: 2px; background: var(--accent); border-radius: 1px; }
 /* ── TLP: a square chip tinted in app colours ── */
 .ui-tlp {
     --c: var(--dim); display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: var(--radius-sm); flex: none;

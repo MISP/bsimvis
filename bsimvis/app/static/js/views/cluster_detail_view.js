@@ -824,7 +824,7 @@ window.ClusterDetailView = {
                 <div class="ui-panel" id="cl-ov-code" title="${escapeAttr(`Most central function${cen ? `, centrality ${cen}` : ''}`)}">${FnCards.codePreview(rows, { id: 'cl-ov', title: `★ ${fnName(m) || 'medoid'}`, open: `Nav.openPath('${url}', event)`, openTitle: 'Open the function page', copy: "window.copyRichText && copyRichText(FnCards._rows['cl-ov'], this)" })}</div>
                 <div style="display:flex; flex-direction:column; gap:12px; min-width:0;">
                     <div class="ui-panel" id="cl-ov-timeline">${FnCards.head('fa-solid fa-clock-rotate-left', 'Cluster timeline')}<div class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i></div></div>
-                    <div class="ui-panel" id="cl-ov-emerging">${FnCards.head('fa-solid fa-seedling', 'Emerging in file clusters')}<div class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i></div></div>
+                    <div class="ui-panel" id="cl-ov-emerging">${FnCards.head('fa-solid fa-seedling', 'Where it shows up')}<div class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i></div></div>
                     <div class="ui-panel" id="cl-ov-tags">${FnCards.tags(m, c.medoid)}</div>
                     <div class="ui-panel" id="cl-ov-spread">${FnCards.spread([], c.medoid)}</div>
                 </div>
@@ -1320,18 +1320,23 @@ window.ClusterDetailView = {
         return d && !isNaN(d) ? d.toISOString().slice(0, 10) : '---';
     },
 
-    /** File clusters this function cluster is gaining or losing coverage in, by date (server `emergence`). */
+    /** File clusters holding this function cluster: when it first shows up there and how widely since (server `emergence`). */
     emergingCard(rows) {
-        const pct = v => v == null ? '---' : `${Math.round(v * 100)}%`;
         const day = ms => ms ? new Date(toEpochMs(ms)).toISOString().slice(0, 10) : '---';
-        const rank = { emerging: 0, fading: 1, stable: 2 };
+        const rank = { emerging: 0, gone: 1, stable: 2 };
         const shown = rows.filter(x => x.verdict in rank).sort((a, b) => rank[a.verdict] - rank[b.verdict]).slice(0, 8);
-        const body = shown.length ? `<table class="ui-table compact"><thead><tr><th>File cluster</th><th></th><th class="num" title="Share of the older half of the cluster's files holding it, then the newer half">Old to new</th><th class="num">First held</th></tr></thead><tbody>${shown.map(x => `<tr>
-            <td>${x.cluster_uuid ? `<a href="${escapeAttr(this.clusterHref(x.cluster_uuid))}">${escapeHtml(x.name || UI.shortId(x.cluster_uuid))}</a>` : escapeHtml(x.bin_cluster_id)}</td>
-            <td><span class="ui-chip ${x.verdict === 'emerging' ? 'ok' : ''}">${escapeHtml(x.verdict)}</span></td>
-            <td class="num">${pct(x.cov_old)} to ${pct(x.cov_recent)}</td>
-            <td class="num dim">${day(x.first)}</td></tr>`).join('')}</tbody></table>` : '<div class="ui-empty">No dated file cluster holds it.</div>';
-        return `${FnCards.head('fa-solid fa-seedling', 'Emerging in file clusters')}${body}`;
+        const strip = x => `<span class="ui-strip" title="Files of the cluster in date order, filled where they hold this function">${(x.strip || []).map(v => `<i style="opacity:${(0.12 + 0.88 * v).toFixed(2)}"></i>`).join('')}</span>`;
+        const why = x => ({
+            emerging: `New here: ${x.before} older files lack it, ${Math.round(x.share_after * 100)}% of the ${x.after} since ${day(x.first)} have it`,
+            gone: `Gone since ${day(x.last)}: ${x.since_last} newer files lack it`,
+            stable: `In ${x.holders} of ${x.files} files, ${day(x.first)} to ${day(x.last)}`,
+        })[x.verdict];
+        const body = shown.length ? shown.map(x => `<div class="fn-emerg" style="padding:6px 0;">
+            <div style="display:flex; gap:8px; align-items:center; justify-content:space-between;">
+                <span>${x.cluster_uuid ? `<a href="${escapeAttr(this.clusterHref(x.cluster_uuid))}">${escapeHtml(x.name || UI.shortId(x.cluster_uuid))}</a>` : escapeHtml(x.bin_cluster_id)}</span>
+                <span class="ui-chip ${x.verdict === 'emerging' ? 'ok' : x.verdict === 'gone' ? 'fail' : ''}">${escapeHtml(x.verdict)}</span></div>
+            ${strip(x)}<div class="dim">${escapeHtml(why(x))}</div></div>`).join('') : '<div class="ui-empty">No dated file cluster holds it.</div>';
+        return `${FnCards.head('fa-solid fa-seedling', 'Where it shows up')}${body}`;
     },
 
     memberCols() { return this.isBinary ? 5 : 4; },

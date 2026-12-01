@@ -95,35 +95,52 @@ def get_function_context():
     return out
 
 
-def emergence(dates, holders, min_cov=0.3, delta=0.25):
-    """Is a function cluster growing in a file cluster?
+def emergence(dates, holders, born=0.25, adopt=0.5, gone=0.25, bins=24):
+    """When a function cluster shows up in a file cluster, and how widely since.
 
     dates: {file: ms or None} for every file of the file cluster; holders: files
-    holding a member of the function cluster. The dated files are split at the
-    median date; coverage is the share of each half that holds the function.
+    holding a member of the function cluster. Dated files in date order:
+    - `first` / `last`: dates of the first / last holder;
+    - `before`: files older than the first holder; `after`: first holder onwards,
+      `share_after` the share of those holding it;
+    - `since_last`: files newer than the last holder (none hold it);
+    - `strip`: share of holders per date bucket, to draw the cluster's files in time.
     """
     dated = sorted((d, f) for f, d in dates.items() if d)
     held = [d for d, f in dated if f in holders]
-    out = {
-        "files": len(dates),
-        "dated": len(dated),
-        "holders": sum(1 for f in dates if f in holders),
-        "first": held[0] if held else None,
-    }
-    out["cov"] = out["holders"] / len(dates) if dates else 0
+    n = sum(1 for f in dates if f in holders)
+    out = {"files": len(dates), "dated": len(dated), "holders": n}
+    if not n:
+        return {**out, "verdict": "none"}
     if len(dated) < 4 or not held:
-        return {**out, "verdict": "none" if not out["holders"] else "unknown"}
-    half = len(dated) // 2
-    old, new = dated[:half], dated[half:]
-    out["cov_old"] = sum(f in holders for _, f in old) / len(old)
-    out["cov_recent"] = sum(f in holders for _, f in new) / len(new)
-    gain = out["cov_recent"] - out["cov_old"]
-    out["gain"] = gain
-    # ponytail: median split; buckets by date if a long tail hides a late burst
-    if gain >= delta and out["cov_recent"] >= min_cov:
+        return {**out, "verdict": "unknown"}
+    first, last = held[0], held[-1]
+    after = [f for d, f in dated if d >= first]
+    out.update(
+        first=first,
+        last=last,
+        before=len(dated) - len(after),
+        after=len(after),
+        share_after=sum(f in holders for f in after) / len(after),
+        since_last=sum(1 for d, _ in dated if d > last),
+    )
+    k = min(bins, len(dated))
+    out["strip"] = [
+        round(
+            sum(
+                f in holders
+                for _, f in dated[i * len(dated) // k : (i + 1) * len(dated) // k]
+            )
+            / max(1, (i + 1) * len(dated) // k - i * len(dated) // k),
+            2,
+        )
+        for i in range(k)
+    ]
+    # ponytail: counts files, not time; a burst of one day weighs as many files
+    if out["before"] / len(dated) >= born and out["share_after"] >= adopt:
         out["verdict"] = "emerging"
-    elif gain <= -delta:
-        out["verdict"] = "fading"
+    elif out["since_last"] / len(dated) >= gone:
+        out["verdict"] = "gone"
     else:
         out["verdict"] = "stable"
     return out
@@ -149,7 +166,9 @@ def get_emerging():
     if not cid:
         return {"error": "cluster_id is required"}, 400
     algo = resolve_collection_algo(collection, request.args.get("algo"))
-    bin_algo = request.args.get("bin_algo", algo)
+    from bsimvis.app.routes.bin_cluster import bin_cluster_algo
+
+    bin_algo = bin_cluster_algo(collection, request.args.get("algo"))
     r = get_redis()
     holders = {
         f"{c}:file:{m}"
@@ -189,7 +208,7 @@ def get_emerging():
                 **emergence(dates, holders),
             }
         )
-    rows.sort(key=lambda x: (x["verdict"] != "emerging", -x.get("gain", 0)))
+    rows.sort(key=lambda x: (x["verdict"] != "emerging", -x.get("share_after", 0)))
     return {"cluster_id": cid, "holders": len(holders), "clusters": rows[:50]}
 
 
@@ -253,8 +272,8 @@ if __name__ == "__main__":
     assert _file_of("p:x:func:m:0x10") == ("p:x", "m")
     dates = {f"f{i}": t0 + i * day for i in range(10)}
     e = emergence(dates, {"f6", "f7", "f8", "f9"})
-    assert e["verdict"] == "emerging" and e["cov_old"] == 0, e
-    assert emergence(dates, {"f0", "f1", "f2"})["verdict"] == "fading"
+    assert e["verdict"] == "emerging" and e["before"] == 6 and e["share_after"] == 1, e
+    assert emergence(dates, {"f0", "f1", "f2"})["verdict"] == "gone"
     assert emergence(dates, set(dates))["verdict"] == "stable"
     assert emergence(dates, set())["verdict"] == "none"
     assert emergence({"a": t0}, {"a"})["verdict"] == "unknown"

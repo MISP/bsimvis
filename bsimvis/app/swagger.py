@@ -1758,7 +1758,6 @@ class FunctionEmerging(Resource):
             "cluster_id": "Function cluster",
             "bin_cluster_id": "One file cluster (default: every one holding the function cluster)",
             "algo": "Function cluster algorithm",
-            "bin_algo": "File cluster algorithm (default: algo)",
         }
     )
     def get(self):

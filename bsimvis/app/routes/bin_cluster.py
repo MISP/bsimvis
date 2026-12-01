@@ -947,6 +947,10 @@ def list_bin_clusters():
                     "user_tags": member_meta_map.get(mid, {}).get("user_tags", []),
                     "filetype": member_meta_map.get(mid, {}).get("filetype", []),
                     "centrality": centrality.get(mid),
+                    **{
+                        k: member_meta_map.get(mid, {}).get(k)
+                        for k in ("entry_date", "first_seen", "last_seen")
+                    },
                 }
                 for mid in mids
             ]

@@ -1738,6 +1738,16 @@ class FunctionContext(Resource):
         return get_function_context()
 
 
+@ns_function.route("/file_dates")
+class FunctionFileDates(Resource):
+    @ns_function.doc(params={"collection": "Collection name", "md5s": "Comma-separated file MD5s"})
+    def get(self):
+        """First-seen (else upload) date per file, read-only."""
+        from bsimvis.app.routes.function_context import get_file_dates
+
+        return get_file_dates()
+
+
 @ns_function.route("/call_graph")
 class FunctionCallGraph(Resource):
     @ns_function.doc(params={"id": "Function ID (idx:col:func:md5:addr)"})

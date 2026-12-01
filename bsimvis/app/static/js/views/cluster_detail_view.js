@@ -287,11 +287,12 @@ window.ClusterDetailView = {
                 <div id="cluster-tab-members" class="cluster-tab" hidden>
                     <div id="cluster-table-scroll">
                         <table id="cluster-members-table" class="ui-table ui-treetable compact${this.isBinary ? ' is-bin' : ''}">
-                            <colgroup><col class="c-name"><col class="c-md5"><col>${this.isBinary ? '<col class="c-cen">' : ''}<col class="c-act"></colgroup>
+                            <colgroup><col class="c-name"><col class="c-md5"><col><col>${this.isBinary ? '<col class="c-cen">' : ''}<col class="c-act"></colgroup>
                             <thead><tr>
                                 <th>${this.isBinary ? 'File Name' : 'Function'}</th>
                                 <th>MD5</th>
                                 <th>${this.isBinary ? 'Arch' : 'File Name'}</th>
+                                <th title="First seen, else uploaded">Date</th>
                                 ${this.isBinary ? `<th class="num" id="cluster-centrality-th" onclick="ClusterDetailView.toggleCentralitySort()" title="Mean similarity to the other files of this cluster">Centrality</th>` : ''}
                             <th class="act"></th>
                             </tr></thead>
@@ -1223,7 +1224,8 @@ window.ClusterDetailView = {
                         name: m.file_name || m.name,
                         file_md5: m.md5 || m.file_md5,
                         language_id: m.language_id,
-                        bin: m.file_name || m.name
+                        bin: m.file_name || m.name,
+                        first_seen: m.first_seen, entry_date: m.entry_date
                     };
                 } else {
                     return {
@@ -1239,6 +1241,13 @@ window.ClusterDetailView = {
                 }
             });
 
+            if (!this.isBinary) {
+                const md5s = [...new Set(members.map(m => m.file_md5).filter(Boolean))].join(',');
+                try {
+                    const d = await (await fetch(`/api/function/file_dates?collection=${encodeURIComponent(this.collection || '')}&md5s=${md5s}`)).json();
+                    this._fileDates = d.dates || {};
+                } catch (e) { this._fileDates = {}; }
+            }
             const rows = [];
             this.memberRows(rows, members, 0);
             UI.TreeTable.fill(tbody, rows, this.memberCols() + 1, { act: true });
@@ -1300,7 +1309,14 @@ window.ClusterDetailView = {
         if (hidden > 0) rows.push({ id: String(c.cluster_id), depth: at, kind: 'more', label: `+ ${hidden} more groups…` });
     },
 
-    memberCols() { return this.isBinary ? 4 : 3; },
+    /** A member's date: first seen, else uploaded; function members get it from `_fileDates` (md5 -> ms). */
+    memberDate(m) {
+        const v = [].concat(m.first_seen || []).filter(Boolean)[0] || m.entry_date || (this._fileDates || {})[m.file_md5];
+        const d = v && new Date(toEpochMs(v));
+        return d && !isNaN(d) ? d.toISOString().slice(0, 10) : '---';
+    },
+
+    memberCols() { return this.isBinary ? 5 : 4; },
 
     /** Direct Members opens by default, so the tab shows files before any click. */
     bindTree(tbody) {
@@ -1356,8 +1372,8 @@ window.ClusterDetailView = {
 
             rows.push({
                 id: rowId, depth, kind: 'leaf', label: c1, attrs: { 'data-id': rowId },
-                cells: this.isBinary ? [c2, c3, m.centrality == null ? '---' : escapeHtml(Number(m.centrality).toFixed(3))] : [c2, c3],
-                cellCls: this.isBinary ? ['', '', 'num dim'] : [],
+                cells: this.isBinary ? [c2, c3, this.memberDate(m), m.centrality == null ? '---' : escapeHtml(Number(m.centrality).toFixed(3))] : [c2, c3, this.memberDate(m)],
+                cellCls: this.isBinary ? ['', '', 'dim', 'num dim'] : ['', '', 'dim'],
             });
         });
     }

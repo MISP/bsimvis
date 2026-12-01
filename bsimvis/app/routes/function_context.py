@@ -94,6 +94,23 @@ def get_function_context():
     return out
 
 
+def get_file_dates():
+    """md5 -> first_seen, else entry_date (ms), for the member tables of a function cluster."""
+    collection = request.args.get("collection", "main")
+    md5s = [m for m in request.args.get("md5s", "").split(",") if m][:1000]
+    r = get_redis()
+    pipe = r.pipeline(transaction=False)
+    for md5 in md5s:
+        pipe.get(f"{collection}:file:{md5}:meta")
+    out = {}
+    for md5, raw in zip(md5s, pipe.execute()):
+        m = json.loads(raw) if raw else {}
+        seen = [x for x in [m.get("first_seen")] if x]
+        seen = [y for x in seen for y in (x if isinstance(x, list) else [x])]
+        out[md5] = (seen[0] if seen else None) or m.get("entry_date")
+    return {"dates": out}
+
+
 if __name__ == "__main__":
 
     class FakeRedis:

@@ -851,7 +851,7 @@ window.ClusterDetailView = {
         fetch(`/api/function/emerging?${new URLSearchParams({ collection: f.collection, cluster_id: c.cluster_id })}`).then(r => r.ok ? r.json() : null).then(d => {
             if (!live() || !d) return;
             const fams = (d.clusters || []).filter(x => x.held && x.held.length);
-            set('cl-ov-emerging', this.emergingCard(d.clusters || []));
+            set('cl-ov-emerging', this.emergingCard(d.clusters || [], d));
             set('cl-ov-swim', this.swimCard(fams));
             set('cl-ov-birth', this.birthCard(fams));
         }).catch(console.error);
@@ -1330,7 +1330,7 @@ window.ClusterDetailView = {
 
     /** Families that hold this function cluster, by first date held; each gets a hue. */
     _fams(rows) {
-        return [...rows].sort((a, b) => a.first - b.first).slice(0, 12).map((x, i) => ({ ...x, c: `hsl(${(i * 137.5) % 360} 55% 55%)` }));
+        return [...rows].sort((a, b) => a.first - b.first).slice(0, 40).map((x, i) => ({ ...x, c: `hsl(${(i * 137.5) % 360} 55% 55%)` }));
     },
 
     _famName(x) {
@@ -1370,7 +1370,7 @@ window.ClusterDetailView = {
                 <div class="ui-lane" style="--c:${x.c}" title="${escapeAttr(tip)}"><u style="left:${fl}%; width:${fw}%"></u>${tail > 0.5 ? `<s style="left:${l + w}%; width:${tail}%"></s>` : ''}<b style="left:${l}%; width:${w}%"></b>${x.held.map(t => `<i style="left:${ax.pos(t)}%"></i>`).join('')}</div>
                 <span class="ui-lane-n">${x.holders}/${x.files}</span></div>`;
         }).join('');
-        return `${FnCards.head('fa-solid fa-timeline', 'Families over time', fams.length, '<span class="dim" style="font-size:0.68rem;"><i class="fa-solid fa-square" style="opacity:.25"></i> family &nbsp;<i class="fa-solid fa-square"></i> function &nbsp;<i class="fa-solid fa-bars-staggered" style="opacity:.5"></i> without it</span>')}<div class="ui-lanes"><div class="ui-lane-cols">${cols}</div>${lanes}${this._axisRow(ax)}</div>`;
+        return `${FnCards.head('fa-solid fa-timeline', 'Families over time', fams.length < rows.length ? `${fams.length} of ${rows.length}` : fams.length, '<span class="dim" style="font-size:0.68rem;"><i class="fa-solid fa-square" style="opacity:.25"></i> family &nbsp;<i class="fa-solid fa-square"></i> function &nbsp;<i class="fa-solid fa-bars-staggered" style="opacity:.5"></i> without it</span>')}<div class="ui-lanes"><div class="ui-lane-cols">${cols}</div>${lanes}${this._axisRow(ax)}</div>`;
     },
 
     /** B: cumulative files holding the function over time, one stacked band per family. */
@@ -1390,20 +1390,23 @@ window.ClusterDetailView = {
     },
 
     /** Compact list of the families: trend icon, name, strip, count. Detail in the tooltip. */
-    emergingCard(rows) {
+    emergingCard(rows, d = {}) {
         const day = ms => ms ? new Date(toEpochMs(ms)).toISOString().slice(0, 10) : '---';
-        const T = { emerging: ['fa-arrow-trend-up', 'var(--ok)', 0], gone: ['fa-arrow-trend-down', 'var(--danger)', 1], stable: ['fa-equals', 'var(--dim)', 2] };
+        const T = { emerging: ['fa-arrow-trend-up', 'var(--ok)', 0], gone: ['fa-arrow-trend-down', 'var(--danger)', 1], stable: ['fa-equals', 'var(--dim)', 2], unknown: ['fa-question', 'var(--dim)', 3], undated: ['fa-calendar-xmark', 'var(--dim)', 4] };
         const tip = x => ({
             emerging: `Emerging: first held ${day(x.first)}, ${Math.round(x.share_after * 100)}% of the ${x.after} files since; ${x.before} older files lack it`,
             gone: `Gone: last held ${day(x.last)}, ${x.since_last} newer files lack it`,
             stable: `Held from ${day(x.first)} to ${day(x.last)}`,
+            unknown: `Too few dated files to tell (${x.dated} dated of ${x.files})`,
+            undated: `No dated file in this family (${x.holders} of ${x.files} hold it)`,
         })[x.verdict];
-        const shown = rows.filter(x => x.verdict in T).sort((a, b) => T[a.verdict][2] - T[b.verdict][2]).slice(0, 8);
+        const shown = rows.filter(x => x.verdict in T).sort((a, b) => T[a.verdict][2] - T[b.verdict][2]).slice(0, 10);
         const body = shown.length ? `<div class="ui-lanes">${shown.map(x => `<div class="ui-lane-row" title="${escapeAttr(tip(x))}">
             <span class="ui-lane-name"><i class="fa-solid ${T[x.verdict][0]}" style="color:${T[x.verdict][1]}"></i> ${this._famName(x)}</span>
             <span class="ui-strip">${(x.strip || []).map(v => `<i style="opacity:${(0.12 + 0.88 * v).toFixed(2)}"></i>`).join('')}</span>
-            <span class="ui-lane-n">${x.holders}/${x.files}</span></div>`).join('')}</div>` : '<div class="ui-empty">No dated family holds it.</div>';
-        return `${FnCards.head('fa-solid fa-diagram-project', 'Families', shown.length)}${body}`;
+            <span class="ui-lane-n">${x.holders}/${x.files}</span></div>`).join('')}${rows.length > shown.length ? `<div class="dim" style="padding:3px 0;">+${rows.length - shown.length} more</div>` : ''}</div>` : '<div class="ui-empty">No family holds it.</div>';
+        const end = d.holders ? `<span class="dim" style="font-size:0.68rem;" title="Files holding this function that sit in a family">${d.in_family}/${d.holders} files</span>` : '';
+        return `${FnCards.head('fa-solid fa-diagram-project', 'Families', rows.length, end)}${body}`;
     },
 
     memberCols() { return this.isBinary ? 5 : 4; },

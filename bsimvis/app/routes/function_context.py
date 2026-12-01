@@ -112,8 +112,8 @@ def emergence(dates, holders, born=0.25, adopt=0.5, gone=0.25, bins=24):
     out = {"files": len(dates), "dated": len(dated), "holders": n}
     if not n:
         return {**out, "verdict": "none"}
-    if len(dated) < 4 or not held:
-        return {**out, "verdict": "unknown"}
+    if not held:
+        return {**out, "verdict": "undated"}
     first, last = held[0], held[-1]
     after = [f for d, f in dated if d >= first]
     out.update(
@@ -140,7 +140,9 @@ def emergence(dates, holders, born=0.25, adopt=0.5, gone=0.25, bins=24):
         for i in range(k)
     ]
     # ponytail: counts files, not time; a burst of one day weighs as many files
-    if out["before"] / len(dated) >= born and out["share_after"] >= adopt:
+    if len(dated) < 4:
+        out["verdict"] = "unknown"
+    elif out["before"] / len(dated) >= born and out["share_after"] >= adopt:
         out["verdict"] = "emerging"
     elif out["since_last"] / len(dated) >= gone:
         out["verdict"] = "gone"
@@ -158,12 +160,15 @@ def _first_date(meta):
     return None
 
 
-MAX_CLUSTERS = 300  # file clusters tried per function cluster
-MAX_FILES = 5000
+MAX_FILES = 5000  # files read per family; a bigger family is sampled
 
 
 def get_emerging():
-    """Function cluster `cluster_id` against file clusters: one (`bin_cluster_id`) or the top ones."""
+    """Every file cluster (family) holding function cluster `cluster_id`.
+
+    A holder file belongs to the family that holds it directly (`direct_members`),
+    so a file counts once and nested parents are not repeated.
+    """
     collection = request.args.get("collection", "main")
     cid = request.args.get("cluster_id", "").strip()
     if not cid:
@@ -180,18 +185,16 @@ def get_emerging():
             for x in r.smembers(f"{collection}:cluster:{algo}:{cid}:members")
         }
     }
-    wanted = request.args.get("bin_cluster_id", "").strip()
-    cids = (
-        [wanted]
-        if wanted
-        else sorted(
-            _s(x) for x in r.smembers(f"{collection}:bin_cluster:list:{bin_algo}")
-        )[:MAX_CLUSTERS]
-    )
-    rows = []
-    for bc in cids:
-        key = f"{collection}:bin_cluster:{bin_algo}:{bc}:members"
-        files = [_s(x) for x in r.srandmember(key, MAX_FILES)]
+    mine = sorted(h for h in holders if h.startswith(f"{collection}:file:"))
+    pipe = r.pipeline(transaction=False)
+    for h in mine:
+        pipe.smembers(f"{h}:bin_clusters:{bin_algo}")
+    cands = {_s(c) for got in pipe.execute() for c in got}
+    rows, placed = [], set()
+    for bc in sorted(cands):
+        base = f"{collection}:bin_cluster:{bin_algo}:{bc}"
+        files = [_s(x) for x in r.srandmember(f"{base}:direct_members", MAX_FILES)]
+        files = [f if ":file:" in f else f"{collection}:file:{f}" for f in files]
         if not holders & set(files):
             continue
         pipe = r.pipeline(transaction=False)
@@ -201,8 +204,9 @@ def get_emerging():
             f: _first_date(json.loads(raw) if raw else {})
             for f, raw in zip(files, pipe.execute())
         }
-        raw = r.get(f"{collection}:bin_cluster:{bin_algo}:{bc}:meta")
+        raw = r.get(f"{base}:meta")
         meta = json.loads(raw) if raw else {}
+        placed |= holders & set(files)
         rows.append(
             {
                 "bin_cluster_id": bc,
@@ -211,8 +215,13 @@ def get_emerging():
                 **emergence(dates, holders),
             }
         )
-    rows.sort(key=lambda x: (x["verdict"] != "emerging", -x.get("share_after", 0)))
-    return {"cluster_id": cid, "holders": len(holders), "clusters": rows[:50]}
+    rows.sort(key=lambda x: (x.get("first") or float("inf"), x["bin_cluster_id"]))
+    return {
+        "cluster_id": cid,
+        "holders": len(holders),
+        "in_family": len(placed),
+        "clusters": rows,
+    }
 
 
 def get_file_dates():
@@ -280,4 +289,5 @@ if __name__ == "__main__":
     assert emergence(dates, set(dates))["verdict"] == "stable"
     assert emergence(dates, set())["verdict"] == "none"
     assert emergence({"a": t0}, {"a"})["verdict"] == "unknown"
+    assert emergence({"a": None}, {"a"})["verdict"] == "undated"
     print("function_context self-check ok")

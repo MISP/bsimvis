@@ -1357,14 +1357,14 @@ window.ClusterDetailView = {
         const fams = this._fams(rows), ax = this._axis(fams);
         const lanes = fams.map(x => {
             const l = ax.pos(x.first), w = Math.max(0.5, ax.pos(x.last) - l);
-            const fl = ax.pos(x.t0), fw = Math.max(0.5, ax.pos(x.t1) - fl);
+            const fl = ax.pos(x.t0), fw = Math.max(0.5, ax.pos(x.t1) - fl), tail = ax.pos(x.t1) - (l + w);
             const d = ms => new Date(toEpochMs(ms)).toISOString().slice(0, 10);
             const tip = `Family ${d(x.t0)} to ${d(x.t1)} (${x.files} files)\nFunction ${d(x.first)} to ${d(x.last)} (${x.holders} files)`;
             return `<div class="ui-lane-row"><span class="ui-lane-name" title="${escapeAttr(x.name || '')}"><i class="fa-solid fa-circle" style="color:${x.c}"></i> ${this._famName(x)}</span>
-                <div class="ui-lane" style="--c:${x.c}" title="${escapeAttr(tip)}"><u style="left:${fl}%; width:${fw}%"></u><b style="left:${l}%; width:${w}%"></b>${x.held.map(t => `<i style="left:${ax.pos(t)}%"></i>`).join('')}</div>
+                <div class="ui-lane" style="--c:${x.c}" title="${escapeAttr(tip)}"><u style="left:${fl}%; width:${fw}%"></u>${tail > 0.5 ? `<s style="left:${l + w}%; width:${tail}%"></s>` : ''}<b style="left:${l}%; width:${w}%"></b></div>
                 <span class="ui-lane-n">${x.holders}/${x.files}</span></div>`;
         }).join('');
-        return `${FnCards.head('fa-solid fa-timeline', 'Families over time', fams.length, '<span class="dim" style="font-size:0.68rem;"><i class="fa-solid fa-square" style="opacity:.3"></i> family &nbsp;<i class="fa-solid fa-minus"></i> function</span>')}<div class="ui-lanes">${lanes}${this._axisRow(ax)}</div>`;
+        return `${FnCards.head('fa-solid fa-timeline', 'Families over time', fams.length, '<span class="dim" style="font-size:0.68rem;"><i class="fa-solid fa-square" style="opacity:.25"></i> family &nbsp;<i class="fa-solid fa-square"></i> function &nbsp;<i class="fa-solid fa-bars-staggered" style="opacity:.5"></i> without it</span>')}<div class="ui-lanes">${lanes}${this._axisRow(ax)}</div>`;
     },
 
     /** B: cumulative files holding the function over time, one stacked band per family. */

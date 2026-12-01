@@ -88,9 +88,9 @@ button.ui-chip[aria-pressed=true] { color: var(--c); border-color: var(--c); bac
 .ui-lane-name > i { font-size: 0.6rem; margin-right: 4px; }
 .ui-lane-n { color: var(--dim); font-size: 0.68rem; }
 .ui-lane { position: relative; height: 14px; }
-.ui-lane > u { position: absolute; top: 1px; height: 12px; background: color-mix(in srgb, var(--c) 16%, transparent); border: 1px solid color-mix(in srgb, var(--c) 35%, transparent); border-radius: 2px; text-decoration: none; }
-.ui-lane > b { position: absolute; top: 5px; height: 4px; background: var(--c); opacity: .6; border-radius: 1px; }
-.ui-lane > i { position: absolute; top: 3px; width: 2px; height: 8px; background: var(--c); }
+.ui-lane > u { position: absolute; top: 1px; height: 12px; background: color-mix(in srgb, var(--dim) 18%, transparent); border-radius: 2px; }
+.ui-lane > s { position: absolute; top: 1px; height: 12px; text-decoration: none; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--dim) 45%, transparent) 0 2px, transparent 2px 5px); border-radius: 2px; }
+.ui-lane > b { position: absolute; top: 1px; height: 12px; background: var(--c); border-radius: 2px; }
 .ui-axis { position: relative; height: 14px; margin: 4px 42px 0 calc(30% + 8px); font-size: 0.64rem; color: var(--dim); border-top: 1px solid var(--border); }
 .ui-axis > span { position: absolute; top: 2px; transform: translateX(-50%); }
 .ui-axis > span:first-child { left: 0; transform: none; }

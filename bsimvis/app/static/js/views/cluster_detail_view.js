@@ -1330,7 +1330,7 @@ window.ClusterDetailView = {
         ['cl-ov-swim', 'cl-ov-birth', 'cl-ov-emerging'].forEach(id => set(id, '<div class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i></div>'));
         fetch(`/api/function/emerging?${new URLSearchParams(q)}`).then(r => r.ok ? r.json() : null).then(d => {
             if (!d || tok !== this._famTok || !document.getElementById('cl-ov-swim')) return;
-            const fams = (d.clusters || []).filter(x => x.held && x.held.length);
+            const fams = this._famRows = (d.clusters || []).filter(x => x.held && x.held.length);
             set('cl-ov-emerging', this.emergingCard(d.clusters || [], d));
             set('cl-ov-swim', this.swimCard(fams));
             set('cl-ov-birth', this.birthCard(fams));
@@ -1355,7 +1355,10 @@ window.ClusterDetailView = {
 
     /** Date axis shared by the two charts: [t0, t1] over every family, and the % position of a date on it. */
     _axis(fams) {
-        const t0 = Math.min(...fams.map(x => toEpochMs(x.t0))), t1 = Math.max(...fams.map(x => toEpochMs(x.t1)));
+        return this._axisOf(Math.min(...fams.map(x => toEpochMs(x.t0))), Math.max(...fams.map(x => toEpochMs(x.t1))));
+    },
+
+    _axisOf(t0, t1) {
         const span = Math.max(1, t1 - t0);
         const ticks = [];
         for (let y = new Date(t0).getUTCFullYear() + 1; Date.UTC(y, 0, 1) < t1; y++) ticks.push([y, (Date.UTC(y, 0, 1) - t0) / span * 100]);
@@ -1408,14 +1411,69 @@ window.ClusterDetailView = {
         return { max: Math.round(max), svg: `<svg viewBox="0 0 100 100" preserveAspectRatio="none" class="ui-area">${bands}</svg>` };
     },
 
-    /** B: files holding the function over time, and under it the families' whole growth, same colours and axis. */
+    setBirthView(v) {
+        this._birthView = v;
+        const el = document.getElementById('cl-ov-birth');
+        if (el) el.innerHTML = this.birthCard(this._famRows || []);
+    },
+
+    /** Files of the shown families per month: with the function (`nf`) and all dated (`na`), from the sampled dates. */
+    _months(fams) {
+        const key = ms => { const d = new Date(toEpochMs(ms)); return d.getUTCFullYear() * 12 + d.getUTCMonth(); };
+        const all = fams.flatMap(x => [...x.held, ...(x.all || [])]).map(key);
+        const k0 = Math.min(...all), n = Math.max(...all) - k0 + 1;
+        const nf = Array(n).fill(0), na = Array(n).fill(0);
+        fams.forEach(x => {
+            const a = x.all || [], sf = x.held.length ? x.holders / x.held.length : 0, sa = a.length ? x.dated / a.length : 0;
+            x.held.forEach(t => { nf[key(t) - k0] += sf; });
+            a.forEach(t => { na[key(t) - k0] += sa; });
+        });
+        nf.forEach((v, i) => { nf[i] = Math.min(v, na[i] || v); });
+        const start = k => Date.UTC(Math.floor(k / 12), k % 12, 1);
+        return { n, nf, na, start: i => start(k0 + i), name: i => new Date(start(k0 + i)).toISOString().slice(0, 7), ax: this._axisOf(start(k0), start(k0 + n)) };
+    },
+
+    /** Share: cumulative share of the shown families' files that hold the function, over their size (grey area). */
+    _shareView(m) {
+        const cf = [], ca = [];
+        m.nf.forEach((v, i) => { cf.push((cf[i - 1] || 0) + v); ca.push((ca[i - 1] || 0) + m.na[i]); });
+        const i0 = cf.findIndex(v => v > 0.5), max = Math.max(1, ...ca), X = i => (m.ax.pos(m.start(i)) + m.ax.pos(m.start(i + 1))) / 2;
+        const pts = cf.map((v, i) => i < i0 || !ca[i] ? null : [X(i), 100 - v / ca[i] * 100]).filter(Boolean);
+        const area = `0,100 ${ca.map((v, i) => `${X(i).toFixed(2)},${(100 - v / max * 100).toFixed(2)}`).join(' ')} 100,100`;
+        const hits = ca.map((v, i) => `<rect x="${m.ax.pos(m.start(i)).toFixed(2)}" y="0" width="${(m.ax.pos(m.start(i + 1)) - m.ax.pos(m.start(i))).toFixed(2)}" height="100" fill="transparent"><title>${m.name(i)}: ${v ? Math.round(cf[i] / v * 100) : 0}% (${Math.round(cf[i])} of ${Math.round(v)} files)</title></rect>`).join('');
+        const last = ca.length - 1, pct = ca[last] ? Math.round(cf[last] / ca[last] * 100) : 0;
+        return { pct, html: `<div class="ui-plot"><em style="top:0">100%</em><em style="top:50%">50%</em><em style="top:100%">0</em><svg viewBox="0 0 100 100" preserveAspectRatio="none" class="ui-area"><polygon points="${area}" fill="var(--dim)" opacity=".18"/><polyline points="${pts.map(p => p.map(v => v.toFixed(2)).join(',')).join(' ')}" fill="none" stroke="var(--accent)" stroke-width="2.5" vector-effect="non-scaling-stroke"/>${hits}</svg></div>` };
+    },
+
+    /** New: files joining the shown families each month, the part holding the function in colour. */
+    _newView(m) {
+        const max = Math.max(1, ...m.na), w = (i, f) => (m.ax.pos(m.start(i + 1)) - m.ax.pos(m.start(i))) * f;
+        const bars = m.na.map((v, i) => {
+            const x = m.ax.pos(m.start(i)) + w(i, 0.1), h = v / max * 100, f = Math.min(m.nf[i], v) / max * 100;
+            return `<g><rect x="${x.toFixed(2)}" y="${(100 - h).toFixed(2)}" width="${w(i, 0.8).toFixed(2)}" height="${(h - f).toFixed(2)}" fill="var(--dim)" opacity=".35"/><rect x="${x.toFixed(2)}" y="${(100 - f).toFixed(2)}" width="${w(i, 0.8).toFixed(2)}" height="${f.toFixed(2)}" fill="var(--accent)"/><rect x="${m.ax.pos(m.start(i)).toFixed(2)}" y="0" width="${w(i, 1).toFixed(2)}" height="100" fill="transparent"><title>${m.name(i)}: ${Math.round(m.nf[i])} of ${Math.round(v)} new files hold it</title></rect></g>`;
+        }).join('');
+        return { max: Math.round(max), html: `<div class="ui-plot"><em style="top:0">${Math.round(max)}</em><em style="top:100%">0</em><svg viewBox="0 0 100 100" preserveAspectRatio="none" class="ui-area">${bars}</svg></div>` };
+    },
+
+    /** B: the function against the growth of the families it sits in. Growth = two stacks, Share = % of their files, New = monthly arrivals. */
     birthCard(rows) {
-        if (!rows.length) return `${FnCards.head('fa-solid fa-chart-area', 'Files holding it')}<div class="ui-empty">No dated family holds it.</div>`;
-        const fams = this._fams(rows).sort((a, b) => a.first - b.first), ax = this._axis(fams);
-        const fn = this._stack(fams, ax, x => x.held, x => x.holders);
-        const all = this._stack(fams, ax, x => x.all || [], x => x.dated);
-        const lab = (icon, t, n) => `<div class="ui-lane-title"><i class="fa-solid ${icon}"></i> ${t} <b>${n}</b></div>`;
-        return `${FnCards.head('fa-solid fa-chart-area', 'Files holding it', fn.max)}${lab('fa-code', 'With the function', fn.max)}${fn.svg}${lab('fa-folder-tree', 'Whole clusters', all.max)}${all.svg}${this._axisRow(ax)}`;
+        const V = this._birthView || 'share';
+        const seg = `<span class="ui-seg sm">${[['growth', 'Growth', 'fa-chart-area'], ['share', 'Share', 'fa-percent'], ['new', 'New', 'fa-chart-column']].map(([k, t, ic]) => `<button type="button" aria-pressed="${k === V}" title="${t}" onclick="ClusterDetailView.setBirthView('${k}')"><i class="fa-solid ${ic}"></i> ${t}</button>`).join('')}</span>`;
+        const head = (n, e = '') => FnCards.head('fa-solid fa-chart-area', 'Files holding it', n, seg + e);
+        if (!rows.length) return `${head()}<div class="ui-empty">No dated family holds it.</div>`;
+        const fams = this._fams(rows).sort((a, b) => a.first - b.first);
+        if (V === 'growth') {
+            const ax = this._axis(fams), fn = this._stack(fams, ax, x => x.held, x => x.holders), all = this._stack(fams, ax, x => x.all || [], x => x.dated);
+            const lab = (icon, t, n) => `<div class="ui-lane-title"><i class="fa-solid ${icon}"></i> ${t} <b>${n}</b></div>`;
+            return `${head(fn.max)}${lab('fa-code', 'With the function', fn.max)}${fn.svg}${lab('fa-folder-tree', 'Whole clusters', all.max)}${all.svg}${this._axisRow(ax)}`;
+        }
+        const m = this._months(fams);
+        if (V === 'share') {
+            const v = this._shareView(m);
+            return `${head(v.pct + '%')}<div class="ui-lane-title">Share of the families' files that hold it, cumulative</div>${v.html}${this._axisRow(m.ax)}`;
+        }
+        const v = this._newView(m);
+        return `${head(v.max)}<div class="ui-lane-title">New files per month in these families; filled = holds the function</div>${v.html}${this._axisRow(m.ax)}`;
     },
 
     /** Compact list of the families: trend icon, name, strip, count. Detail in the tooltip. */

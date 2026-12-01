@@ -104,6 +104,10 @@ button.ui-chip[aria-pressed=true] { color: var(--c); border-color: var(--c); bac
 .ui-lane-title > b { color: var(--text, inherit); margin-left: 4px; }
 .ui-area { display: block; width: calc(100% - 24px); height: 90px; margin: 2px 12px 0; }
 .ui-area + .ui-axis { margin: 4px 12px 10px; }
+.ui-plot { position: relative; margin: 2px 12px 0 40px; }
+.ui-plot > .ui-area { width: 100%; margin: 0; }
+.ui-plot > em { position: absolute; left: -36px; width: 32px; text-align: right; font-style: normal; font-size: 0.62rem; color: var(--dim); transform: translateY(-50%); }
+.ui-plot + .ui-axis { margin: 4px 12px 10px 40px; }
 /* ── TLP: a square chip tinted in app colours ── */
 .ui-tlp {
     --c: var(--dim); display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: var(--radius-sm); flex: none;

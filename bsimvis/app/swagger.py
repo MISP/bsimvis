@@ -1719,6 +1719,25 @@ class FunctionCode(Resource):
         return get_function_code()
 
 
+@ns_function.route("/context")
+class FunctionContext(Resource):
+    @ns_function.doc(
+        params={
+            "collection": "Collection name",
+            "md5": "File MD5",
+            "address": "Function entrypoint address",
+            "cluster_id": "Function cluster to put on a timeline (optional)",
+            "pool": "Pool id, when the cluster is a pool cluster",
+            "algo": "Algorithm",
+        }
+    )
+    def get(self):
+        """Read-only context for the function page: FunctionID bucket, origin, cluster file timeline."""
+        from bsimvis.app.routes.function_context import get_function_context
+
+        return get_function_context()
+
+
 @ns_function.route("/call_graph")
 class FunctionCallGraph(Resource):
     @ns_function.doc(params={"id": "Function ID (idx:col:func:md5:addr)"})

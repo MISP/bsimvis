@@ -483,6 +483,31 @@ relevance. The collection overview ranks its Families by it (`home.rank_activity
 rebuilt from today's members: merges and splits leave no history. An upload takes
 `first_seen` / `last_seen` params; a re-ingest keeps the earliest / latest.
 
+## Function, diff and function cluster pages
+
+All three open on code, built from `static/js/fn_cards.js` (`window.FnCards`: HTML
+renderers, no fetching; the views fetch and bind). Never add a fourth code renderer.
+
+- **Function page** (`function_view.js`): Overview first, then Code, Similar, Calls, CFG,
+  Strings; tab in the URL hash (`#similar`, `#calls`; `#L42` is a line link and means Code).
+  Overview = a code preview card (`FnCards.codePreview`, 14 lines, Full code grows it in place)
+  plus cards (cluster tree, cluster timeline, similar, spread, origin, strings, capabilities,
+  features); the facts rail (`FnCards.rail`) stands beside Overview and Code and folds with the
+  Rail button (`localStorage` `fnRail`). The best cluster is the deepest one holding the function
+  (`FnCards.best`).
+- **`GET /api/function/context`** (`routes/function_context.py`, read-only): origin kind, FunctionID
+  bucket, and for one function cluster the timeline of its *member files*. Function clusters store no
+  `timeline` (file clusters do), so this is computed on read from the member files' dates, sampled
+  past `MAX_MEMBERS`. Self-check: `uv run python -I bsimvis/app/routes/function_context.py`.
+- **Diff page** (`diff_view.js`): head (score, pair, Swap, Change), tabs Code | Calls | CFG | Blocks
+  (Calls holds a Table | Graph switch), column heads carry each side's figures (differing ones amber),
+  and a closed-by-default file handle on each outer edge. Open (the Files button or a handle), each
+  side shows `FnCards.fileSummary`: verdict (`FileOverview.verdictOf`, shared with the file Overview),
+  code mix, family and the file's date on it, behaviours, the function's origin, notes. Summaries
+  load only when opened; "lane in family" and any LLM summary are not built.
+- **Function cluster** (`cluster_detail_view.js`): the Medoid tab is gone; Overview holds the
+  stats strip, the medoid in the same code preview card, and the cluster timeline, tags and spread.
+
 ## Homepage and unified search
 
 `routes/home.py` backs the instance-wide homepage (`/`, view key `home`,

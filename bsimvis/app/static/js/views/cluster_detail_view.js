@@ -87,9 +87,9 @@ window.ClusterDetailView = {
         this._nway = null;
     },
 
-    /** Function clusters open on their medoid's code, file clusters on the overview. */
+    /** Both kinds open on their Overview: a function cluster's holds its medoid's code. */
     defaultTab() {
-        return this.isBinary ? 'overview' : 'medoid';
+        return 'overview';
     },
 
     /** The Functions tab (N-way diff of the node's files) exists for binary file clusters only. */
@@ -249,7 +249,7 @@ window.ClusterDetailView = {
                 <div id="cluster-inherit"></div>
 
                 <div class="bsim-tabbar" id="cluster-view-tabs">
-                    ${this.isBinary ? tab('overview', 'Overview') : tab('medoid', 'Medoid', 'Most central function of this cluster')}
+                    ${tab('overview', 'Overview')}
                     ${tab('members', 'Members')}
                     ${tab('metadata', 'Metadata')}
                     ${this.hasFunctionsTab() ? tab('functions', 'Functions') : ''}
@@ -303,7 +303,6 @@ window.ClusterDetailView = {
                 <div id="cluster-tab-overview" class="cluster-tab" hidden></div>
                 <div id="cluster-tab-metadata" class="cluster-tab" hidden><div id="cluster-history" class="ui-panel" hidden></div><div id="cluster-meta-panel"></div></div>
                 <div id="cluster-tab-functions" class="cluster-tab cluster-tab-flex" hidden></div>
-                <div id="cluster-tab-medoid" class="cluster-tab cluster-tab-flex" hidden></div>
                     </div>
                 </div>
             </div>
@@ -715,7 +714,6 @@ window.ClusterDetailView = {
         if (this.tab === 'overview') this.renderOverviewTab();
         if (this.tab === 'metadata') this.renderMetadataTab();
         if (this.tab === 'functions') this.renderFunctionsTab();
-        if (this.tab === 'medoid') this.renderMedoidTab();
     },
 
     async fetchMembers(uuid) {
@@ -753,7 +751,7 @@ window.ClusterDetailView = {
         this.tab = tab;
         const body = document.getElementById('cluster-body');
         if (body) body.classList.toggle('no-pane', tab === 'functions'); // the N-way table needs the width
-        ['overview', 'members', 'metadata', 'functions', 'medoid'].forEach(t => {
+        ['overview', 'members', 'metadata', 'functions'].forEach(t => {
             const btn = document.getElementById(`cluster-tab-btn-${t}`);
             if (!btn) return;
             btn.setAttribute('aria-selected', String(t === tab));
@@ -772,23 +770,24 @@ window.ClusterDetailView = {
         if (tab === 'overview') this.renderOverviewTab();
         if (tab === 'metadata') this.renderMetadataTab();
         if (tab === 'functions') this.renderFunctionsTab();
-        if (tab === 'medoid') this.renderMedoidTab();
     },
 
-    /** File clusters: one card per tab, then the lanes of shared code (cluster_overview.js). */
+    /** File clusters: one card per tab, then the lanes of shared code (cluster_overview.js). Function clusters: the medoid. */
     renderOverviewTab() {
+        if (!this.isBinary) return this.renderFnOverview();
         if (!window.ClusterOverview) return;
         window.ClusterOverview.render(document.getElementById('cluster-tab-overview'), this);
         this.renderMedoidCtl(); // the Main file figure of the stats strip
     },
 
-    /** Function clusters: the medoid's code view, embedded as-is (in-iframe mode hides the app chrome). */
-    async renderMedoidTab() {
-        const el = document.getElementById('cluster-tab-medoid');
+    /** Function clusters: stats, then the medoid's code (the function page's preview card) beside the cluster's timeline, tags and spread. */
+    async renderFnOverview() {
+        const el = document.getElementById('cluster-tab-overview');
         const uuid = this.selectedClusterUuid;
         if (!el || !uuid) return;
         let c = this.clusterMapByUuid[uuid];
         const head = () => (c ? this.renderStats(c) : '');
+        const live = () => this.tab === 'overview' && this.selectedClusterUuid === uuid;
         if (c && c.medoid === undefined) {
             el.innerHTML = `${head()}<div class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i> Finding the most central function…</div>`;
             try {
@@ -796,7 +795,7 @@ window.ClusterDetailView = {
             } catch (e) {
                 console.error('Failed to load medoid', e);
             }
-            if (this.tab !== 'medoid' || this.selectedClusterUuid !== uuid) return;
+            if (!live()) return;
             c = this.clusterMapByUuid[uuid];
         }
         if (!c || !c.medoid) {
@@ -813,25 +812,22 @@ window.ClusterDetailView = {
             el.innerHTML = `${head()}<div class="ui-notice error"><i class="fa-solid fa-circle-xmark"></i><div>${escapeHtml(e.message)}</div></div>`;
             return;
         }
-        if (this.tab !== 'medoid' || this.selectedClusterUuid !== uuid) return;
+        if (!live()) return;
 
-        // Same metadata card and line markup as the code view (FunctionView.renderRows),
-        // ponytail: not virtualized -- fine for one function, port FunctionView's scroller if huge ones crawl.
-        const cen = c.medoid_centrality == null ? '---' : Number(c.medoid_centrality).toFixed(3);
-        const lines = (data.rows || []).map(row =>
-            `<div class="code-line"><div class="gutter" contenteditable="false"><div class="line-num">${Number(row.line_idx)}</div></div><div class="line-content">${row.tokens.map(t => window.renderTokenHtml(t)).join('')}</div></div>`
-        ).join('');
-        el.innerHTML = `
-            ${head()}
-            <div class="ui-panel cluster-medoid">
-                <div class="ui-section-head" title="Mean stored similarity to the other members (a pair BSim never kept counts as 0)">★ Most central function · centrality ${escapeHtml(cen)}</div>
-                <div id="cluster-medoid-meta"></div>
-                <div id="cluster-medoid-code"><div class="c-code-container">${lines}</div></div>
+        const m = data.meta || {}, rows = data.rows || [];
+        const cen = c.medoid_centrality == null ? '' : Number(c.medoid_centrality).toFixed(3);
+        const url = `/collection/${encodeURIComponent(f.collection)}/function/${encodeURIComponent(f.md5)}/${encodeURIComponent(f.address)}`.replace(/'/g, '%27');
+        FnCards.setRows('cl-ov', rows);
+        el.innerHTML = `${head()}
+            <div style="display:grid; grid-template-columns:minmax(0, 1.5fr) minmax(0, 1fr); gap:12px; margin-top:12px; align-items:start;">
+                <div class="ui-panel" id="cl-ov-code" title="${escapeAttr(`Most central function${cen ? `, centrality ${cen}` : ''}`)}">${FnCards.codePreview(rows, { id: 'cl-ov', title: `★ ${fnName(m) || 'medoid'}`, open: `Nav.openPath('${url}', event)`, openTitle: 'Open the function page', copy: "window.copyRichText && copyRichText(FnCards._rows['cl-ov'], this)" })}</div>
+                <div style="display:flex; flex-direction:column; gap:12px; min-width:0;">
+                    <div class="ui-panel" id="cl-ov-timeline">${FnCards.head('fa-solid fa-clock-rotate-left', 'Cluster timeline')}<div class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i></div></div>
+                    <div class="ui-panel" id="cl-ov-tags">${FnCards.tags(m, c.medoid)}</div>
+                    <div class="ui-panel" id="cl-ov-spread">${FnCards.spread([], c.medoid)}</div>
+                </div>
             </div>`;
-        if (window.renderFunctionMetadata) {
-            window.renderFunctionMetadata('cluster-medoid-meta', data.meta, c.medoid, { showFeaturesBtn: true, showDiffBtn: true, diffBtnFullText: false, showSimilarBtn: true });
-        }
-        const code = document.getElementById('cluster-medoid-code');
+        const code = document.getElementById('cl-ov-code');
         if (window.applyLocks) window.applyLocks(code);
         code.onclick = e => {
             const token = e.target.closest('.token');
@@ -840,6 +836,15 @@ window.ClusterDetailView = {
             if (called && token.getAttribute('data-is-external') !== 'true') showFunctionCodeById(called, token.getAttribute('data-target-name') || '', '', e);
             else if (token.getAttribute('data-hashes') && window.toggleLock) window.toggleLock(token.getAttribute('data-hashes'), token);
         };
+
+        const set = (id, html) => { const x = document.getElementById(id); if (x) x.innerHTML = html; };
+        const base = { collection: f.collection, md5: f.md5, address: f.address };
+        fetch(`/api/function/context?${new URLSearchParams({ ...base, cluster_id: c.cluster_id })}`).then(r => r.ok ? r.json() : null).then(d => {
+            if (live() && d) set('cl-ov-timeline', d.cluster ? FnCards.timeline(d.cluster, false) : FnCards.head('fa-solid fa-clock-rotate-left', 'Cluster timeline') + FnCards.empty('No dated member files.'));
+        }).catch(console.error);
+        fetch(`/api/similarity/search?${new URLSearchParams({ ...base, min_score: window.defaultMinScore ? window.defaultMinScore() : '0.9', limit: '30', use_cache: 'true' })}`).then(r => r.ok ? r.json() : null).then(d => {
+            if (live() && d) set('cl-ov-spread', FnCards.spread(d.pairs || d.items || d.results || [], c.medoid));
+        }).catch(console.error);
     },
 
     /**

@@ -16,6 +16,9 @@ window.FunctionView = {
     OVERSCAN: 20,
     id: '',
     neighborsLoaded: false,
+    tab: 'overview',
+    railOn: true,
+    meta: null,
     neighborsDebounceTimer: null,
     callGraphLoaded: false,
     graphController: null,
@@ -57,18 +60,42 @@ window.FunctionView = {
                     <i class="fa-solid fa-spinner fa-spin"></i> Loading Function Code...
                 </div>
                 <div id="function-content" style="display:none; flex:1; flex-direction:column; overflow:hidden; height:100%;">
-                    <div class="ui-page-head one-row" style="margin-bottom:10px;"><i class="fa-solid fa-code"></i><h2 id="function-page-name">Function</h2><span id="function-page-address" class="ui-muted mono"></span></div>
+                    <div class="ui-page-head one-row" style="margin-bottom:8px;"><i class="fa-solid fa-code"></i><h2 id="function-page-name" class="fn-head-sig">Function</h2><span id="function-page-chips" class="fo-chips" style="flex:none;"></span><span id="function-page-file" class="ui-muted" style="min-width:0;"></span>
+                        <span class="end">
+                            <button type="button" class="ui-button sm" onclick="FunctionView.copyFunctionCode(this)" title="Copy code with colours">Copy</button>
+                            <button type="button" class="ui-button sm" onclick="FunctionView.addToDiff()" title="Queue for the function diff">Diff</button>
+                            <button type="button" class="ui-button sm primary" onclick="FunctionView.switchTab('neighbors')" title="Similar functions">Similar</button>
+                            <details class="more-menu"><summary class="ui-button sm icon ghost" title="More"><i class="fa-solid fa-ellipsis"></i></summary>
+                                <div class="more-menu-list" onclick="this.closest('details').removeAttribute('open')">
+                                    <button type="button" onclick="navigateToFeatures(window.currentFuncId, event)">Features</button>
+                                    <button type="button" onclick="window.showNotes && showNotes(window.currentFuncId, true)">Notes</button>
+                                    <button type="button" onclick="FunctionView.openFile(event)">Open file</button>
+                                </div></details>
+                        </span></div>
                     <div class="bsim-tabbar" id="function-view-tabs">
-                        <button class="bsim-tab active" id="function-tab-btn-code" onclick="FunctionView.switchTab('code')">Code</button>
-                        <button class="bsim-tab" id="function-tab-btn-overview" onclick="FunctionView.switchTab('overview')">Overview</button>
+                        <button class="bsim-tab active" id="function-tab-btn-overview" onclick="FunctionView.switchTab('overview')">Overview</button>
+                        <button class="bsim-tab" id="function-tab-btn-code" onclick="FunctionView.switchTab('code')">Code</button>
                         <button class="bsim-tab" id="function-tab-btn-neighbors" onclick="FunctionView.switchTab('neighbors')">Similar<span id="fn-nbr-count-wrap" style="display:none;"> (<span id="fn-nbr-count">0</span>)</span></button>
-                        <button class="bsim-tab" id="function-tab-btn-callgraph" onclick="FunctionView.switchTab('callgraph')">Call Graph</button>
+                        <button class="bsim-tab" id="function-tab-btn-callgraph" onclick="FunctionView.switchTab('callgraph')">Calls</button>
                         <button class="bsim-tab" id="function-tab-btn-cfg" onclick="FunctionView.switchTab('cfg')">CFG</button>
                         <button class="bsim-tab" id="function-tab-btn-strings" onclick="FunctionView.switchTab('strings')">Strings<span id="fn-str-count-wrap" style="display:none;"> (<span id="fn-str-count">0</span>)</span></button>
+                        <div class="ui-tools" id="fn-tools-rail"><button type="button" class="ui-button sm" id="fn-rail-btn" aria-pressed="true" onclick="FunctionView.toggleRail()" title="Show or hide the facts rail">Rail</button></div>
                     </div>
 
-                    <div id="function-panel-overview" class="function-view-panel" style="display:none; flex:1; overflow:auto;"><div id="meta-container"></div></div>
-                    <div id="function-panel-code" class="function-view-panel" style="display:flex; flex-direction:column; flex:1; overflow:hidden;">
+                    <div id="fn-body" style="display:flex; flex:1; min-height:0; gap:12px;">
+                    <div id="fn-panels" style="flex:1; min-width:0; display:flex; flex-direction:column; min-height:0;">
+                    <div id="function-panel-overview" class="function-view-panel" style="display:block; flex:1; overflow:auto; padding:12px 0 0;">
+                        <div class="fn-main" style="display:flex; flex-direction:column; gap:12px;">
+                            <div class="ui-panel" id="fn-ov-code"></div>
+                            <div class="fn-cards">
+                                <div class="ui-panel" id="fn-ov-tree"></div><div class="ui-panel" id="fn-ov-timeline"></div>
+                                <div class="ui-panel" id="fn-ov-similar"></div><div class="ui-panel" id="fn-ov-spread"></div>
+                                <div class="ui-panel" id="fn-ov-origin"></div><div class="ui-panel" id="fn-ov-strings"></div>
+                                <div class="ui-panel" id="fn-ov-caps"></div><div class="ui-panel" id="fn-ov-features"></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div id="function-panel-code" class="function-view-panel" style="display:none; flex-direction:column; flex:1; overflow:hidden;">
                         <div id="code-scroll" style="flex: 1; position: relative; overflow-y: auto; background: var(--card-bg);">
                             <div id="v-height" style="position: absolute; width: 1px; top: 0; left: 0; z-index: -1;"></div>
                             <div id="v-content" class="c-code-container" style="position: sticky; top: 0; width: 100%;"></div>
@@ -212,6 +239,9 @@ window.FunctionView = {
                             </div>
                         </div>
                     </div>
+                    </div>
+                    <aside id="fn-rail" class="fn-rail" style="width:280px; flex:none; overflow-y:auto; display:flex; flex-direction:column; gap:12px; padding-top:12px;"></aside>
+                    </div>
                 </div>
                 <div id="bsim-tooltip" class="tooltip" style="display:none; position:fixed; z-index:20000; background:var(--window-bg); padding:10px; border-radius:4px; border:1px solid var(--accent); color:var(--text); font-size:0.8rem; pointer-events:none;"></div>
             </div>
@@ -245,23 +275,13 @@ window.FunctionView = {
             Breadcrumbs.setFilename(file_md5, data.meta?.file_name || 'File');
             Breadcrumbs.setFuncName(collection, file_md5, address, window.currentFuncName);
             Breadcrumbs.refresh();
-            document.getElementById('function-page-name').textContent = window.currentFuncName;
-            document.getElementById('function-page-address').textContent = `@ ${address}`;
+            this.meta = data.meta || {};
+            this.fillHead(this.meta, collection, file_md5, address);
 
             const loader = document.getElementById('function-loader');
             const content = document.getElementById('function-content');
             if (loader) loader.style.display = 'none';
             if (content) content.style.display = 'flex';
-
-            // Render Metadata
-            if (typeof window.renderFunctionMetadata === 'function') {
-                window.renderFunctionMetadata('meta-container', data.meta, window.currentFuncId, {
-                    showFeaturesBtn: true,
-                    showDiffBtn: true,
-                    diffBtnFullText: false,
-                    showSimilarBtn: true
-                });
-            }
 
             // Load tags metadata
             if (window.fetchTagMetadata) {
@@ -293,8 +313,9 @@ window.FunctionView = {
             });
 
             this.setupKeyboardSelection();
-            this.scrollToLine();
-            this.onScroll();
+            try { this.railOn = localStorage.getItem('fnRail') !== '0'; } catch (e) { this.railOn = true; }
+            this.fillOverview(this.meta, collection, file_md5, address);
+            this.switchTab(this.tabFromHash() || 'overview', true);
 
             // Actually place the cursor in the element so arrow keys work immediately
             this.vContentEl.focus();
@@ -310,7 +331,11 @@ window.FunctionView = {
             }, 250);
 
             // Bind hashchange listener
-            this._hashChangeListener = () => this.scrollToLine();
+            this._hashChangeListener = () => {
+                const t = this.tabFromHash();
+                if (t && t !== this.tab) this.switchTab(t, true);
+                else this.scrollToLine();
+            };
             window.addEventListener('hashchange', this._hashChangeListener);
 
             // Bind selection tracking for keyboard token preview
@@ -660,7 +685,117 @@ window.FunctionView = {
         tip.style.top = Math.max(4, Math.min(e.clientY + 14, innerHeight - r.height - 8)) + 'px';
     },
 
-    switchTab(tabId) {
+    // ---- head, tabs in the URL hash, rail ----
+    HASH_TABS: { overview: 'overview', code: 'code', similar: 'neighbors', calls: 'callgraph', cfg: 'cfg', strings: 'strings' },
+
+    /** `#similar` -> neighbors; `#L42` (a line link) -> code. */
+    tabFromHash() {
+        const h = window.location.hash.slice(1);
+        if (/^L\d/.test(h)) return 'code';
+        return this.HASH_TABS[h] || '';
+    },
+
+    setHash(tabId) {
+        const name = tabId === 'overview' ? '' : Object.keys(this.HASH_TABS).find(k => this.HASH_TABS[k] === tabId);
+        const keep = tabId === 'code' && /^#L\d/.test(window.location.hash);
+        if (keep) return;
+        const url = window.location.pathname + window.location.search + (name ? `#${name}` : '');
+        window.history.replaceState(window.history.state, '', url);
+    },
+
+    fillHead(m, collection, md5, address) {
+        document.getElementById('function-page-name').innerHTML = FnCards.sig(m);
+        const tags = [...(m.tags || []), ...(m.user_tags || [])].slice(0, 3).map(t => `<span class="ui-chip sq">${escapeHtml(t)}</span>`).join('');
+        const best = FnCards.best(m.clusters);
+        document.getElementById('function-page-chips').innerHTML = tags
+            + (best ? `<a class="ui-chip ok" href="#" title="Best cluster" onclick="openCluster(${escapeAttr(jsString(best.cluster_uuid))}, false, event); return false;">${escapeHtml(best.cluster_name || UI.shortId(best.cluster_uuid))}</a>` : '');
+        document.getElementById('function-page-file').innerHTML = `<a href="#" onclick="FunctionView.openFile(event); return false;" title="Open the file">${escapeHtml(m.file_name || md5)}</a> · <span class="mono">@ ${escapeHtml(address)}</span>`;
+    },
+
+    openFile(e) {
+        const m = this.meta || {};
+        openFileDetails(this.params.collection || '', this.params.md5 || this.params.file_md5, m.file_name || '', e);
+    },
+
+    addToDiff() { window.addToDiff(window.currentFuncId, window.currentFuncName); },
+
+    toggleRail() {
+        this.railOn = !this.railOn;
+        try { localStorage.setItem('fnRail', this.railOn ? '1' : '0'); } catch (e) { /* storage blocked */ }
+        this.applyRail();
+    },
+    applyRail() {
+        const has = this.tab === 'overview' || this.tab === 'code';
+        const rail = document.getElementById('fn-rail'), btn = document.getElementById('fn-rail-btn');
+        if (rail) rail.style.display = has && this.railOn ? 'flex' : 'none';
+        if (btn) { btn.setAttribute('aria-pressed', String(this.railOn)); btn.parentElement.hidden = !has; }
+    },
+
+    // ---- Overview: cards from what the code route already returned, plus three light reads ----
+    fillOverview(m, collection, md5, address) {
+        const fid = window.currentFuncId;
+        const set = (id, html) => { const el = document.getElementById(id); if (el) el.innerHTML = html; };
+        FnCards.setRows('fn-ov', this.funcRows);
+        set('fn-ov-code', FnCards.codePreview(this.funcRows, { id: 'fn-ov', open: "FunctionView.switchTab('code')", copy: 'FunctionView.copyFunctionCode(this)' }));
+        const peek = document.getElementById('fn-ov-code');
+        if (peek) {
+            peek.addEventListener('pointerover', e => this.handleHoverMove(e, true));
+            peek.addEventListener('pointerout', e => this.handleHoverMove(e, false));
+            peek.addEventListener('click', e => this.onTokenClick(e));
+            peek.addEventListener('pointermove', e => {
+                if (this.tooltipEl.style.display === 'block') {
+                    this.tooltipEl.style.left = (e.clientX + 15) + 'px';
+                    this.tooltipEl.style.top = (e.clientY + 15) + 'px';
+                }
+            });
+        }
+        const rail = document.getElementById('fn-rail');
+        if (rail) rail.innerHTML = FnCards.rail(m, fid);
+        const best = FnCards.best(m.clusters);
+        set('fn-ov-tree', FnCards.tree(null, best, (m.clusters || []).map(c => c.cluster_id)));
+        set('fn-ov-timeline', FnCards.head('fa-solid fa-clock-rotate-left', 'Cluster timeline') + (best ? '<div class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i></div>' : FnCards.empty('Not in a cluster.')));
+        set('fn-ov-similar', FnCards.similar([], fid));
+        set('fn-ov-spread', FnCards.spread([], fid));
+        set('fn-ov-origin', FnCards.origin(null, m));
+        set('fn-ov-strings', FnCards.strings(null, "FunctionView.switchTab('strings')"));
+        set('fn-ov-caps', FnCards.caps(m));
+        set('fn-ov-features', FnCards.features(m, fid));
+        this.loadOverviewExtras(m, collection, md5, address, best);
+    },
+
+    async loadOverviewExtras(m, collection, md5, address, best) {
+        const set = (id, html) => { const el = document.getElementById(id); if (el) el.innerHTML = html; };
+        const fid = window.currentFuncId;
+        const alive = () => this.id && document.getElementById('fn-ov-tree');
+        const q = new URLSearchParams({ collection, md5, address });
+        if (best) q.set('cluster_id', best.cluster_id);
+        const pool = window.getRoutingState?.()?.pool;
+        if (pool) q.set('pool', pool);
+        fetch(`/api/function/context?${q}`).then(r => r.ok ? r.json() : null).then(ctx => {
+            if (!alive() || !ctx) return;
+            set('fn-ov-origin', FnCards.origin(ctx.origin, m));
+            if (ctx.cluster) set('fn-ov-timeline', FnCards.timeline(ctx.cluster));
+        }).catch(console.error);
+        if (best) {
+            const cq = new URLSearchParams({ collection, slice: best.cluster_uuid, up: '3', down: '1', width: '8' });
+            fetch(`/api/cluster/list?${cq}`).then(r => r.ok ? r.json() : null).then(d => {
+                if (alive() && d) set('fn-ov-tree', FnCards.tree(d.results || [], best, (m.clusters || []).map(c => c.cluster_id)));
+            }).catch(console.error);
+        }
+        const sq = new URLSearchParams({ md5, address, collection, min_score: window.defaultMinScore ? window.defaultMinScore() : '0.9', limit: '30', use_cache: 'true' });
+        fetch(`/api/similarity/search?${sq}`).then(r => r.ok ? r.json() : null).then(d => {
+            if (!alive() || !d) return;
+            const items = d.pairs || d.items || d.results || [];
+            set('fn-ov-similar', FnCards.similar(items, fid, d.total, "FunctionView.switchTab('neighbors')"));
+            set('fn-ov-spread', FnCards.spread(items, fid));
+        }).catch(console.error);
+        fetch(`/api/strings/function?${new URLSearchParams({ collection, md5, addr: address })}`).then(r => r.ok ? r.json() : null).then(d => {
+            if (alive() && d) set('fn-ov-strings', FnCards.strings(d.strings || [], "FunctionView.switchTab('strings')"));
+        }).catch(console.error);
+    },
+
+    switchTab(tabId, fromHash) {
+        this.tab = tabId;
         document.querySelectorAll('#function-view-tabs .bsim-tab').forEach(btn => btn.classList.remove('active'));
         document.querySelectorAll('.function-view-panel').forEach(panel => panel.style.display = 'none');
 
@@ -670,7 +805,13 @@ window.FunctionView = {
         const panel = document.getElementById(`function-panel-${tabId}`);
         if (panel) panel.style.display = (tabId === 'code') ? 'flex' : 'block';
 
-        // ponytail: no hash-routing for tabs here -- #L<line> hash is already owned by scrollToLine()
+        if (!fromHash) this.setHash(tabId);
+        this.applyRail();
+        if (tabId === 'code') {
+            this.onScroll();
+            this.scrollToLine();
+            if (this.vContentEl) this.vContentEl.focus({ preventScroll: true });
+        }
         if (tabId === 'neighbors') {
             this.loadNeighborsPanel();
             const box = document.getElementById('fn-nbr-fbox');

@@ -52,7 +52,6 @@ window.DiffView = {
         window.onFileChange = (side) => this.onFileChange(side);
         window.onFuncChange = (side) => this.onFuncChange(side);
         window.startComparison = () => this.startComparison();
-        window.toggleBothDetail = () => this.toggleBothDetail();
         window.navigateToFunction = (funcId, e) => this.navigateToFunction(funcId, e);
         window.toggleLock = (hashString, target) => this.toggleLock(hashString, target);
         window.clearAllLocks = () => this.clearAllLocks();
@@ -65,28 +64,37 @@ window.DiffView = {
         // Build HTML Layout
         this.container.innerHTML = `
             <div style="display:flex; flex-direction:column; flex:1; overflow:hidden; height:100%; width:100%;">
-                <div id="meta-container" style="display:flex; flex-direction:row; gap:10px; margin-bottom:5px; flex-shrink:0;"></div>
-                
-                <div id="similarity-bar" style="display:none; padding:10px 10px 0; font-size:0.9rem; flex-direction:column; align-items:stretch;">
-                    <div class="sim-info" style="display:flex; width:100%; justify-content:space-between; align-items:center;">
-                        <div style="display:flex; align-items:center; gap:10px;">
-                            <span class="sim-label" style="font-weight:bold;">Similarity:</span>
-                            <span id="sim-score-val" class="sim-score" style="font-weight:bold; font-size:1.1rem; color:var(--success);">---</span>
-                            <select id="sim-algo-select" class="sim-select" onchange="updateSimDisplay()" style="background:var(--card-bg); color:var(--text); border:1px solid var(--border); border-radius:4px; padding:2px 5px; font-size:0.8rem;">
+                <div id="meta-container" style="flex-shrink:0; display:none;">
+                    <div class="ui-page-head one-row" style="margin-bottom:8px;"><i class="fa-solid fa-right-left"></i><h2 id="diff-head-names" class="fn-head-sig">Diff</h2>
+                        <span id="similarity-bar" style="display:none; align-items:center; gap:8px; flex:none;">
+                            <span id="sim-score-val" class="ui-chip" style="--c:var(--success); font-size:0.8rem;" title="Function similarity">---</span>
+                            <select id="sim-algo-select" class="sim-select" onchange="updateSimDisplay()" title="Score">
                                 ${window.SimAlgos.optionsHtml(window.SimAlgos.default, { exact: true })}
                             </select>
+                            <span id="similarity-tags-container" style="display:flex; align-items:center;"></span>
+                        </span>
+                        <span id="diff-pair-chips" class="fo-chips" style="flex:none;"></span>
+                        <span class="diff-queue-status" style="display:flex; align-items:center; gap:10px;"></span>
+                        <span class="end">
+                            <button type="button" class="ui-button sm" onclick="DiffView.swap()" title="Swap A and B">Swap</button>
+                            <button type="button" class="ui-button sm" onclick="DiffView.showSelection()" title="Pick other functions">Change</button>
+                        </span></div>
+                    <div class="bsim-tabbar" id="diff-view-tabs">
+                        <button id="btn-diff-mode-code" class="bsim-tab active" onclick="switchDiffMode('code')">Code</button>
+                        <button id="btn-diff-mode-calls" class="bsim-tab" onclick="switchDiffMode('calls')">Calls</button>
+                        <button id="btn-diff-mode-cfg" class="bsim-tab" onclick="switchDiffMode('cfg')">CFG</button>
+                        <button id="btn-diff-mode-blocks" class="bsim-tab" onclick="switchDiffMode('blocks')">Blocks</button>
+                        <div class="ui-tools" id="diff-tools-code">
+                            <button type="button" class="ui-button sm" id="diff-files-btn" aria-pressed="false" onclick="DiffView.toggleRails()" title="File summaries">Files</button>
+                            <button type="button" class="ui-button sm" onclick="copyDiffCode('l', this)" title="Copy the A code with colours">Copy A</button>
+                            <button type="button" class="ui-button sm" onclick="copyDiffCode('r', this)" title="Copy the B code with colours">Copy B</button>
                         </div>
-                        <div style="display:flex; align-items:center; gap:15px;">
-                            <div class="diff-queue-status" style="display:flex; align-items:center; gap:10px;"></div>
-                            <div id="similarity-tags-container" style="display:flex; align-items:center;"></div>
+                        <div class="ui-tools" id="diff-tools-calls" hidden>
+                            <span class="ui-seg sm" role="group" aria-label="Calls view">
+                                <button type="button" id="diff-calls-table" aria-pressed="true" onclick="DiffView.setCallsView('similarity')">Table</button>
+                                <button type="button" id="diff-calls-graph" aria-pressed="false" onclick="DiffView.setCallsView('graph')">Graph</button>
+                            </span>
                         </div>
-                    </div>
-                    <div class="bsim-tabbar" id="diff-view-tabs" style="margin:10px 0 0;">
-                        <button id="btn-diff-mode-code" class="bsim-tab active" onclick="switchDiffMode('code')"><i class="fa-solid fa-code"></i> Code Diff</button>
-                        <button id="btn-diff-mode-graph" class="bsim-tab" onclick="switchDiffMode('graph')"><i class="fa-solid fa-diagram-project"></i> Call Graph Diff</button>
-                        <button id="btn-diff-mode-similarity" class="bsim-tab" onclick="switchDiffMode('similarity')"><i class="fa-solid fa-link"></i> Call Graph Similarity</button>
-                        <button id="btn-diff-mode-cfg" class="bsim-tab" onclick="switchDiffMode('cfg')"><i class="fa-solid fa-sitemap"></i> CFG Diff</button>
-                        <button id="btn-diff-mode-blocks" class="bsim-tab" onclick="switchDiffMode('blocks')"><i class="fa-solid fa-table-cells"></i> Block Diff</button>
                     </div>
                 </div>
 
@@ -156,6 +164,10 @@ window.DiffView = {
                     </div>
                 </div>
 
+                <div class="df-body" id="df-body" style="display:none;">
+                <aside class="df-rail l" id="df-rail-l"></aside>
+                <div class="df-main">
+                <div class="df-heads" id="df-heads"></div>
                 <div id="bsim-scroll" style="display:none; flex:1; overflow-y:auto; overflow-x:hidden; position:relative;">
                     <div id="bsim-vheight" style="position:absolute; width:1px; top:0; left:0; z-index:-1;"></div>
                     <div id="bsim-sticky" style="display:flex; height:100%; width:100%; position:sticky; top:0;">
@@ -163,17 +175,11 @@ window.DiffView = {
                             <div class="diff-pane" style="height:100%; overflow-x:auto; overflow-y:hidden;">
                                 <div id="bsim-left-content" class="bsim-vcontent c-code-container" style="position:relative;"></div>
                             </div>
-                            <button class="floating-copy-btn" title="Copy left code with colors" onclick="copyDiffCode('l', this)">
-                                <i class="fas fa-copy"></i>
-                            </button>
                         </div>
                         <div style="flex:1; position:relative; display:flex; flex-direction:column; overflow:hidden; border-left:1px solid #3e3d32;">
                             <div class="diff-pane" style="height:100%; overflow-x:auto; overflow-y:hidden;">
                                 <div id="bsim-right-content" class="bsim-vcontent c-code-container" style="position:relative;"></div>
                             </div>
-                            <button class="floating-copy-btn" title="Copy right code with colors" onclick="copyDiffCode('r', this)">
-                                <i class="fas fa-copy"></i>
-                            </button>
                         </div>
                     </div>
                 </div>
@@ -202,6 +208,9 @@ window.DiffView = {
                 <div id="bsim-call-sim-wrap" style="display:none; flex:1; overflow:auto; padding:16px;"></div>
                 <div id="bsim-cfg-wrap" style="display:none; flex:1; overflow:auto; padding:16px;"></div>
                 <div id="bsim-blocks-wrap" style="display:none; flex:1; overflow:auto; padding:16px;"></div>
+                </div>
+                <aside class="df-rail r" id="df-rail-r"></aside>
+                </div>
 
                 <div id="bsim-tooltip" class="tooltip" style="display:none; position:fixed; z-index:20000; background:var(--window-bg); padding:10px; border-radius:4px; border:1px solid var(--accent); color:var(--text); font-size:0.8rem; pointer-events:none;"></div>
             </div>
@@ -213,8 +222,8 @@ window.DiffView = {
         this.rightContent = document.getElementById('bsim-right-content');
         this.tooltipEl = document.getElementById('bsim-tooltip');
 
-        document.getElementById('meta-container').addEventListener('click', (e) => {
-            if (e.target.closest('#swap-btn')) {
+        this.swap = () => {
+            {
                 // Extract current params from URL or from parsed path
                 const p = this._getCurrentP();
                 if (p) {
@@ -241,7 +250,7 @@ window.DiffView = {
                     Nav.openPath(newUrl);
                 }
             }
-        });
+        };
 
         await this.fetchData();
     },
@@ -377,6 +386,8 @@ window.DiffView = {
             if (scrollContainer) scrollContainer.style.display = 'none';
             if (metaContainer) metaContainer.style.display = 'none';
             if (simBar) simBar.style.display = 'none';
+            const body = document.getElementById('df-body');
+            if (body) body.style.display = 'none';
             if (selectionTool) {
                 selectionTool.style.display = 'flex';
                 this.initSelectionTool();
@@ -387,7 +398,8 @@ window.DiffView = {
         if (selectionTool) selectionTool.style.display = 'none';
         if (loader) loader.style.display = 'block';
         if (scrollContainer) scrollContainer.style.display = 'none';
-        if (metaContainer) metaContainer.style.display = 'flex';
+        if (metaContainer) metaContainer.style.display = 'block';
+        let failed = false;
 
         try {
             const pool = urlParams.get('pool') || this.params.pool || null;
@@ -403,7 +415,8 @@ window.DiffView = {
             
             const id1 = `${p.collection_a}:func:${p.md5_a}:${p.addr_a}`;
             const id2 = `${p.collection_b}:func:${p.md5_b}:${p.addr_b}`;
-            metaContainer.innerHTML = this.formatMetaCard(data.meta1, id1, true) + this.formatMetaCard(data.meta2, id2, false);
+            this.pair = { p, id1, id2, m1: data.meta1 || {}, m2: data.meta2 || {} };
+            this.renderPair();
             this.fetchSimilarity(id1, id2);
             if (typeof window.updateDiffQueueUI === 'function') window.updateDiffQueueUI();
 
@@ -421,13 +434,18 @@ window.DiffView = {
             this.tokenTipsL = data.left_tips || {};
             this.tokenTipsR = data.right_tips || {};
 
+            document.getElementById('df-body').style.display = 'flex';
             if (scrollContainer) scrollContainer.style.display = 'flex';
             this.initVirtualScroll();
+            const sb = scrollContainer.offsetWidth - scrollContainer.clientWidth;
+            document.getElementById('df-heads').style.paddingRight = sb + 'px';
+            this.loadFiles();
         } catch (e) {
             console.error(e);
-            metaContainer.innerHTML = `<div style="color:red; padding:20px;">Failed to fetch diff data format from API. Ensure server is running.</div>`;
+            failed = true;
+            if (loader) loader.innerHTML = '<div class="ui-notice error"><i class="fa-solid fa-circle-xmark"></i><div>Could not load the diff.</div></div>';
         } finally {
-            if (loader) loader.style.display = 'none';
+            if (loader && !failed) loader.style.display = 'none';
         }
     },
 
@@ -1083,24 +1101,126 @@ window.DiffView = {
         }
     },
 
-    formatMetaCard(m, fullId, isLeft) {
-        if (!m) return "";
-        const swapIcon = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3L4 7l4 4"/><path d="M4 7h16"/><path d="M16 21l4-4-4-4"/><path d="M20 17H4"/></svg>`;
-        const swapBtnHtml = isLeft ? `<button class="swap-btn" id="swap-btn" title="Swap Sides" style="background:none; border:none; color:var(--text); cursor:pointer; padding:0; display:flex; align-items:center; justify-content:center;">${swapIcon}</button>` : '';
+    // ---- head, column heads, file handles ----
+    FIGS: [
+        ['B', m => m.size_bytes, 'Bytes'],
+        ['insn', m => m.instruction_count ?? m.instructions_count, 'Instructions'],
+        ['blk', m => m.basic_blocks_count, 'Basic blocks'],
+        ['feat', m => m.bsim_features_count, 'BSim features'],
+        ['calls', m => `${(m.callers || []).length}←${(m.callees || []).length}→`, 'Callers ← and callees →'],
+    ],
 
-        if (window.renderFunctionMetadata) {
-            const cardHtml = window.renderFunctionMetadata(null, m, fullId, {
-                showDiffBtn: true,
-                showCodeLink: true,
-                relationNav: 'DiffView',
-                side: isLeft ? 'l' : 'r',
-                detailId: `meta-more-${isLeft ? 'l' : 'r'}`,
-                detailsToggleFn: 'toggleBothDetail()',
-                rightHeaderHtml: swapBtnHtml
-            });
-            return `<div style="flex:1; min-width:0;">${cardHtml}</div>`;
+    renderPair() {
+        const { p, id1, id2, m1, m2 } = this.pair;
+        const name = m => `<span class="meta-func-name">${escapeHtml(fnName(m) || '?')}</span>`;
+        document.getElementById('diff-head-names').innerHTML = `${name(m1)} <span class="ui-muted">vs</span> ${name(m2)}`;
+        const col = (side, m, id, addr, other) => {
+            const figs = this.FIGS.map(([lab, get, tip]) => {
+                const v = get(m), o = get(other);
+                if (v === undefined || v === null) return '';
+                return `<span class="ui-chip${String(v) !== String(o) ? ' run' : ''}" title="${escapeAttr(tip)}">${escapeHtml(String(v))} ${lab}</span>`;
+            }).join('');
+            return `<div class="df-head"><span class="ui-chip" style="--c:${side === 'A' ? 'var(--accent)' : 'var(--token-address)'};">${side}</span>
+                <a href="#" class="mono fo-t" style="flex:0 1 auto;" title="Open the function" onclick="Nav.openPath(${escapeAttr(jsString(this.fnUrl(id)))}, event); return false;">${escapeHtml(fnName(m) || '?')}</a>
+                <span class="ui-muted fo-t" style="flex:0 1 auto;" title="${escapeAttr(m.file_name || '')}">${escapeHtml(m.file_name || '')} · <span class="mono">@ ${escapeHtml(addr)}</span></span>
+                <span class="df-figs">${figs}</span></div>`;
+        };
+        document.getElementById('df-heads').innerHTML = col('A', m1, id1, p.addr_a, m2) + col('B', m2, id2, p.addr_b, m1);
+        this.fileData = { A: null, B: null };
+        this.railsOpen = false;
+        this.renderRails();
+    },
+
+    fnUrl(id) {
+        const f = window.parseFuncId(id);
+        return `/collection/${encodeURIComponent(f.collection)}/function/${encodeURIComponent(f.md5)}/${encodeURIComponent(f.address)}`;
+    },
+
+    /** Both sides' file docs, once per pair: the closed handles name the family, the open ones summarise. */
+    async loadFiles() {
+        const { p } = this.pair;
+        const key = this._callSimPairKey(p);
+        const get = async (side, coll, md5) => {
+            const c = stripPoolPrefix(coll);
+            try {
+                const res = await fetch(`/api/file/details/${md5}?${(window.getApiParams || window.parent.getApiParams)(c)}`);
+                const d = res.ok ? await res.json() : null;
+                if (d && d.file) this.fileData[side] = { file: d.file, clusters: d.bin_cluster_map || {}, inferredMeta: d.inferred_meta || {}, collection: c };
+            } catch (e) { console.error(e); }
+        };
+        await Promise.all([get('A', p.collection_a, p.md5_a), get('B', p.collection_b, p.md5_b)]);
+        if (!this.pair || this._callSimPairKey(this.pair.p) !== key) return;
+        this.renderRails();
+        const [a, b] = [this.fileData.A, this.fileData.B];
+        if (a && b) {
+            const ca = Object.values(a.clusters).map(c => c.cluster_uuid), cb = new Set(Object.values(b.clusters).map(c => c.cluster_uuid));
+            const same = ca.some(u => cb.has(u));
+            document.getElementById('diff-pair-chips').innerHTML = `<span class="ui-chip${same ? ' ok' : ' run'}" title="${same ? 'The two files share a file cluster' : 'The two files share no file cluster'}">${same ? 'same family' : 'other family'}</span>`;
         }
-        return "";
+    },
+
+    toggleRails() {
+        this.railsOpen = !this.railsOpen;
+        this.renderRails();
+        if (this.railsOpen) this.loadSummaryExtras();
+    },
+
+    /** The extras of an open summary: code mix and the function's origin, once per side. */
+    async loadSummaryExtras() {
+        const { p, m1, m2 } = this.pair, key = this._callSimPairKey(p);
+        const side = async (s, coll, md5, addr, m) => {
+            const fd = this.fileData[s];
+            if (!fd || fd.comp !== undefined) return;
+            fd.comp = null;
+            const c = stripPoolPrefix(coll);
+            const [ov, ctx] = await Promise.all([
+                fetch(`/api/file/${md5}/overview?collection=${encodeURIComponent(c)}`).then(r => r.ok ? r.json() : null).catch(() => null),
+                fetch(`/api/function/context?${new URLSearchParams({ collection: c, md5, address: addr })}`).then(r => r.ok ? r.json() : null).catch(() => null),
+            ]);
+            fd.comp = ov && ov.composition;
+            fd.fn = { origin: ctx && ctx.origin ? ctx.origin.kind : '', callers: (m.callers || []).length };
+        };
+        await Promise.all([side('A', p.collection_a, p.md5_a, p.addr_a, m1), side('B', p.collection_b, p.md5_b, p.addr_b, m2)]);
+        if (this.pair && this._callSimPairKey(this.pair.p) === key) this.renderRails();
+    },
+
+    renderRails() {
+        const open = !!this.railsOpen, btn = document.getElementById('diff-files-btn');
+        if (btn) btn.setAttribute('aria-pressed', String(open));
+        ['A', 'B'].forEach(s => {
+            const el = document.getElementById(s === 'A' ? 'df-rail-l' : 'df-rail-r');
+            if (!el) return;
+            const fd = this.fileData && this.fileData[s], f = fd && fd.file, m = s === 'A' ? this.pair.m1 : this.pair.m2;
+            el.classList.toggle('open', open);
+            const top = f && Object.values(fd.clusters).sort((a, b) => (b.cohesion_score || 0) - (a.cohesion_score || 0))[0];
+            const date = f && (FileOverview.ms(f.first_seen) || FileOverview.ms(f.entry_date));
+            el.innerHTML = `<button type="button" class="df-handle" onclick="DiffView.toggleRails()" aria-expanded="${open}" title="File ${s}: show the summary">
+                    <span class="ui-chip" style="--c:${s === 'A' ? 'var(--accent)' : 'var(--token-address)'};">${s}</span><b>${escapeHtml((f && f.file_name) || m.file_name || '')}</b>
+                    ${top ? `<span>${escapeHtml(top.cluster_name || UI.shortId(top.cluster_uuid))}</span>` : ''}${date ? `<span>${FnCards.day(date).slice(0, 7)}</span>` : ''}<span>▸</span></button>
+                <div class="df-sum">${open ? FnCards.fileSummary({ side: s, file: f, clusters: fd && fd.clusters, inferredMeta: fd && fd.inferredMeta, comp: fd && fd.comp, fn: fd && fd.fn, collection: fd && fd.collection }) : ''}</div>`;
+        });
+        if (open) {
+            const fams = [...document.querySelectorAll('.df-sum .fs-fam')];
+            if (fams.length === 2 && fams[0].dataset.fam !== fams[1].dataset.fam) fams.forEach(f => f.classList.add('diff'));
+        }
+    },
+
+    showSelection() {
+        const p = this.pair && this.pair.p;
+        ['meta-container', 'df-body'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
+        const sel = document.getElementById('selection-tool');
+        if (sel) sel.style.display = 'flex';
+        this.initSelectionTool();
+        if (p) {
+            document.getElementById('manual-id-l').value = this.pair.id1;
+            document.getElementById('manual-id-r').value = this.pair.id2;
+            this.validateComparison();
+        }
+    },
+
+    setCallsView(v) {
+        this.callsView = v;
+        this.switchDiffMode(v);
     },
 
     async fetchSimilarity(id1, id2) {
@@ -1176,15 +1296,6 @@ window.DiffView = {
                 else scoreVal.style.color = "#fd971f";
             }
         }
-    },
-
-    toggleBothDetail() {
-        const l = document.getElementById('meta-more-l');
-        const r = document.getElementById('meta-more-r');
-        if (!l || !r) return;
-        const target = !l.classList.contains('expanded');
-        l.classList.toggle('expanded', target);
-        r.classList.toggle('expanded', target);
     },
 
     async initSelectionTool() {
@@ -1309,10 +1420,21 @@ window.DiffView = {
     },
 
     switchDiffMode(mode) {
+        // The Calls tab is the call graph diff or the call similarity table, one switch in its tools.
+        if (mode === 'calls') mode = this.callsView || 'similarity';
+        const calls = mode === 'graph' || mode === 'similarity';
+        this.callsView = calls ? mode : this.callsView;
         const codeBtn = document.getElementById('btn-diff-mode-code');
-        const graphBtn = document.getElementById('btn-diff-mode-graph');
-        const simBtn = document.getElementById('btn-diff-mode-similarity');
+        const graphBtn = document.getElementById('btn-diff-mode-calls');
+        const simBtn = graphBtn;
         const cfgBtn = document.getElementById('btn-diff-mode-cfg');
+        const toolsCode = document.getElementById('diff-tools-code'), toolsCalls = document.getElementById('diff-tools-calls');
+        if (toolsCode) toolsCode.hidden = mode !== 'code';
+        if (toolsCalls) toolsCalls.hidden = !calls;
+        document.getElementById('diff-calls-table')?.setAttribute('aria-pressed', String(mode === 'similarity'));
+        document.getElementById('diff-calls-graph')?.setAttribute('aria-pressed', String(mode === 'graph'));
+        // Column heads and file handles belong to the code side by side only.
+        ['df-heads', 'df-rail-l', 'df-rail-r'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = mode === 'code' ? '' : 'none'; });
         const cfgWrap = document.getElementById('bsim-cfg-wrap');
         const blocksBtn = document.getElementById('btn-diff-mode-blocks');
         const blocksWrap = document.getElementById('bsim-blocks-wrap');
@@ -1637,7 +1759,6 @@ window.DiffView = {
         delete window.onFileChange;
         delete window.onFuncChange;
         delete window.startComparison;
-        delete window.toggleBothDetail;
         delete window.navigateToFunction;
         delete window.diffFocusContext;
         clearTimeout(this._callSimTimer);

@@ -598,6 +598,44 @@ def test_file_overview():
     )
 
 
+def test_function_context():
+    """Function page context: origin kind, FunctionID bucket, cluster file timeline."""
+    print(_color(f"\n{'='*60}", CYAN))
+    print(_color(" Function context", BOLD))
+    print(_color(f"{'='*60}", CYAN))
+    if not func_id1:
+        return
+    md5, addr = func_id1.split(":func:", 1)[1].split(":")[:2]
+    code = test_endpoint("GET", "/api/function/code", params={"id": func_id1}) or {}
+    clusters = (code.get("meta") or {}).get("clusters") or []
+    params = {"collection": COLLECTION, "md5": md5, "address": addr}
+    if clusters:
+        params["cluster_id"] = str(clusters[0]["cluster_id"])
+    ctx = test_endpoint(
+        "GET", "/api/function/context", params=params, label="GET /api/function/context"
+    )
+    ctx = ctx or {}
+    check(
+        "context: origin kind is library / bundle / original",
+        (ctx.get("origin") or {}).get("kind") in ("library", "bundle", "original"),
+        str(ctx.get("origin")),
+    )
+    if clusters:
+        cl = ctx.get("cluster") or {}
+        check(
+            "context: the cluster has member files and this file in it",
+            cl.get("members", 0) > 0 and cl.get("files", 0) >= 1,
+            str(cl)[:200],
+        )
+    test_endpoint(
+        "GET",
+        "/api/function/context",
+        params={"collection": COLLECTION},
+        expected_status=400,
+        label="GET /api/function/context (no md5: 400)",
+    )
+
+
 def test_sha256():
     """sha256 is stored at ingest, searchable by field and bare q, and backfilled."""
     import hashlib
@@ -13011,6 +13049,7 @@ if __name__ == "__main__":
         test_entrypoint_backfill,
         test_sha256,
         test_file_overview,
+        test_function_context,
         test_ext_intel,
         test_incremental_hierarchical_cluster_equivalence,
         test_bin_cluster_uuid_history,

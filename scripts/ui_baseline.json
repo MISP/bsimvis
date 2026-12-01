@@ -86,7 +86,7 @@
   "inline_hex": 6
  },
  "js/views/diff_view.js": {
-  "inline_card": 12,
+  "inline_card": 11,
   "inline_hex": 4
  },
  "js/views/feature_view.js": {

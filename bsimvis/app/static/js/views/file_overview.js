@@ -88,9 +88,9 @@ const FileOverview = {
     utc(s) { const t = Date.parse(String(s).replace(' ', 'T') + (/[zZ]|[+-]\d\d:?\d\d$/.test(s) ? '' : 'Z')); return Number.isNaN(t) ? null : t; },
 
     // Inferred tag -> best {percent, cluster_uuid} over every axis of inferred_meta.
-    inferredInfo(tag) {
+    inferredInfo(tag, meta = this.fv.inferredMeta) {
         let best = null;
-        for (const ax of Object.values(this.fv.inferredMeta || {})) {
+        for (const ax of Object.values(meta || {})) {
             for (const vals of Object.values((ax || {}).tags || {})) {
                 const it = vals[tag];
                 if (it && (!best || it.percent > best.percent)) best = it;
@@ -108,17 +108,18 @@ const FileOverview = {
     },
 
     // ── verdict + evidence ──────────────────────────────────────────────
-    drawVerdict() {
-        const f = this.fv.file, comp = this.comp;
-        const inferred = this.pendingInferred()
-            .map(t => ({ t, info: this.inferredInfo(t) }))
+    /** The file's best family guess and its evidence; shared with the function diff's file summary. */
+    verdictOf(f, clusters, inferredMeta, intel = {}) {
+        const own = new Set([...(f.tags || []), ...(f.user_tags || [])]);
+        const inferred = (f.inferred_tags || []).filter(t => !own.has(t))
+            .map(t => ({ t, info: this.inferredInfo(t, inferredMeta) }))
             .filter(x => !/^(origin|severity|category):/.test(x.t))
             .sort((a, b) => ((b.info || {}).percent || 0) - ((a.info || {}).percent || 0));
-        const found = Object.entries(this.intel).filter(([, c]) => c && c.found);
+        const found = Object.entries(intel).filter(([, c]) => c && c.found);
         const intelFamily = (found.find(([, c]) => c.family) || [])[1];
-        const own = f.tags || [];
-        const topCluster = Object.values(this.fv.clusters || {}).sort((a, b) => (b.cohesion_score || 0) - (a.cohesion_score || 0))[0];
-        const av = own.filter(t => t.startsWith('av:')), yara = own.filter(t => t.startsWith('yara:')), pk = own.filter(t => t.startsWith('packer:'));
+        const tags = f.tags || [];
+        const topCluster = Object.values(clusters || {}).sort((a, b) => (b.cohesion_score || 0) - (a.cohesion_score || 0))[0];
+        const av = tags.filter(t => t.startsWith('av:')), yara = tags.filter(t => t.startsWith('yara:')), pk = tags.filter(t => t.startsWith('packer:'));
 
         let line, sub = '';
         if (inferred[0]) { line = inferred[0].t; sub = `inferred${inferred[0].info ? `, ${inferred[0].info.percent}% cohesion` : ''}`; }
@@ -126,6 +127,12 @@ const FileOverview = {
         else if (av[0]) { line = av[0]; sub = 'from an AV label'; }
         else if (topCluster) { line = topCluster.cluster_name || topCluster.cluster_uuid; sub = `closest cluster, ${Math.round((topCluster.cohesion_score || 0) * 100)}% cohesion`; }
         else { line = 'No family attribution'; sub = 'no gated tag, intel, AV label or cluster'; }
+        return { line, sub, inferred, found, av, yara, pk, topCluster };
+    },
+
+    drawVerdict() {
+        const f = this.fv.file, comp = this.comp;
+        const { line, sub, inferred, found, av, yara, pk } = this.verdictOf(f, this.fv.clusters, this.fv.inferredMeta, this.intel);
 
         const rows = [];
         if (inferred.length) rows.push(['Inferred', inferred.slice(0, 3).map(x => this.inferredBadge(x.t)).join('')]);

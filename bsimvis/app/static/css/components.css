@@ -470,3 +470,49 @@ body.ui-full [data-ui-full] .fa-compress { display: inline; }
 .fo-list a.fo-t:hover { text-decoration: underline; }
 .fo-list a.fo-str, .fo-list a.fo-str:visited { color: var(--text); }
 .fo-list a.fo-str:hover { color: var(--accent); }
+
+/* ── Function cards (fn_cards.js): rail, code preview, cluster tree ── */
+.fn-ov { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 12px; align-items: start; min-width: 0; }
+.fn-ov > .fn-main, .fn-ov > .fn-rail { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.fn-ov.no-rail { grid-template-columns: minmax(0, 1fr); }
+.fn-ov.no-rail > .fn-rail { display: none; }
+.fn-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+@media (max-width: 900px) { .fn-ov { grid-template-columns: minmax(0, 1fr); } }
+.fn-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.fn-stats > .ui-stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.fn-peek { position: relative; overflow: hidden; background: var(--card-bg); border-top: 1px solid var(--border); margin: 6px -12px -12px; }
+.fn-peek.cut { max-height: 330px; }
+.fn-peek-fade { position: absolute; left: 0; right: 0; bottom: 0; height: 64px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 8px; background: linear-gradient(transparent, var(--card-bg)); }
+.fn-tree .fn-tr { display: flex; align-items: center; gap: 8px; padding: 3px 4px 3px calc(4px + var(--d, 0) * 14px); border-radius: var(--radius-sm); font-size: 0.8rem; min-width: 0; }
+.fn-tree .fn-tr.best { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.fn-tree .fn-tr.here .fo-score > i, .fn-tree .fn-tr.best .fo-score > i { background: var(--token-symbol); }
+.fn-tree a.fo-t, .fn-tree a.fo-t:visited { color: var(--text); text-decoration: none; }
+.fn-tree a.fo-t:hover { color: var(--accent); }
+
+/* ── Function diff: column heads and the A / B file handles ── */
+.df-body { display: flex; flex: 1; min-height: 0; }
+.df-main { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
+.df-heads { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); flex: none; border-bottom: 1px solid var(--border); background: var(--meta-bg); }
+.df-head { display: flex; align-items: center; gap: 6px; padding: 5px 10px; min-width: 0; flex-wrap: nowrap; }
+.df-head + .df-head { border-left: 1px solid var(--border); }
+.df-head .df-figs { margin-left: auto; display: flex; gap: 4px; flex: none; }
+.df-sum .ui-chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.df-rail { flex: none; width: 26px; overflow: hidden; background: var(--meta-bg); border: 0 solid var(--border); }
+.df-rail.l { border-right-width: 1px; }
+.df-rail.r { border-left-width: 1px; }
+.df-rail.open { width: 250px; overflow-y: auto; }
+.df-rail.open > .df-handle, .df-rail:not(.open) > .df-sum { display: none; }
+.df-handle { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; height: 100%; padding: 10px 0; justify-content: flex-start; cursor: pointer; writing-mode: vertical-rl; font-size: 0.72rem; color: var(--dim); white-space: nowrap; overflow: hidden; }
+.df-rail.l > .df-handle { transform: rotate(180deg); }
+.df-handle:hover { color: var(--text); background: var(--hover); }
+.df-handle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.df-handle b { color: var(--text); font-weight: 600; }
+.df-sum { padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; font-size: 0.8rem; }
+.fs-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.fs-sec { border-top: 1px solid var(--border); padding: 6px 0 2px; display: flex; flex-direction: column; gap: 3px; min-width: 0; min-height: 52px; }
+.fs-t { font-size: 0.68rem; color: var(--dim); }
+.fs-fam { font-size: 0.95rem; font-weight: 700; }
+.fs-fam.diff { color: var(--warning); }
+.fs-line { position: relative; height: 10px; }
+.fs-line::before { content: ''; position: absolute; left: 0; right: 0; top: 4px; border-top: 2px solid var(--accent); }
+.fs-line > i { position: absolute; top: 1px; width: 9px; height: 9px; margin-left: -4px; border-radius: 50%; background: var(--warning); }

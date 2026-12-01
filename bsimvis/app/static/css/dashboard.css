@@ -4080,9 +4080,6 @@ html.light-theme .nway-dnode circle { fill: hsl(var(--h, 195) 62% var(--ll, 44%)
 .cl-star { color: var(--accent); }
 .cl-mark-bookmark { color: var(--info); font-size: 0.7rem; }
 .cl-mark-note { color: var(--note-accent); font-size: 0.7rem; }
-/* Medoid tab (function clusters): the code in a panel */
-.cluster-medoid { flex: 1; min-height: 0; }
-#cluster-medoid-code { flex: 1; min-height: 300px; overflow: auto; }
 /* Metadata tab */
 .cluster-meta { display: flex; flex-direction: column; gap: 14px; }
 

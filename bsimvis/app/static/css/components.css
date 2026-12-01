@@ -471,6 +471,18 @@ body.ui-full [data-ui-full] .fa-compress { display: inline; }
 .fo-list a.fo-str, .fo-list a.fo-str:visited { color: var(--text); }
 .fo-list a.fo-str:hover { color: var(--accent); }
 
+/* ── Timeline (UI.Timeline): running count line + area, a bar per day, optional marker ── */
+.ui-tl { position: relative; display: flex; flex-direction: column; gap: 4px; }
+.ui-tl svg { display: block; width: 100%; height: 120px; }
+.ui-tl .ln { fill: none; stroke: var(--info); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.ui-tl .ar { fill: color-mix(in srgb, var(--info) 14%, transparent); }
+.ui-tl .br { fill: color-mix(in srgb, var(--success) 70%, transparent); }
+.ui-tl .br:hover { fill: var(--success); }
+.ui-tl .mk { stroke: var(--warning); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.ui-tl .mks { position: relative; height: 16px; font-size: 0.7rem; }
+.ui-tl .mk-l { position: absolute; top: 0; white-space: nowrap; color: var(--warning); cursor: default; }
+.ui-tl .ax { display: flex; justify-content: space-between; font-size: 0.68rem; color: var(--dim); }
+
 /* ── Function cards (fn_cards.js): rail, code preview, cluster tree ── */
 .fn-ov { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 12px; align-items: start; min-width: 0; }
 .fn-ov > .fn-main, .fn-ov > .fn-rail { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
@@ -483,17 +495,14 @@ body.ui-full [data-ui-full] .fa-compress { display: inline; }
 .fn-peek { position: relative; overflow: hidden; background: var(--card-bg); border-top: 1px solid var(--border); margin: 6px -12px -12px; }
 .fn-peek.cut { max-height: 330px; }
 .fn-peek-fade { position: absolute; left: 0; right: 0; bottom: 0; height: 64px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 8px; background: linear-gradient(transparent, var(--card-bg)); }
-.fn-tree .fn-tr { display: flex; align-items: center; gap: 8px; padding: 3px 4px 3px calc(4px + var(--d, 0) * 14px); border-radius: var(--radius-sm); font-size: 0.8rem; min-width: 0; }
-.fn-tree .fn-tr.best { background: color-mix(in srgb, var(--accent) 14%, transparent); }
-.fn-tree .fn-tr.here .fo-score > i, .fn-tree .fn-tr.best .fo-score > i { background: var(--token-symbol); }
-.fn-tree a.fo-t, .fn-tree a.fo-t:visited { color: var(--text); text-decoration: none; }
-.fn-tree a.fo-t:hover { color: var(--accent); }
+.fn-head-sig { font: 0.95rem/1.2 'Consolas', monospace; font-weight: 400; }
 
 /* ── Function diff: column heads and the A / B file handles ── */
 .df-body { display: flex; flex: 1; min-height: 0; }
 .df-main { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
 .df-heads { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); flex: none; border-bottom: 1px solid var(--border); background: var(--meta-bg); }
-.df-head { display: flex; align-items: center; gap: 6px; padding: 5px 10px; min-width: 0; flex-wrap: nowrap; }
+.df-head { display: flex; align-items: center; gap: 4px 6px; padding: 5px 10px; min-width: 0; flex-wrap: wrap; }
+.df-head .df-figs { order: 2; }
 .df-head + .df-head { border-left: 1px solid var(--border); }
 .df-head .df-figs { margin-left: auto; display: flex; gap: 4px; flex: none; }
 .df-sum .ui-chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }

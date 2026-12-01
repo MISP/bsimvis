@@ -840,7 +840,7 @@ window.ClusterDetailView = {
         const set = (id, html) => { const x = document.getElementById(id); if (x) x.innerHTML = html; };
         const base = { collection: f.collection, md5: f.md5, address: f.address };
         fetch(`/api/function/context?${new URLSearchParams({ ...base, cluster_id: c.cluster_id })}`).then(r => r.ok ? r.json() : null).then(d => {
-            if (live() && d) set('cl-ov-timeline', d.cluster ? FnCards.timeline(d.cluster, false) : FnCards.head('fa-solid fa-clock-rotate-left', 'Cluster timeline') + FnCards.empty('No dated member files.'));
+            if (live() && d) set('cl-ov-timeline', FnCards.timeline(d.cluster, false, 'cl-ov-timeline'));
         }).catch(console.error);
         fetch(`/api/similarity/search?${new URLSearchParams({ ...base, min_score: window.defaultMinScore ? window.defaultMinScore() : '0.9', limit: '30', use_cache: 'true' })}`).then(r => r.ok ? r.json() : null).then(d => {
             if (live() && d) set('cl-ov-spread', FnCards.spread(d.pairs || d.items || d.results || [], c.medoid));

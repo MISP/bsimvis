@@ -222,6 +222,7 @@ const FileOverview = {
     },
 
     pickCluster(uuid) { this.tlPick = uuid; this.drawTimeline(); },
+    pickField(field) { this.tlField = field; this.drawTimeline(); },
 
     drawTimeline() {
         const f = this.fv.file;
@@ -229,52 +230,24 @@ const FileOverview = {
         const head = (extra) => this.head('fa-solid fa-clock-rotate-left', 'Timeline', 'clusters', undefined, extra);
         const c = cands.find(x => x.cluster_uuid === this.tlPick) || cands[0];
         if (!c) { this.set('fo-timeline', head('') + '<div class="ui-empty">No dated cluster members.</div>'); return; }
-        const field = c.timeline.first_seen ? 'first_seen' : 'entry_date';
+        const field = c.timeline[this.tlField] ? this.tlField : UI.Timeline.pick(c.timeline);
         const tl = c.timeline[field];
-        const seg = cands.length > 1 ? `<span class="ui-seg sm" role="group" aria-label="Cluster">${cands.map(x => `<button type="button" aria-pressed="${x === c}" title="${escapeAttr(`${x.cluster_name || x.cluster_uuid} (${x.axis || 'overall'})`)}" onclick="FileOverview.pickCluster(${escapeAttr(jsString(x.cluster_uuid))})">${escapeHtml(this.axisLabel(x.axis))} ${Number(x.member_count || 0).toLocaleString()}</button>`).join('')}</span>` : '';
+        const clusterSeg = cands.length > 1 ? `<span class="ui-seg sm" role="group" aria-label="Cluster">${cands.map(x => `<button type="button" aria-pressed="${x === c}" title="${escapeAttr(`${x.cluster_name || x.cluster_uuid} (${x.axis || 'overall'})`)}" onclick="FileOverview.pickCluster(${escapeAttr(jsString(x.cluster_uuid))})">${escapeHtml(this.axisLabel(x.axis))} ${Number(x.member_count || 0).toLocaleString()}</button>`).join('')}</span>` : '';
 
-        // The file's own dates, then what external intel says about the same sample.
-        const marks = [
-            { k: 'first seen', t: this.ms(f.first_seen), col: 'var(--info)' },
-            { k: 'last seen', t: this.ms(f.last_seen), col: 'var(--dim)' },
-            { k: 'uploaded', t: this.ms(f.entry_date), col: 'var(--accent)' },
-        ];
+        // This file's date on the picked field, then what external intel says about the same sample.
+        const own = this.ms(f[field]);
+        const before = t => (tl.days || []).reduce((s, [d, n]) => s + (d < t - t % UI.Timeline.DAY ? n : 0), 0);
+        const total = tl.n || 0;
+        const marks = [];
+        if (own) marks.push({ t: own, label: 'this file', tip: `${UI.Timeline.day(own)}: older than ${Math.round(100 * before(own) / Math.max(total, 1))}% of members` });
         for (const [s, card] of Object.entries(this.intel)) {
-            if (card && card.found && card.first_seen) marks.push({ k: `${this.SOURCES[s] || s} first seen`, t: this.utc(card.first_seen), col: 'var(--warning)', ext: true });
+            if (card && card.found && card.first_seen && this.utc(card.first_seen)) marks.push({ t: this.utc(card.first_seen), label: `${this.SOURCES[s] || s}`, color: 'var(--accent)', tip: `${this.SOURCES[s] || s} first seen ${String(card.first_seen).slice(0, 10)}` });
         }
-        const ms = marks.filter(m => m.t);
-        let lo = tl.first, hi = tl.last;
-        ms.forEach(m => { lo = Math.min(lo, m.t); hi = Math.max(hi, m.t); });
-        const span = Math.max(hi - lo, 86400000), W = 640, H = 128, x0 = 8, x1 = W - 8, y0 = 8 + 12 * Math.min(ms.length, 4), y1 = 100, N = 40;
-        const X = t => x0 + (t - lo) / span * (x1 - x0);
-        const bins = new Array(N).fill(0);
-        (tl.days || []).forEach(([d, n]) => { bins[Math.min(N - 1, Math.floor((d - lo) / span * N))] += n; });
-        const mx = Math.max(...bins, 1), bw = (x1 - x0) / N;
-        const total = tl.n || bins.reduce((a, b) => a + b, 0);
-        const ref = ms.find(m => m.k === 'first seen') || ms.find(m => m.k === 'uploaded');
-        const refBin = ref ? Math.min(N - 1, Math.floor((ref.t - lo) / span * N)) : -1;
-        const before = (t) => (tl.days || []).reduce((s, [d, n]) => s + (d < t - t % 86400000 ? n : 0), 0);
-        let cum = 0;
-        const bars = bins.map((n, i) => {
-            cum += n;
-            const h = n / mx * (y1 - y0), a = lo + i * span / N, b = lo + (i + 1) * span / N;
-            const tip = `<b>${this.day(a)} → ${this.day(b)}</b><br>${n.toLocaleString()} member${n === 1 ? '' : 's'} · ${Math.round(100 * cum / total)}% of the cluster so far${i === refBin ? '<br><b>this file is here</b>' : ''}`;
-            return `<rect x="${(x0 + i * bw).toFixed(1)}" y="${y0 - 4}" width="${bw.toFixed(1)}" height="${(y1 - y0 + 4).toFixed(1)}" fill="transparent" data-tip="${escapeAttr(tip)}"/>`
-                + `<rect x="${(x0 + i * bw + 1).toFixed(1)}" y="${(y1 - h).toFixed(1)}" width="${(bw - 2).toFixed(1)}" height="${h.toFixed(1)}" rx="1.5" fill="${i === refBin ? 'var(--info)' : 'var(--accent)'}" opacity="${i === refBin ? .9 : .35}" pointer-events="none"/>`;
-        }).join('');
-        const lines = ms.map((m, i) => {
-            const x = X(m.t), right = x > W * 0.65, y = 12 + i * 12;
-            const vs = ref && m !== ref && m.ext ? `<br>${Math.abs(Math.round((m.t - ref.t) / 86400000))} days ${m.t < ref.t ? 'before' : 'after'} our first seen` : '';
-            const tip = `<b>${escapeHtml(m.k)}</b><br>${this.day(m.t)}${m.ext ? '' : `<br>older than ${Math.round(100 * before(m.t) / Math.max(total, 1))}% of members`}${vs}`;
-            return `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${y}" y2="${y1}" stroke="${m.col}" stroke-width="1.5" ${m.ext ? 'stroke-dasharray="3 2"' : ''} pointer-events="none"/>
-                <text x="${(x + (right ? -4 : 4)).toFixed(1)}" y="${y + 3}" text-anchor="${right ? 'end' : 'start'}" style="fill:${m.col}" pointer-events="none">${escapeHtml(m.k)} · ${this.day(m.t)}</text>
-                <rect x="${(x - 5).toFixed(1)}" y="${y - 6}" width="10" height="${y1 - y + 6}" fill="transparent" data-tip="${escapeAttr(tip)}"/>`;
-        }).join('');
-        const ticks = [lo, hi].map((t, i) => `<text x="${i ? x1 : x0}" y="${y1 + 14}" text-anchor="${i ? 'end' : 'start'}">${this.day(t)}</text>`).join('');
-        const rank = ref && total ? ` · older than ${Math.round(100 * before(ref.t) / total)}% of members` : '';
-        this.set('fo-timeline', `${head(seg)}<div class="ui-muted" style="font-size:.78rem;">${escapeHtml(c.cluster_name || c.cluster_uuid)} · ${total.toLocaleString()} members by ${field.replace('_', ' ')}${rank}</div>
-            <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Cluster members over time with this file's dates marked" class="fo-svg" onmousemove="FileOverview.tip(event)" onmouseleave="FileOverview.tip()">${bars}<line x1="${x0}" x2="${x1}" y1="${y1}" y2="${y1}" stroke="var(--border)" pointer-events="none"/>${ticks}${lines}</svg>`);
+        const rank = own && total ? ` · older than ${Math.round(100 * before(own) / total)}%` : '';
+        this.set('fo-timeline', `${head(clusterSeg + UI.Timeline.seg(c.timeline, field, 'FileOverview.pickField'))}<div class="ui-muted" style="font-size:.78rem;">${escapeHtml(c.cluster_name || c.cluster_uuid)} · ${total.toLocaleString()} members${rank}</div>
+            ${UI.Timeline.chart(tl, marks)}`);
     },
+
 
     // One shared tooltip for every [data-tip] under the Overview.
     tip(e) {

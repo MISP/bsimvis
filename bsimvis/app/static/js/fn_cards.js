@@ -15,11 +15,10 @@ window.FnCards = {
     empty(text) { return `<div class="ui-empty">${escapeHtml(text)}</div>`; },
     day(ms) { return new Date(ms).toISOString().slice(0, 10); },
 
-    sig(m) {
-        if (!m) return '';
-        const params = (m.parameters || []).map(p => escapeHtml(typeof p === 'object' && p !== null ? (p.name || JSON.stringify(p)) : p)).join(', ');
-        const ns = m.namespace ? `<span class="meta-namespace">${escapeHtml(m.namespace)}::</span>` : '';
-        return `<span class="meta-return-type">${escapeHtml(m.return_type || 'void')}</span> ${ns}<span class="meta-func-name">${escapeHtml(fnName(m) || 'unknown')}</span>${window.nameBadge ? nameBadge(m) : ''}<span class="meta-params">(${params})</span>`;
+    /** The declaration line of the decompiled code, as its tokens: the head reads in the code's own colours. */
+    sigTokens(rows) {
+        const row = rows.find(r => r.tokens.some(t => t.text && t.text.includes('('))) || rows[0];
+        return row ? row.tokens.map(t => window.renderTokenHtml(t, { inlineHoverHandlers: false })).join('') : '';
     },
 
     // ── facts rail ──────────────────────────────────────────────────────
@@ -40,19 +39,16 @@ window.FnCards = {
         return `<div class="ui-stats fn-stats">${cells}</div>`;
     },
 
-    _callRow(t, dir) {
-        const name = t.name || t.function_name || '?';
-        if (t.is_external) return `<span class="ui-chip sq" title="External">${escapeHtml(name)}</span>`;
-        const id = t.id || t.function_id || '';
-        return `<div><span class="ui-muted">${dir}</span><a href="#" class="fo-t mono" title="${escapeAttr(name)}" onclick="event.preventDefault(); window.getNavHandler()(${escapeAttr(jsString(id))}, ${escapeAttr(jsString(name))}, '', event);">${escapeHtml(name)}</a><span class="ui-muted mono">${escapeHtml(t.entrypoint || '')}</span></div>`;
+    _callRow(t, dir, coll) {
+        const f = { ...t, function_name: t.name || t.function_name, function_id: t.id || t.function_id, entrypoint_address: t.entrypoint || t.entrypoint_address, collection: coll };
+        return `<div title="${dir === '←' ? 'Caller' : 'Callee'}"><span class="ui-muted">${dir}</span><div class="fo-t">${EntityRenderer.renderFunction(f, { showActions: false, noNav: !!t.is_external })}</div></div>`;
     },
-    calls(m, end = '') {
-        const callers = m.callers || [], callees = m.callees || [];
-        const internal = (list, dir) => list.filter(t => !t.is_external).slice(0, 8).map(t => this._callRow(t, dir)).join('');
-        const ext = callees.filter(t => t.is_external);
-        const more = callers.length + callees.length - ext.length > 16 ? `<div class="ui-muted">+${callers.length + callees.length - ext.length - 16} more</div>` : '';
+    calls(m, coll, end = '') {
+        const callers = m.callers || [], callees = m.callees || [], max = 8;
+        const rows = [...callers.slice(0, max).map(t => this._callRow(t, '←', coll)), ...callees.slice(0, max).map(t => this._callRow(t, '→', coll))].join('');
+        const rest = Math.max(0, callers.length - max) + Math.max(0, callees.length - max);
         const body = callers.length || callees.length
-            ? `<div class="fo-list">${internal(callers, '←')}${internal(callees, '→')}</div>${more}${ext.length ? `<div class="fo-chips" title="External callees">${ext.slice(0, 12).map(t => this._callRow(t)).join('')}</div>` : ''}`
+            ? `<div class="fo-list">${rows}</div>${rest ? `<div class="ui-muted">+${rest} more</div>` : ''}`
             : this.empty('No calls.');
         return this.head('fa-solid fa-right-left', 'Calls', callers.length + callees.length, end) + body;
     },
@@ -69,8 +65,8 @@ window.FnCards = {
             + (n ? `<div class="ui-muted">${escapeHtml((m.note_owners || []).join(', '))}</div>` : '');
     },
 
-    rail(m, fid) {
-        return `${this.stats(m)}${this.panel('fn-rail-calls', this.calls(m))}${this.panel('fn-rail-tags', this.tags(m, fid))}${this.panel('fn-rail-notes', this.notes(fid, m))}`;
+    rail(m, fid, coll) {
+        return `${this.stats(m)}${this.panel('fn-rail-calls', this.calls(m, coll))}${this.panel('fn-rail-tags', this.tags(m, fid))}${this.panel('fn-rail-notes', this.notes(fid, m))}`;
     },
 
     // ── code preview ────────────────────────────────────────────────────
@@ -105,63 +101,53 @@ window.FnCards = {
     best(clusters) {
         return [...(clusters || [])].sort((a, b) => (a.member_count || 0) - (b.member_count || 0) || (b.cluster_stability || 0) - (a.cluster_stability || 0))[0] || null;
     },
-    /** slice: /api/cluster/list?slice= results; mine: cluster ids holding this function. */
-    tree(slice, best, mine) {
+    /** slice: /api/cluster/list?slice= results (the best cluster, its ancestors and a few children), as the cluster page's tree rows. */
+    tree(slice, best) {
         const head = this.head('fa-solid fa-sitemap', 'Cluster tree', undefined, best ? this.btn('Open', `openCluster(${escapeAttr(jsString(best.cluster_uuid))}, false, event)`, 'Open the best cluster') : '');
         if (!best) return head + this.empty('Not in a cluster.');
-        if (!slice || !slice.length) return head + `<div class="ui-muted">${escapeHtml(best.cluster_name || best.cluster_uuid)}</div>`;
+        if (!slice || !slice.length) return head + '<div class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i></div>';
         const byId = new Map(slice.map(c => [String(c.cluster_id), c]));
         const kids = new Map();
         slice.forEach(c => { if (c.parent != null && byId.has(String(c.parent))) (kids.get(String(c.parent)) || kids.set(String(c.parent), []).get(String(c.parent))).push(c); });
         const roots = slice.filter(c => c.parent == null || !byId.has(String(c.parent)));
-        const max = Math.max(...slice.map(c => c.count || 0), 1);
-        const bestId = String(best.cluster_id), has = new Set((mine || []).map(String));
-        const rows = [];
+        const bestId = String(best.cluster_id), rows = [];
         const walk = (c, d) => {
-            const id = String(c.cluster_id), isBest = id === bestId, here = has.has(id);
-            const coh = c.cohesion_score != null ? `cohesion ${Number(c.cohesion_score).toFixed(2)}` : '';
-            rows.push(`<div class="fn-tr${isBest ? ' best' : here ? ' here' : ''}" style="--d:${d}" title="${escapeAttr([c.cluster_name || c.cluster_uuid, `${c.count || 0} functions`, coh].filter(Boolean).join(' · '))}">
-                <a href="#" class="fo-t" onclick="openCluster(${escapeAttr(jsString(c.cluster_uuid))}, false, event); return false;">${escapeHtml(c.cluster_name || UI.shortId(c.cluster_uuid) || '#' + id)}</a>
-                ${isBest ? '<span class="ui-chip ok" title="Deepest cluster holding this function">best</span>' : here ? '<span class="ui-chip" title="Also holds this function">in</span>' : ''}
-                <span class="fo-score"><i style="width:${Math.round(100 * (c.count || 0) / max)}%"></i></span><span class="ui-muted mono">${Number(c.count || 0).toLocaleString()}</span></div>`);
+            const id = String(c.cluster_id), name = c.cluster_name || `Cluster #${c.cluster_id}`, has = (kids.get(id) || []).length > 0;
+            const caret = has ? '<i class="fa-solid fa-caret-down bsim-caret"></i>' : c.has_children ? '<i class="fa-solid fa-caret-right bsim-caret"></i>' : '<div class="bsim-caret"></div>';
+            rows.push(`<div class="bsim-node${id === bestId ? ' selected' : ''}" title="${escapeAttr(id === bestId ? `${name} (the deepest cluster holding this function)` : name)}" style="padding-left:${12 + d * 16}px;" onclick="openCluster(${escapeAttr(jsString(c.cluster_uuid))}, false, event)">
+                ${caret}<i class="fa-solid fa-bullseye cl-node-ico"></i><span class="bsim-node-label">${escapeHtml(name)}</span>
+                ${c.cohesion_score != null ? `<span class="bsim-node-count" style="margin-left:8px;" title="Cohesion">${Number(c.cohesion_score).toFixed(2)}</span>` : ''}<span class="bsim-node-count" title="Functions">${Number(c.count || 0).toLocaleString()}</span></div>`);
             (kids.get(id) || []).sort((a, b) => (b.count || 0) - (a.count || 0)).forEach(k => walk(k, d + 1));
         };
         roots.forEach(r => walk(r, 0));
-        return head + `<div class="fn-tree">${rows.join('')}</div>`;
+        return head + `<div class="bsim-tree" style="margin:0 -16px;">${rows.join('')}</div>`;
     },
 
     // ── cluster timeline ────────────────────────────────────────────────
     /** ctx: /api/function/context `cluster`; withFile: mark this file and say where it lands. */
-    timeline(ctx, withFile = true) {
-        const head = (extra) => this.head('fa-solid fa-clock-rotate-left', 'Cluster timeline', ctx && ctx.files ? `${ctx.files} files` : undefined, extra);
-        const tl = ctx && ctx.timeline || {};
-        const field = tl.first_seen ? 'first_seen' : 'entry_date';
-        const t = tl[field];
-        if (!t) return head('') + this.empty('No dated member files.');
-        const own = withFile ? ((ctx.file || {})[field] || {}).first : null;
-        let lo = t.first, hi = t.last;
-        if (own) { lo = Math.min(lo, own); hi = Math.max(hi, own); }
-        const span = Math.max(hi - lo, 86400000), W = 400, H = 70, x0 = 6, x1 = W - 6, y0 = 14, y1 = 52, N = 30;
-        const X = v => x0 + (v - lo) / span * (x1 - x0);
-        const bins = new Array(N).fill(0);
-        (t.days || []).forEach(([d, n]) => { bins[Math.min(N - 1, Math.floor((d - lo) / span * N))] += n; });
-        const mx = Math.max(...bins, 1), bw = (x1 - x0) / N;
-        const bars = bins.map((n, i) => n ? `<rect x="${(x0 + i * bw + 1).toFixed(1)}" y="${(y1 - n / mx * (y1 - y0)).toFixed(1)}" width="${(bw - 2).toFixed(1)}" height="${(n / mx * (y1 - y0)).toFixed(1)}" rx="1.5" fill="var(--accent)" opacity=".4"><title>${n} file${n === 1 ? '' : 's'}</title></rect>` : '').join('');
-        const ticks = [lo, hi].map((v, i) => `<text x="${i ? x1 : x0}" y="${H - 4}" text-anchor="${i ? 'end' : 'start'}">${this.day(v)}</text>`).join('');
-        let mark = '', chip = '';
+    _tl: {},
+    /** ctx: /api/function/context `cluster`; host: the panel's element id (the date switch redraws it); withFile marks this file. */
+    timeline(ctx, withFile, host, field) {
+        const head = (extra) => this.head('fa-solid fa-clock-rotate-left', 'Timeline', ctx && ctx.files ? `${ctx.files} files` : undefined, extra);
+        const tl = (ctx && ctx.timeline) || {};
+        if (!UI.Timeline.fields(tl).length) return head('') + this.empty('No dated member files.');
+        field = tl[field] ? field : UI.Timeline.pick(tl);
+        this._tl[host] = { ctx, withFile };
+        const t = tl[field], own = withFile ? ((ctx.file || {})[field] || {}).first : null;
+        let chip = '', marks = [];
         if (own) {
-            const before = (t.days || []).reduce((s, [d, n]) => s + (d < own - own % 86400000 ? n : 0), 0), share = before / Math.max(t.n, 1);
-            const months = Math.round((own - t.first) / (30 * 86400000));
-            const x = X(own), right = x > W * 0.65;
-            mark = `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="4" y2="${y1}" stroke="var(--warning)" stroke-width="2"/><text x="${(x + (right ? -4 : 4)).toFixed(1)}" y="10" text-anchor="${right ? 'end' : 'start'}" style="fill:var(--warning)">this file</text>`;
-            const tip = `${before} of ${t.n} member files are dated before this file; the cluster starts ${months} months earlier`;
-            chip = share >= 0.75 && months >= 3 ? `<span class="ui-chip run" title="${escapeAttr(tip)}">old code</span><span class="ui-muted mono">+${months} mo</span>`
-                : share <= 0.25 ? `<span class="ui-chip ok" title="${escapeAttr(tip)}">early</span>`
-                : `<span class="ui-chip" title="${escapeAttr(tip)}">${before} / ${t.n}</span>`;
+            const before = (t.days || []).reduce((s, [d, n]) => s + (d < own - own % UI.Timeline.DAY ? n : 0), 0), share = before / Math.max(t.n, 1);
+            const months = Math.round((own - t.first) / (30 * UI.Timeline.DAY));
+            const tip = `${UI.Timeline.day(own)}: ${before} of ${t.n} member files are dated before this file; the cluster starts ${months} months earlier`;
+            marks = [{ t: own, label: 'this file', tip }];
+            chip = share >= 0.75 && months >= 3 ? `<span class="ui-chip run" title="${escapeAttr(tip)}">old code</span>` : share <= 0.25 ? `<span class="ui-chip ok" title="${escapeAttr(tip)}">early</span>` : '';
         }
-        const label = field === 'first_seen' ? 'Seen' : 'Uploaded';
-        return `${head(`${chip}<span class="ui-muted" title="${field === 'first_seen' ? 'First seen in the wild' : 'Upload date (no first seen dates)'}">${label}</span>`)}
-            <svg viewBox="0 0 ${W} ${H}" width="100%" class="fo-svg" role="img" aria-label="Member files over time">${bars}<line x1="${x0}" x2="${x1}" y1="${y1}" y2="${y1}" stroke="var(--border)"/>${ticks}${mark}</svg>${ctx.sampled ? '<div class="ui-muted" title="Large cluster: a random sample of its members">sampled</div>' : ''}`;
+        const seg = UI.Timeline.seg(tl, field, `FnCards.tlSet.bind(null,'${host}')`);
+        return `${head(chip + seg)}${UI.Timeline.chart(t, marks)}${ctx.sampled ? '<div class="ui-muted" title="Large cluster: a random sample of its members">sampled</div>' : ''}`;
+    },
+    tlSet(host, field) {
+        const s = this._tl[host], el = document.getElementById(host);
+        if (s && el) el.innerHTML = this.timeline(s.ctx, s.withFile, host, field);
     },
 
     // ── similar + spread ────────────────────────────────────────────────
@@ -174,9 +160,11 @@ window.FnCards = {
         if (!items.length) return head + this.empty('No stored matches.');
         return head + `<div class="fo-list">${items.slice(0, 5).map(p => {
             const o = this.other(p, fid), sc = Number(p.score || 0);
-            return `<div><b class="mono" style="color:${sc >= 0.9 ? 'var(--ok)' : 'var(--warning)'}">${sc.toFixed(2)}</b>
-                <a href="#" class="fo-t mono" title="${escapeAttr(o.name || o.id)}" onclick="openDiffDirectly(${escapeAttr(jsString(p.id1))}, ${escapeAttr(jsString(p.name1 || ''))}, ${escapeAttr(jsString(p.id2))}, ${escapeAttr(jsString(p.name2 || ''))}, event); return false;">${escapeHtml(o.name || '?')}</a>
-                <span class="ui-muted fo-t" style="flex:0 1 40%; text-align:right;" title="${escapeAttr(o.meta.file_name || '')}">${escapeHtml(o.meta.file_name || '')}</span></div>`;
+            const parts = String(o.id).split(':'), off = parts[0] === 'idx' ? 1 : 0, md5 = parts[2 + off], coll = o.meta.collection || parts[off];
+            const f = { ...o.meta, function_name: o.name, function_id: o.id, entrypoint_address: parts[3 + off], file_md5: md5, collection: coll };
+            return `<div class="fo-srow"><b style="color:var(--success); cursor:pointer;" title="Diff against this function" onclick="openDiffDirectly(${escapeAttr(jsString(p.id1))}, ${escapeAttr(jsString(p.name1 || ''))}, ${escapeAttr(jsString(p.id2))}, ${escapeAttr(jsString(p.name2 || ''))}, event)">${sc.toFixed(2)}</b>
+                <div class="fo-t">${EntityRenderer.renderFunction(f, { showActions: false })}</div>
+                <span style="flex:0 1 36%; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${EntityRenderer.renderFileName(o.meta.file_name, md5, coll)}</span></div>`;
         }).join('')}</div>`;
     },
     spread(items, fid) {
@@ -194,7 +182,7 @@ window.FnCards = {
         });
         const rows = [...(fam.size ? fam : arch)].sort((a, b) => b[1] - a[1]).slice(0, 5);
         const max = Math.max(...rows.map(r => r[1]), 1);
-        return head + `<div class="fo-list">${rows.map(([k, n]) => `<div><span class="fo-t mono" title="${escapeAttr(k)}">${escapeHtml(k)}</span><span class="fo-score"><i style="width:${Math.round(100 * n / max)}%"></i></span><span class="ui-muted mono">${n}</span></div>`).join('')}</div>
+        return head + `<div class="fo-list">${rows.map(([k, n]) => `<div><span class="fo-t" title="${escapeAttr(k)}">${escapeHtml(k)}</span><span class="fo-score"><i style="width:${Math.round(100 * n / max)}%"></i></span><span class="ui-muted">${n}</span></div>`).join('')}</div>
             <div class="ui-muted" title="Over the matches loaded here">${files.size} files · ${arch.size} arch</div>`;
     },
 
@@ -211,7 +199,7 @@ window.FnCards = {
         const head = this.head('fa-solid fa-quote-right', 'Strings', list ? list.length : undefined, openJs ? this.btn('All', openJs, 'Open the Strings tab') : '');
         if (!list) return head + '<div class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i></div>';
         if (!list.length) return head + this.empty('No strings.');
-        return head + `<div class="fo-list">${list.slice(0, 5).map(s => `<div><span class="fo-t mono fo-str" title="${escapeAttr(s.value || '')}">${escapeHtml(s.value || '')}</span><span class="ui-muted mono">${escapeHtml(s.address || s.addr || '')}</span></div>`).join('')}</div>`;
+        return head + `<div class="fo-list">${list.slice(0, 5).map(s => `<div><a href="#" class="fo-t fo-str mono" title="${escapeAttr(s.value || '')} (open in Strings)" onclick="${openJs || ''}; return false;">${escapeHtml(s.value || '')}</a><span class="mono dim">${escapeHtml(s.address || s.addr || '')}</span></div>`).join('')}</div>`;
     },
     CAPS: /^(capa|yara|mbc|mitre|attack|category|severity):/,
     caps(m) {
@@ -251,8 +239,7 @@ window.FnCards = {
         const fn = s.fn ? `<div>${[s.fn.origin === 'original' ? 'own' : s.fn.origin, `${s.fn.callers} callers`].filter(Boolean).join(' · ')}</div>` : '<div class="ui-muted">-</div>';
         const notes = (f.note_owners || []).length;
         const star = (f.user_tags || []).includes('bookmark');
-        return `<div class="fs-head"><span class="ui-chip" style="--c:${s.side === 'A' ? 'var(--accent)' : 'var(--token-address)'};">${s.side}</span><b class="mono fo-t" title="${escapeAttr(f.file_name || f.file_md5)}">${escapeHtml(f.file_name || f.file_md5)}</b>
-                <button type="button" class="ui-button sm ghost" onclick="openFileDetails(${escapeAttr(jsString(s.collection))}, ${escapeAttr(jsString(f.file_md5))}, ${escapeAttr(jsString(f.file_name || ''))}, event)" title="Open the file page">Open</button></div>
+        return `<div class="fs-head"><span class="ui-chip" style="--c:${s.side === 'A' ? 'var(--accent)' : 'var(--token-address)'};">${s.side}</span><span class="fo-t" style="display:flex;">${EntityRenderer.renderFileName(f.file_name, f.file_md5, s.collection)}</span></div>
             <div class="fo-chips">${chips}</div>
             ${sec('Verdict', `<div class="fs-fam" data-fam="${escapeAttr(v.line)}">${escapeHtml(v.line)}</div><div class="ui-muted">${escapeHtml(v.sub.split(',')[0])}</div><div class="fo-chips">${ev}</div>`)}
             ${sec('Code', mix)}${sec('Family', fam)}${sec('Behaviours', beh)}${sec('Function', fn)}

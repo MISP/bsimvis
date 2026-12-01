@@ -326,6 +326,52 @@ window.UI = {
     },
 
     /**
+     * Timeline: members over time from a stored `{first, last, n, days: [[day_ms, n], ...]}` (one per date field of
+     * cluster_utils.timeline_stats). chart() draws the running count (line + area) and one bar per day; marks are
+     * [{ t, label, tip, color }] drawn as a vertical line with its label. seg() is the date picker: `fn` is the JS
+     * the buttons call with the field name. Used by the file and function overviews and the cluster overview.
+     */
+    Timeline: {
+        FIELDS: { entry_date: 'Uploaded', first_seen: 'First seen', last_seen: 'Last seen' },
+        DAY: 86400000,
+        day(ms) { return new Date(+ms).toISOString().slice(0, 10); },
+        /** The fields a timeline carries dates for, in picker order. */
+        fields(tl) { return Object.keys(UI.Timeline.FIELDS).filter(f => tl && tl[f]); },
+        /** The field to open on: in the wild first when known, else the upload date. */
+        pick(tl) { return UI.Timeline.fields(tl).sort((a, b) => (a === 'entry_date') - (b === 'entry_date'))[0] || ''; },
+        seg(tl, field, fn) {
+            const fields = UI.Timeline.fields(tl);
+            if (fields.length < 2) return '';
+            return `<span class="ui-seg sm" role="group" aria-label="Date">${fields.map(f => `<button type="button" aria-pressed="${f === field}" onclick="${fn}('${f}')">${UI.Timeline.FIELDS[f]}</button>`).join('')}</span>`;
+        },
+        chart(t, marks = []) {
+            const T = UI.Timeline, days = (t && t.days) || [];
+            if (!days.length) return '<div class="ui-muted">No dates.</div>';
+            const ms = marks.filter(m => m.t);
+            let a = days[0][0] - T.DAY, b = Math.max(days[days.length - 1][0], Date.now()) + T.DAY;
+            ms.forEach(m => { a = Math.min(a, m.t - T.DAY); b = Math.max(b, m.t + T.DAY); });
+            const W = 1000, H = 100, x = d => ((d - a) / (b - a) * W);
+            const total = days.reduce((s, d) => s + d[1], 0), peak = Math.max(...days.map(d => d[1]));
+            let cum = 0, path = `M${x(a).toFixed(1)},${H}`;
+            const bars = days.map(([d, n]) => {
+                path += ` H${x(d).toFixed(1)} V${(H - (cum + n) / total * H * 0.95).toFixed(1)}`;
+                cum += n;
+                const h = Math.max(2, n / peak * H * 0.3);
+                return `<rect class="br" x="${x(d).toFixed(1)}" y="${(H - h).toFixed(1)}" width="${Math.max(3, W / 250)}" height="${h.toFixed(1)}"><title>${T.day(d)}: +${n} (${cum} total)</title></rect>`;
+            }).join('');
+            path += ` H${W}`;
+            const lines = ms.map(m => `<line class="mk" x1="${x(m.t).toFixed(1)}" x2="${x(m.t).toFixed(1)}" y1="0" y2="${H}"${m.color ? ` style="stroke:${escapeAttr(m.color)}"` : ''}></line>`).join('');
+            const labels = ms.map(m => {
+                const p = x(m.t) / W * 100;
+                return `<span class="mk-l" style="left:${p.toFixed(1)}%;${p > 75 ? 'transform:translateX(-100%);' : ''}${m.color ? `color:${escapeAttr(m.color)}` : ''}" title="${escapeAttr(m.tip || '')}">${escapeHtml(m.label)}</span>`;
+            }).join('');
+            return `<div class="ui-tl">${labels ? `<div class="mks">${labels}</div>` : ''}<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Members over time">
+                <path class="ar" d="${path} V${H} Z"></path><path class="ln" d="${path}"></path>${bars}${lines}</svg>
+                <div class="ax"><span>${T.day(a + T.DAY)}</span><span>${total.toLocaleString()} dated</span><span>today</span></div></div>`;
+        },
+    },
+
+    /**
      * Full screen: one switch for the whole app. On, the top bar and the tabs row are hidden and the browser goes
      * full screen when it allows it; off, both come back. Esc (the browser's) and Ctrl+K also leave it.
      * Put UI.Full.button() in a head or a tab's tools; a view that leaves calls UI.Full.set(false).

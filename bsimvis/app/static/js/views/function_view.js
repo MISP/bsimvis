@@ -704,12 +704,11 @@ window.FunctionView = {
     },
 
     fillHead(m, collection, md5, address) {
-        document.getElementById('function-page-name').innerHTML = FnCards.sig(m);
-        const tags = [...(m.tags || []), ...(m.user_tags || [])].slice(0, 3).map(t => `<span class="ui-chip sq">${escapeHtml(t)}</span>`).join('');
+        // The signature is the code's own declaration line, so the head reads in the code's colours.
+        document.getElementById('function-page-name').innerHTML = FnCards.sigTokens(this.funcRows);
         const best = FnCards.best(m.clusters);
-        document.getElementById('function-page-chips').innerHTML = tags
-            + (best ? `<a class="ui-chip ok" href="#" title="Best cluster" onclick="openCluster(${escapeAttr(jsString(best.cluster_uuid))}, false, event); return false;">${escapeHtml(best.cluster_name || UI.shortId(best.cluster_uuid))}</a>` : '');
-        document.getElementById('function-page-file').innerHTML = `<a href="#" onclick="FunctionView.openFile(event); return false;" title="Open the file">${escapeHtml(m.file_name || md5)}</a> · <span class="mono">@ ${escapeHtml(address)}</span>`;
+        document.getElementById('function-page-chips').innerHTML = best ? EntityRenderer.renderClusterCard([best]) : '';
+        document.getElementById('function-page-file').innerHTML = `${EntityRenderer.renderFileName(m.file_name, md5, collection)} <span class="mono dim">@ ${escapeHtml(address)}</span>`;
     },
 
     openFile(e) {
@@ -750,9 +749,9 @@ window.FunctionView = {
             });
         }
         const rail = document.getElementById('fn-rail');
-        if (rail) rail.innerHTML = FnCards.rail(m, fid);
+        if (rail) rail.innerHTML = FnCards.rail(m, fid, collection);
         const best = FnCards.best(m.clusters);
-        set('fn-ov-tree', FnCards.tree(null, best, (m.clusters || []).map(c => c.cluster_id)));
+        set('fn-ov-tree', FnCards.tree(null, best));
         set('fn-ov-timeline', FnCards.head('fa-solid fa-clock-rotate-left', 'Cluster timeline') + (best ? '<div class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i></div>' : FnCards.empty('Not in a cluster.')));
         set('fn-ov-similar', FnCards.similar([], fid));
         set('fn-ov-spread', FnCards.spread([], fid));
@@ -774,12 +773,12 @@ window.FunctionView = {
         fetch(`/api/function/context?${q}`).then(r => r.ok ? r.json() : null).then(ctx => {
             if (!alive() || !ctx) return;
             set('fn-ov-origin', FnCards.origin(ctx.origin, m));
-            if (ctx.cluster) set('fn-ov-timeline', FnCards.timeline(ctx.cluster));
+            if (ctx.cluster) set('fn-ov-timeline', FnCards.timeline(ctx.cluster, true, 'fn-ov-timeline'));
         }).catch(console.error);
         if (best) {
             const cq = new URLSearchParams({ collection, slice: best.cluster_uuid, up: '3', down: '1', width: '8' });
             fetch(`/api/cluster/list?${cq}`).then(r => r.ok ? r.json() : null).then(d => {
-                if (alive() && d) set('fn-ov-tree', FnCards.tree(d.results || [], best, (m.clusters || []).map(c => c.cluster_id)));
+                if (alive() && d) set('fn-ov-tree', FnCards.tree(d.results || [], best));
             }).catch(console.error);
         }
         const sq = new URLSearchParams({ md5, address, collection, min_score: window.defaultMinScore ? window.defaultMinScore() : '0.9', limit: '30', use_cache: 'true' });

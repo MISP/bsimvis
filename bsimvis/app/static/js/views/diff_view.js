@@ -1114,18 +1114,18 @@ window.DiffView = {
         const { p, id1, id2, m1, m2 } = this.pair;
         const name = m => `<span class="meta-func-name">${escapeHtml(fnName(m) || '?')}</span>`;
         document.getElementById('diff-head-names').innerHTML = `${name(m1)} <span class="ui-muted">vs</span> ${name(m2)}`;
-        const col = (side, m, id, addr, other) => {
+        const col = (side, m, id, addr, other, coll) => {
             const figs = this.FIGS.map(([lab, get, tip]) => {
                 const v = get(m), o = get(other);
                 if (v === undefined || v === null) return '';
                 return `<span class="ui-chip${String(v) !== String(o) ? ' run' : ''}" title="${escapeAttr(tip)}">${escapeHtml(String(v))} ${lab}</span>`;
             }).join('');
             return `<div class="df-head"><span class="ui-chip" style="--c:${side === 'A' ? 'var(--accent)' : 'var(--token-address)'};">${side}</span>
-                <a href="#" class="mono fo-t" style="flex:0 1 auto;" title="Open the function" onclick="Nav.openPath(${escapeAttr(jsString(this.fnUrl(id)))}, event); return false;">${escapeHtml(fnName(m) || '?')}</a>
-                <span class="ui-muted fo-t" style="flex:0 1 auto;" title="${escapeAttr(m.file_name || '')}">${escapeHtml(m.file_name || '')} · <span class="mono">@ ${escapeHtml(addr)}</span></span>
+                <span style="flex:0 1 auto; min-width:0; display:flex;">${EntityRenderer.renderFunction({ ...m, function_name: fnName(m), function_id: id, entrypoint_address: addr, collection: stripPoolPrefix(coll) }, { showActions: false })}</span>
+                <span style="order:3; flex:1 1 100%; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${EntityRenderer.renderFileName(m.file_name, m.file_md5, stripPoolPrefix(coll))} <span class="mono dim">@ ${escapeHtml(addr)}</span></span>
                 <span class="df-figs">${figs}</span></div>`;
         };
-        document.getElementById('df-heads').innerHTML = col('A', m1, id1, p.addr_a, m2) + col('B', m2, id2, p.addr_b, m1);
+        document.getElementById('df-heads').innerHTML = col('A', m1, id1, p.addr_a, m2, p.collection_a) + col('B', m2, id2, p.addr_b, m1, p.collection_b);
         this.fileData = { A: null, B: null };
         this.railsOpen = false;
         this.renderRails();

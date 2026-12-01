@@ -487,6 +487,15 @@ rebuilt from today's members: merges and splits leave no history. An upload take
 
 All three open on code, built from `static/js/fn_cards.js` (`window.FnCards`: HTML
 renderers, no fetching; the views fetch and bind). Never add a fourth code renderer.
+**Use the app's own components inside the cards**, never a lookalike: functions are
+`EntityRenderer.renderFunction` (code preview on hover, context menu), file names
+`renderFileName`, clusters `renderClusterCard`, tags `renderTag`, the cluster tree the
+`.bsim-node` rows of the cluster page. The head signature is the code's own declaration line
+(`FnCards.sigTokens`), so it reads in the code's colours. `.mono` alone paints text green
+(`var(--success)`): an address is `mono dim`, never bare `mono`.
+**Timelines are `UI.Timeline`** (`ui_components.js`: `chart(t, marks)`, `seg(tl, field, fn)`): one
+chart for the file Overview, the file cluster Overview and the function / function cluster
+Overview, each with the Uploaded | First seen | Last seen switch. Add a date field there, not in a view.
 
 - **Function page** (`function_view.js`): Overview first, then Code, Similar, Calls, CFG,
   Strings; tab in the URL hash (`#similar`, `#calls`; `#L42` is a line link and means Code).

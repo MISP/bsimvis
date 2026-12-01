@@ -1740,12 +1740,32 @@ class FunctionContext(Resource):
 
 @ns_function.route("/file_dates")
 class FunctionFileDates(Resource):
-    @ns_function.doc(params={"collection": "Collection name", "md5s": "Comma-separated file MD5s"})
+    @ns_function.doc(
+        params={"collection": "Collection name", "md5s": "Comma-separated file MD5s"}
+    )
     def get(self):
         """First-seen (else upload) date per file, read-only."""
         from bsimvis.app.routes.function_context import get_file_dates
 
         return get_file_dates()
+
+
+@ns_function.route("/emerging")
+class FunctionEmerging(Resource):
+    @ns_function.doc(
+        params={
+            "collection": "Collection name",
+            "cluster_id": "Function cluster",
+            "bin_cluster_id": "One file cluster (default: every one holding the function cluster)",
+            "algo": "Function cluster algorithm",
+            "bin_algo": "File cluster algorithm (default: algo)",
+        }
+    )
+    def get(self):
+        """Is a function cluster gaining coverage over time in a file cluster? Read-only."""
+        from bsimvis.app.routes.function_context import get_emerging
+
+        return get_emerging()
 
 
 @ns_function.route("/call_graph")

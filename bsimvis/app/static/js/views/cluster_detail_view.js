@@ -824,6 +824,7 @@ window.ClusterDetailView = {
                 <div class="ui-panel" id="cl-ov-code" title="${escapeAttr(`Most central function${cen ? `, centrality ${cen}` : ''}`)}">${FnCards.codePreview(rows, { id: 'cl-ov', title: `★ ${fnName(m) || 'medoid'}`, open: `Nav.openPath('${url}', event)`, openTitle: 'Open the function page', copy: "window.copyRichText && copyRichText(FnCards._rows['cl-ov'], this)" })}</div>
                 <div style="display:flex; flex-direction:column; gap:12px; min-width:0;">
                     <div class="ui-panel" id="cl-ov-timeline">${FnCards.head('fa-solid fa-clock-rotate-left', 'Cluster timeline')}<div class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i></div></div>
+                    <div class="ui-panel" id="cl-ov-emerging">${FnCards.head('fa-solid fa-seedling', 'Emerging in file clusters')}<div class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i></div></div>
                     <div class="ui-panel" id="cl-ov-tags">${FnCards.tags(m, c.medoid)}</div>
                     <div class="ui-panel" id="cl-ov-spread">${FnCards.spread([], c.medoid)}</div>
                 </div>
@@ -842,6 +843,9 @@ window.ClusterDetailView = {
         const base = { collection: f.collection, md5: f.md5, address: f.address };
         fetch(`/api/function/context?${new URLSearchParams({ ...base, cluster_id: c.cluster_id })}`).then(r => r.ok ? r.json() : null).then(d => {
             if (live() && d) set('cl-ov-timeline', FnCards.timeline(d.cluster, false, 'cl-ov-timeline'));
+        }).catch(console.error);
+        fetch(`/api/function/emerging?${new URLSearchParams({ collection: f.collection, cluster_id: c.cluster_id })}`).then(r => r.ok ? r.json() : null).then(d => {
+            if (live() && d) set('cl-ov-emerging', this.emergingCard(d.clusters || []));
         }).catch(console.error);
         fetch(`/api/similarity/search?${new URLSearchParams({ ...base, min_score: window.defaultMinScore ? window.defaultMinScore() : '0.9', limit: '30', use_cache: 'true' })}`).then(r => r.ok ? r.json() : null).then(d => {
             if (live() && d) set('cl-ov-spread', FnCards.spread(d.pairs || d.items || d.results || [], c.medoid));
@@ -1314,6 +1318,20 @@ window.ClusterDetailView = {
         const v = [].concat(m.first_seen || []).filter(Boolean)[0] || m.entry_date || (this._fileDates || {})[m.file_md5];
         const d = v && new Date(toEpochMs(v));
         return d && !isNaN(d) ? d.toISOString().slice(0, 10) : '---';
+    },
+
+    /** File clusters this function cluster is gaining or losing coverage in, by date (server `emergence`). */
+    emergingCard(rows) {
+        const pct = v => v == null ? '---' : `${Math.round(v * 100)}%`;
+        const day = ms => ms ? new Date(toEpochMs(ms)).toISOString().slice(0, 10) : '---';
+        const rank = { emerging: 0, fading: 1, stable: 2 };
+        const shown = rows.filter(x => x.verdict in rank).sort((a, b) => rank[a.verdict] - rank[b.verdict]).slice(0, 8);
+        const body = shown.length ? `<table class="ui-table compact"><thead><tr><th>File cluster</th><th></th><th class="num" title="Share of the older half of the cluster's files holding it, then the newer half">Old to new</th><th class="num">First held</th></tr></thead><tbody>${shown.map(x => `<tr>
+            <td>${x.cluster_uuid ? `<a href="${escapeAttr(this.clusterHref(x.cluster_uuid))}">${escapeHtml(x.name || UI.shortId(x.cluster_uuid))}</a>` : escapeHtml(x.bin_cluster_id)}</td>
+            <td><span class="ui-chip ${x.verdict === 'emerging' ? 'ok' : ''}">${escapeHtml(x.verdict)}</span></td>
+            <td class="num">${pct(x.cov_old)} to ${pct(x.cov_recent)}</td>
+            <td class="num dim">${day(x.first)}</td></tr>`).join('')}</tbody></table>` : '<div class="ui-empty">No dated file cluster holds it.</div>';
+        return `${FnCards.head('fa-solid fa-seedling', 'Emerging in file clusters')}${body}`;
     },
 
     memberCols() { return this.isBinary ? 5 : 4; },

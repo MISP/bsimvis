@@ -12,6 +12,7 @@ from flask import request
 from bsimvis.app.routes.file_overview import _origin_kind
 from bsimvis.app.services.cluster_utils import timeline_stats
 from bsimvis.app.services.collection_config import resolve_collection_algo
+from bsimvis.app.services.index_service import normalize_timestamp
 from bsimvis.app.services.redis_client import get_redis
 
 # ponytail: a sample past this many members; the best cluster is the deepest one, so it is rarely hit
@@ -94,6 +95,104 @@ def get_function_context():
     return out
 
 
+def emergence(dates, holders, min_cov=0.3, delta=0.25):
+    """Is a function cluster growing in a file cluster?
+
+    dates: {file: ms or None} for every file of the file cluster; holders: files
+    holding a member of the function cluster. The dated files are split at the
+    median date; coverage is the share of each half that holds the function.
+    """
+    dated = sorted((d, f) for f, d in dates.items() if d)
+    held = [d for d, f in dated if f in holders]
+    out = {
+        "files": len(dates),
+        "dated": len(dated),
+        "holders": sum(1 for f in dates if f in holders),
+        "first": held[0] if held else None,
+    }
+    out["cov"] = out["holders"] / len(dates) if dates else 0
+    if len(dated) < 4 or not held:
+        return {**out, "verdict": "none" if not out["holders"] else "unknown"}
+    half = len(dated) // 2
+    old, new = dated[:half], dated[half:]
+    out["cov_old"] = sum(f in holders for _, f in old) / len(old)
+    out["cov_recent"] = sum(f in holders for _, f in new) / len(new)
+    gain = out["cov_recent"] - out["cov_old"]
+    out["gain"] = gain
+    # ponytail: median split; buckets by date if a long tail hides a late burst
+    if gain >= delta and out["cov_recent"] >= min_cov:
+        out["verdict"] = "emerging"
+    elif gain <= -delta:
+        out["verdict"] = "fading"
+    else:
+        out["verdict"] = "stable"
+    return out
+
+
+def _first_date(meta):
+    for k in ("first_seen", "entry_date"):
+        v = meta.get(k)
+        v = [y for y in (v if isinstance(v, list) else [v]) if y]
+        if v:
+            return normalize_timestamp(v[0], min)
+    return None
+
+
+MAX_CLUSTERS = 300  # file clusters tried per function cluster
+MAX_FILES = 5000
+
+
+def get_emerging():
+    """Function cluster `cluster_id` against file clusters: one (`bin_cluster_id`) or the top ones."""
+    collection = request.args.get("collection", "main")
+    cid = request.args.get("cluster_id", "").strip()
+    if not cid:
+        return {"error": "cluster_id is required"}, 400
+    algo = resolve_collection_algo(collection, request.args.get("algo"))
+    bin_algo = request.args.get("bin_algo", algo)
+    r = get_redis()
+    holders = {
+        f"{c}:file:{m}"
+        for c, m in {
+            _file_of(_s(x))
+            for x in r.smembers(f"{collection}:cluster:{algo}:{cid}:members")
+        }
+    }
+    wanted = request.args.get("bin_cluster_id", "").strip()
+    cids = (
+        [wanted]
+        if wanted
+        else sorted(
+            _s(x) for x in r.smembers(f"{collection}:bin_cluster:list:{bin_algo}")
+        )[:MAX_CLUSTERS]
+    )
+    rows = []
+    for bc in cids:
+        key = f"{collection}:bin_cluster:{bin_algo}:{bc}:members"
+        files = [_s(x) for x in r.srandmember(key, MAX_FILES)]
+        if not holders & set(files):
+            continue
+        pipe = r.pipeline(transaction=False)
+        for f in files:
+            pipe.get(f"{f}:meta")
+        dates = {
+            f: _first_date(json.loads(raw) if raw else {})
+            for f, raw in zip(files, pipe.execute())
+        }
+        raw = r.get(f"{collection}:bin_cluster:{bin_algo}:{bc}:meta")
+        meta = json.loads(raw) if raw else {}
+        rows.append(
+            {
+                "bin_cluster_id": bc,
+                "cluster_uuid": meta.get("cluster_uuid"),
+                "name": meta.get("cluster_name"),
+                **emergence(dates, holders),
+            }
+        )
+    rows.sort(key=lambda x: (x["verdict"] != "emerging", -x.get("gain", 0)))
+    return {"cluster_id": cid, "holders": len(holders), "clusters": rows[:50]}
+
+
 def get_file_dates():
     """md5 -> first_seen, else entry_date (ms), for the member tables of a function cluster."""
     collection = request.args.get("collection", "main")
@@ -152,4 +251,11 @@ if __name__ == "__main__":
     assert res["timeline"]["first_seen"]["first"] == t0 + 1 * day, res
     assert res["file"]["first_seen"]["first"] == t0 + 40 * day, res
     assert _file_of("p:x:func:m:0x10") == ("p:x", "m")
+    dates = {f"f{i}": t0 + i * day for i in range(10)}
+    e = emergence(dates, {"f6", "f7", "f8", "f9"})
+    assert e["verdict"] == "emerging" and e["cov_old"] == 0, e
+    assert emergence(dates, {"f0", "f1", "f2"})["verdict"] == "fading"
+    assert emergence(dates, set(dates))["verdict"] == "stable"
+    assert emergence(dates, set())["verdict"] == "none"
+    assert emergence({"a": t0}, {"a"})["verdict"] == "unknown"
     print("function_context self-check ok")

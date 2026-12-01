@@ -634,6 +634,28 @@ def test_function_context():
         expected_status=400,
         label="GET /api/function/context (no md5: 400)",
     )
+    fd = test_endpoint(
+        "GET",
+        "/api/function/file_dates",
+        params={"collection": COLLECTION, "md5s": md5},
+        label="GET /api/function/file_dates",
+    )
+    check("file_dates: answers this md5", md5 in ((fd or {}).get("dates") or {}))
+    if clusters:
+        em = test_endpoint(
+            "GET",
+            "/api/function/emerging",
+            params={"collection": COLLECTION, "cluster_id": params["cluster_id"]},
+            label="GET /api/function/emerging",
+        )
+        check("emerging: lists clusters", isinstance((em or {}).get("clusters"), list))
+    test_endpoint(
+        "GET",
+        "/api/function/emerging",
+        params={"collection": COLLECTION},
+        expected_status=400,
+        label="GET /api/function/emerging (no cluster_id: 400)",
+    )
 
 
 def test_sha256():

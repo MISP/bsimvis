@@ -132,7 +132,7 @@ window.FnCards = {
         const tl = (ctx && ctx.timeline) || {};
         if (!UI.Timeline.fields(tl).length) return head('') + this.empty('No dated member files.');
         field = tl[field] ? field : UI.Timeline.pick(tl);
-        this._tl[host] = { ctx, withFile };
+        FnCards._tl[host] = { ctx, withFile };
         const t = tl[field], own = withFile ? ((ctx.file || {})[field] || {}).first : null;
         let chip = '', marks = [];
         if (own) {
@@ -146,8 +146,8 @@ window.FnCards = {
         return `${head(chip + seg)}${UI.Timeline.chart(t, marks)}${ctx.sampled ? '<div class="ui-muted" title="Large cluster: a random sample of its members">sampled</div>' : ''}`;
     },
     tlSet(host, field) {
-        const s = this._tl[host], el = document.getElementById(host);
-        if (s && el) el.innerHTML = this.timeline(s.ctx, s.withFile, host, field);
+        const s = FnCards._tl[host], el = document.getElementById(host);
+        if (s && el) el.innerHTML = FnCards.timeline(s.ctx, s.withFile, host, field);
     },
 
     // ── similar + spread ────────────────────────────────────────────────

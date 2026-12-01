@@ -1549,16 +1549,16 @@
         }
 
         _cgTipLater() {
-            clearTimeout(this._tipT);
+            clearTimeout(this._tipTimer);
             clearTimeout(this._tipShowT);
-            this._tipT = setTimeout(() => { if (this._laneTipEl) this._laneTipEl.style.display = 'none'; }, 250);
+            this._tipTimer = setTimeout(() => { if (this._laneTipEl) this._laneTipEl.style.display = 'none'; }, 250);
         }
 
         // Hover a lane label: what the lane's files have in common (the bar's tick is the share across all files).
         // `preset`: the files of the lane as booleans, for a table group header (the graph lanes look theirs up).
         // Shown after a short dwell so a pointer crossing headers does not pop it; instant while one is open.
         _cgLaneTip(lbl, preset) {
-            clearTimeout(this._tipT);
+            clearTimeout(this._tipTimer);
             clearTimeout(this._tipShowT);
             if (this._laneTipEl && this._laneTipEl.style.display === 'block') return this._cgLaneTipNow(lbl, preset);
             this._tipShowT = setTimeout(() => this._cgLaneTipNow(lbl, preset), 500);
@@ -1572,7 +1572,7 @@
             if (!this._laneTipEl) {
                 const t = this._laneTipEl = document.createElement('div');
                 t.className = 'nway-lane-tip';
-                t.onmouseenter = () => clearTimeout(this._tipT);
+                t.onmouseenter = () => clearTimeout(this._tipTimer);
                 t.onmouseleave = () => this._cgTipLater();
                 t.onclick = e => {
                     const b = e.target.closest('[data-tip-copy]');

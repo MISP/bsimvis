@@ -470,7 +470,7 @@
             cluster_uuid: uuid, axis: v.axis, columns: 'files', tab: 'all', scope: 'code',
             group: 'lane', group_merge: '', group_lane_depth: '1', group_lane_tier: '0', group_lane_fold: '0', limit: '0',
             // rows in lineage DFS order: most similar files sit next to each other
-            order: 'lineage',
+            order: 'lineage', lean: '1', // no roles / row clusters: the cards draw neither
         });
         if (v.params && v.params.pool) qs.set('pool', v.params.pool);
         else qs.set('collection', v.collection || '');
@@ -552,7 +552,13 @@
                 <div id="cov-map" style="display:flex; flex-direction:column; gap:14px;"></div>` : ''}
             </div>`;
             if (linInst) { linInst.destroy(); linInst = null; }
-            if (fn) loadLanes(el, v, c).then(() => loadLineage(el, v, c)); // after lanes: same /nway build, so it hits the cache instead of racing it
+            const go = () => loadLanes(el, v, c).then(() => loadLineage(el, v, c)); // after lanes: same /nway build, so it hits the cache instead of racing it
+            const lanes = el.querySelector('#cov-lanes');
+            if (fn && lanes && window.IntersectionObserver) {
+                // the heavy fetch waits until the lane card is near the viewport
+                const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { io.disconnect(); go(); } }, { rootMargin: '300px' });
+                io.observe(lanes);
+            } else if (fn) go();
         },
 
         /** Redraw the Timeline card on another date field. */

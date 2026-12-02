@@ -580,7 +580,10 @@ def _sort_rows(rows, args, ctx):
 
 def _page(doc, args, r=None, pool_id=None):
     """Tab counts, then filter + sort + slice one tab of the rows."""
-    nway_role_service.attach(r, doc, nway_group_service._fids)
+    # lean=1: the cluster Overview draws neither roles nor row clusters
+    lean = args.get("lean") == "1"
+    if not lean or "role" in (args.get("group") or "").split(","):
+        nway_role_service.attach(r, doc, nway_group_service._fids)
     if "region" in (args.get("group") or "").split(","):
         nway_region_service.attach(doc, nway_group_service._fids)
     if args.get("order") == "lineage":
@@ -644,7 +647,9 @@ def _page(doc, args, r=None, pool_id=None):
         if g.get("kind") == "same"
         for f in g.get("fids", [])
     }
-    if page_clusters:
+    if page_clusters and lean:
+        cards = {}
+    elif page_clusters:
         cards = _attach_clusters(r, real, fmeta, pool_id, args)
     # a search must not change a row's name: string names go on whatever rows are shown
     nway_indicator_service.name_by_strings(r, real)

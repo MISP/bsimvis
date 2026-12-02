@@ -653,8 +653,13 @@ def test_function_context():
             check("emerging: includes full lineage scope", "scope" in em["clusters"][0])
         split = (em or {}).get("split")
         if split:
-            check("emerging: split has linked branches", len(split["branches"]) == 2
-                  and all("events" in b and "cluster_uuid" in b for b in split["branches"]))
+            check(
+                "emerging: split has linked branches",
+                len(split["branches"]) == 2
+                and all(
+                    "events" in b and "cluster_uuid" in b for b in split["branches"]
+                ),
+            )
         for lv in ("coarse", "fine"):
             test_endpoint(
                 "GET",
@@ -6995,6 +7000,16 @@ def test_nway_roles():
     )
     st, _ = _nway(tab="all", columns="files", group="region,role", group_split_min="x")
     check("nway group_split_min: not an integer is refused", st == 400, f"status {st}")
+    st, lb = _nway(tab="all", columns="files", scope="all", lean="1")
+    st2, fb = _nway(tab="all", columns="files", scope="all")
+    check(
+        "nway lean=1: same rows and counts",
+        st == 200
+        and st2 == 200
+        and _nway_rows(lb) == _nway_rows(fb)
+        and lb["counts"] == fb["counts"],
+        f"status {st}/{st2}",
+    )
     url = f"{BASE_URL}/api/bin_sim/nway/role"
     bad = requests.post(url, json={"func_ids": [], "role": "leaf"}, timeout=30)
     worse = requests.post(

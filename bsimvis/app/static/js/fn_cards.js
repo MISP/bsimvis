@@ -15,10 +15,12 @@ window.FnCards = {
     empty(text) { return `<div class="ui-empty">${escapeHtml(text)}</div>`; },
     day(ms) { return new Date(ms).toISOString().slice(0, 10); },
 
-    /** The declaration line of the decompiled code, as its tokens: the head reads in the code's own colours. */
-    sigTokens(rows) {
-        const row = rows.find(r => r.tokens.some(t => t.text && t.text.includes('('))) || rows[0];
-        return row ? row.tokens.map(t => window.renderTokenHtml(t, { inlineHoverHandlers: false })).join('') : '';
+    /** Render the stored signature with the code view's token colours. */
+    sigTokens(meta) {
+        const name = fnName(meta) || 'unknown';
+        const sig = formatSigComponent(meta?.namespace, meta?.return_type, name, meta?.parameters);
+        const params = sig.params.length ? sig.params : ['void'];
+        return `<span class="token token-type">${escapeHtml(sig.ret)}</span> <span class="token token-func_call">${sig.ns ? `${escapeHtml(sig.ns)}::` : ''}${escapeHtml(name)}</span>(<span class="token token-type">${params.map(escapeHtml).join(', ')}</span>)`;
     },
 
     // ── facts rail ──────────────────────────────────────────────────────

@@ -704,8 +704,7 @@ window.FunctionView = {
     },
 
     fillHead(m, collection, md5, address) {
-        // The signature is the code's own declaration line, so the head reads in the code's colours.
-        document.getElementById('function-page-name').innerHTML = FnCards.sigTokens(this.funcRows);
+        document.getElementById('function-page-name').innerHTML = FnCards.sigTokens(m);
         const best = FnCards.best(m.clusters);
         document.getElementById('function-page-chips').innerHTML = best ? EntityRenderer.renderClusterCard([best]) : '';
         document.getElementById('function-page-file').innerHTML = `${EntityRenderer.renderFileName(m.file_name, md5, collection)} <span class="mono dim">@ ${escapeHtml(address)}</span>`;

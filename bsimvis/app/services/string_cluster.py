@@ -16,7 +16,7 @@ import json
 import pickle
 import zlib
 
-from bsimvis.app.services import config_service
+from bsimvis.app.services.config_service import config_service
 from bsimvis.app.services.index_service import normalize_timestamp
 from bsimvis.app.services.redis_client import get_raw_queue_redis
 from bsimvis.app.services.string_kinds import KINDS, NOISE_IP, string_kind
@@ -329,7 +329,7 @@ if __name__ == "__main__":
     assert [s["value"] for s in query(agg, a="m0", b="m1", side="b")["strings"]] == [
         "114.114.114.114"
     ]
-    assert holders(agg, "114.114.114.114") == ["m1"]
+    assert holders(agg, "114.114.114.114") == ["m1"] and max_members() > 0
 
     class Fake:
         def __init__(self, data):

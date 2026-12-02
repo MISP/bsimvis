@@ -211,7 +211,9 @@ def get_cluster_strings():
     )
     if request.args.get("with_members") == "1":
         out["members"] = _member_labels(
-            agg["members"], request.args.get("kind", "file"), collection
+            agg["members"],
+            request.args.get("kind", "file"),
+            request.args.get("collection", "main"),
         )
     return out
 

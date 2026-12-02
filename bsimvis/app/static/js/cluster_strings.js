@@ -168,14 +168,14 @@ window.ClusterStrings = (function () {
         const inChip = x => ({ a: ['A', 'var(--info)'], b: ['B', 'var(--warning)'], both: ['A+B', 'var(--success)'] }[x]);
         document.getElementById('cs-body').innerHTML = d.strings.length ? d.strings.map(s => {
             const pct = Math.round((100 * s.held) / s.of);
-            const tags = [...(s.rules || []).map(r => `yara:${r}`), ...(s.tags || [])].slice(0, 3);
+            const tags = s.tags || [];
             const ic = diff ? inChip(s.in) : null;
             return `<tr class="sim-row" data-sid="${escapeAttr(s.id)}">
                 <td>${kindChip(s.kind)}</td>
                 <td style="max-width:520px;">${TableRenderers.stringValueCell(s.value)}</td>
                 <td><span class="fo-score" style="display:inline-block; vertical-align:middle;"><i style="width:${pct}%"></i></span> <span class="mono" title="${escapeAttr(`${s.band}: ${s.held} of ${s.of}`)}">${s.held}/${s.of}</span></td>
                 <td class="ui-muted mono">${escapeHtml(day(s.first))}</td>
-                <td>${tags.map(t => `<span class="ui-chip sq" title="${escapeAttr(t)}">${escapeHtml(t)}</span>`).join(' ')}</td>
+                <td>${TableRenderers.stringTagBadges(tags.slice(0, 4))}${tags.length > 4 ? ` <span class="ui-muted" title="${escapeAttr(tags.slice(4).join(', '))}">+${tags.length - 4}</span>` : ''}</td>
                 <td>${ic ? `<span class="ui-chip sq" style="--c:${ic[1]};">${ic[0]}</span>` : ''}</td>
                 <td class="act"><button type="button" class="ui-button sm icon ghost" title="Who holds it" onclick="ClusterStrings.holders(this)"><i class="fa-solid fa-chevron-down"></i></button></td>
             </tr>`;
@@ -203,12 +203,15 @@ window.ClusterStrings = (function () {
             const res = await fetch(`/api/strings/cluster/holders?${qs}`);
             const d = await res.json();
             if (!res.ok) throw new Error(d.error || res.status);
-            const coll = v.collection;
-            const link = h => v.isBinary
-                ? EntityRenderer.renderFileName(h.file_name || h.file_md5, h.file_md5, coll)
-                : `<a href="${escapeAttr(`/collection/${encodeURIComponent(coll)}/function/${encodeURIComponent(h.file_md5)}/${encodeURIComponent(h.entrypoint_address)}`)}" onclick="Nav.openPath(this.getAttribute('href'), event)">${escapeHtml(h.function_name || h.entrypoint_address)}</a> <span class="ui-muted">${escapeHtml(h.file_name || h.file_md5)}</span>`;
-            const shown = d.holders.slice(0, 50);
-            row.firstElementChild.innerHTML = `<div class="fo-chips">${shown.map(h => `<span>${link(h)}</span>`).join('')}${d.total > shown.length ? `<span class="ui-muted">+${d.total - shown.length} more</span>` : ''}</div>`;
+            const coll = v.collection, bin = v.isBinary;
+            const rows = d.holders.slice(0, 50).map(h => `<tr>
+                <td>${bin ? EntityRenderer.renderFileName(h.file_name || h.file_md5, h.file_md5, coll)
+                    : EntityRenderer.renderFunction({ function_id: h.id, function_name: h.function_name, name: h.function_name, entrypoint_address: h.entrypoint_address, file_md5: h.file_md5, file_name: h.file_name, collection: coll })}</td>
+                <td>${EntityRenderer.renderMd5(h.file_md5, { collection: coll })}</td>
+                ${bin ? '' : `<td class="dim">${escapeHtml(h.file_name || '---')}</td>`}</tr>`).join('');
+            row.firstElementChild.innerHTML = `<div class="ui-scroll" style="max-height:320px; overflow-y:auto;"><table class="ui-table compact">
+                <thead><tr><th>${bin ? 'File Name' : 'Function'}</th><th>MD5</th>${bin ? '' : '<th>File Name</th>'}</tr></thead>
+                <tbody>${rows}${d.total > 50 ? `<tr><td colspan="3" class="ui-muted">First 50 of ${d.total.toLocaleString()}</td></tr>` : ''}</tbody></table></div>`;
         } catch (e) {
             row.firstElementChild.innerHTML = `<div class="ui-empty">Could not load holders.</div>`;
         }

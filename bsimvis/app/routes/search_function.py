@@ -294,14 +294,17 @@ def search_functions():
             total_weight = 0
 
             for lvl, targets, field in sub_matches:
-                weight = 0
-                # Estimate weight
+                # Estimate weight: one pipelined round trip, not one per target
+                # (a broad strings= term expands to thousands of buckets).
                 prefix = f"{col}:idx:{lvl}:{field}:"
-                for t in targets:
-                    try:
-                        weight += r.scard(f"{prefix}{t}")
-                    except:
-                        pass
+                weight = 0
+                try:
+                    pipe = r.pipeline(transaction=False)
+                    for t in targets:
+                        pipe.scard(f"{prefix}{t}")
+                    weight = sum(n or 0 for n in pipe.execute())
+                except Exception:
+                    pass
 
                 total_weight += weight
                 # No slice here. Capping the bucket list silently dropped

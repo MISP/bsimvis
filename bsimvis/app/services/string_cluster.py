@@ -183,39 +183,6 @@ def totals(r, collection, ids):
     return {i: (int(f or 0), int(x or 0)) for i, f, x in zip(ids, funcs, files)}
 
 
-def refs(r, collection, kind, algo, cid, sid, entity, scope, members=None):
-    """Sorted ids referencing string `sid`: `functions` -> `{coll}:func:{md5}:{addr}`,
-    `files` -> `{coll}:file:{md5}`. scope `all` = the collection; `cluster` = the
-    cluster's members (`members` from `members_of`; function clusters intersect
-    server side). Needs no aggregate, so no size cap."""
-    fkey = f"{collection}:idx:string:value:{sid}"
-    if entity == "functions":
-        if scope == "all":
-            ids = {_txt(x) for x in r.smembers(fkey)}
-        elif kind == "func":
-            key = f"{collection}:cluster:{algo}:{cid}:members"
-            ids = {_txt(x) for x in r.sinter(fkey, key)}
-        else:
-            want = set(members)
-            ids = {x for x in map(_txt, r.smembers(fkey)) if _split_fid(x)[1] in want}
-    else:
-        key = f"{collection}:idx:string:file:{sid}"
-        if scope == "all":
-            ids = {_txt(x) for x in r.smembers(key)}
-        elif kind == "file":
-            want = set(members)
-            ids = {
-                x for x in map(_txt, r.smembers(key)) if x.rsplit(":", 1)[-1] in want
-            }
-        else:
-            key = f"{collection}:cluster:{algo}:{cid}:members"
-            ids = {
-                f"{collection}:file:{_split_fid(_txt(x))[1]}"
-                for x in r.sinter(fkey, key)
-            }
-    return sorted(ids)
-
-
 def band_of(held, n):
     if held == 1 and n > 1:
         return "unique"
@@ -342,14 +309,6 @@ def _notable(rows, n):
     return top, len(hits)
 
 
-def holders(agg, sid):
-    """Member ids holding string `sid`."""
-    for s in agg["rows"]:
-        if s["id"] == sid:
-            return [agg["members"][i] for i in s["holders"]]
-    return []
-
-
 if __name__ == "__main__":
 
     def rec(value, **kw):
@@ -386,7 +345,7 @@ if __name__ == "__main__":
     assert [s["value"] for s in query(agg, a="m0", b="m1", side="b")["strings"]] == [
         "114.114.114.114"
     ]
-    assert holders(agg, "114.114.114.114") == ["m1"] and max_members() > 0
+    assert max_members() > 0
 
     class Fake:
         def __init__(self, data):

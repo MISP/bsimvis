@@ -11,6 +11,7 @@ from bsimvis.app.services.cluster_utils import (
     fetch_bin_cluster_meta,
     fetch_bin_cluster_meta_all_axes,
     normalize_tag_distribution,
+    resolve_cluster_id_by_uuid,
 )
 from bsimvis.app.services.config_service import config_service
 from bsimvis.app.services.index_config import RETIRED_FILTER_PARAMS
@@ -174,6 +175,9 @@ def filters_from_args():
         ("sha256", "sha256"),
         ("only_md5", "file_md5"),
         ("strings", "strings"),
+        # Exact string (its id, not a bucket text) and function cluster scope.
+        ("string_id", "string_id"),
+        ("func_cluster_uuid", "func_cluster_uuid"),
     ]:
         val = request.args.get(arg)
         if val:
@@ -634,6 +638,24 @@ def query_files_advanced(r, collection, filters):
                 candidates &= get_field_matches(field, val)
         elif field == "strings":
             candidates &= get_field_matches(field, val, default_kind="substring")
+        elif field == "string_id":
+            candidates &= {
+                d.decode() if isinstance(d, bytes) else str(d)
+                for d in r.smembers(f"{collection}:idx:string:file:{val}")
+            }
+        elif field == "func_cluster_uuid":
+            # files holding a member function of that function cluster
+            from bsimvis.app.services.collection_config import resolve_collection_algo
+
+            algo = resolve_collection_algo(collection, request.args.get("algo"))
+            cid = resolve_cluster_id_by_uuid(r, collection, algo, val)
+            members = (
+                r.smembers(f"{collection}:cluster:{algo}:{cid}:members") if cid else ()
+            )
+            candidates &= {
+                f"{collection}:file:{(m.decode() if isinstance(m, bytes) else m).split(':func:', 1)[1].split(':', 1)[0]}"
+                for m in members
+            }
 
     # Apply Numeric Range Filters
     for field, val in fields.items():

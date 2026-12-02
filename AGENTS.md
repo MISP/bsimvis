@@ -194,10 +194,11 @@ mapping). Function search takes `strings=` through the `strings` field in
 
 `string_kinds.py` is the one shape classifier (exploit, dropper, url, ip, ...), shared by the
 file Overview and the cluster Strings views. `string_cluster.py` counts the distinct strings
-held by a file cluster's files or a function cluster's functions (`GET /api/strings/cluster`,
-`/cluster/holders`; Strings tab and Notable strings card in `static/js/cluster_strings.js`):
+held by a file cluster's files or a function cluster's functions (`GET /api/strings/cluster`; Strings tab and Notable strings card in `static/js/cluster_strings.js`):
 nothing stored per cluster, cached in queue Redis, over `strings.cluster_max_members` (2000)
-it answers 428. Pools are not supported yet. Self-checks:
+it answers 428. Each row's functions / files counts link to the Functions / Files search views through the exact filters
+`string_id` (function and file search) and the cluster scope (`bin_cluster_uuid` on function search,
+`func_cluster_uuid` on file search). Pools are not supported yet. Self-checks:
 `uv run python -I bsimvis/app/services/string_cluster.py` and `string_kinds.py`.
 
 ## YARA workbench

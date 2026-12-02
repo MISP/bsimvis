@@ -5343,40 +5343,42 @@ def test_strings():
             expected_status=status,
             label=f"GET /api/strings/cluster ({label}: {status})",
         )
-    for params, status, label in (
-        ({"collection": COLLECTION}, 400, "needs id"),
-        ({"collection": COLLECTION, "id": "x", "scope": "no"}, 400, "bad scope"),
-        ({"collection": COLLECTION, "id": "x"}, 400, "scope=cluster needs cluster_id"),
-        (
-            {"collection": COLLECTION, "id": "x", "cluster_id": "nope"},
-            404,
-            "unknown cluster",
-        ),
-    ):
-        test_endpoint(
-            "GET",
-            "/api/strings/cluster/refs",
-            params=params,
-            expected_status=status,
-            label=f"GET /api/strings/cluster/refs ({label}: {status})",
-        )
-    refs_all = test_endpoint(
+    # Exact string filters on the search views, and the AND with a cluster scope
+    # (a file cluster for functions, which `strings=` could not express).
+    fn_sid = test_endpoint(
         "GET",
-        "/api/strings/cluster/refs",
-        params={"collection": COLLECTION, "id": s["id"], "scope": "all"},
-        label="GET /api/strings/cluster/refs (scope=all)",
+        "/api/function/search",
+        params={"collection": COLLECTION, "string_id": s["id"], "limit": 1},
+        label="function search string_id",
     )
     check(
-        "refs scope=all lists what the pivot lists",
-        (refs_all or {}).get("total") == (pv or {}).get("total"),
-        str(refs_all)[:200],
+        "function search string_id lists what the pivot lists",
+        (fn_sid or {}).get("total") == (pv or {}).get("total"),
+        str(fn_sid)[:200],
     )
-    test_endpoint(
+    fn_none = test_endpoint(
         "GET",
-        "/api/strings/cluster/holders",
-        params={"collection": COLLECTION, "cluster_id": "nope"},
-        expected_status=400,
-        label="GET /api/strings/cluster/holders (needs id: 400)",
+        "/api/function/search",
+        params={
+            "collection": COLLECTION,
+            "string_id": s["id"],
+            "bin_cluster_uuid": "no-such-cluster",
+            "limit": 1,
+        },
+        label="function search string_id AND an unknown file cluster",
+    )
+    check(
+        "an unknown file cluster matches no function", (fn_none or {}).get("total") == 0
+    )
+    fl_sid = test_endpoint(
+        "GET",
+        "/api/file/search",
+        params={"collection": COLLECTION, "string_id": s["id"]},
+        label="file search string_id",
+    )
+    check(
+        "file search string_id finds the file holding the string",
+        file_md5_2 in [f.get("file_md5") for f in (fl_sid or {}).get("files", [])],
     )
 
     eid = f"{COLLECTION}:string:{file_md5_2}:{s['addr']}"

@@ -522,6 +522,17 @@ def search_functions():
             if tfc[0]:
                 filter_configs.append(tfc)
 
+        # Functions of the files of one file cluster (a file-level join, like md5).
+        bin_uuid = request.args.get("bin_cluster_uuid")
+        if bin_uuid:
+            filter_configs.append(
+                (
+                    bin_uuid,
+                    "bin_cluster_uuid",
+                    _paths_for_source("file", "bin_cluster_uuid"),
+                )
+            )
+
         for f_v, label, paths in filter_configs:
             if not f_v:
                 continue
@@ -577,6 +588,24 @@ def search_functions():
                     }
 
                 add_group(all_matches, field_name=f"{label}:{val}")
+
+        # One exact string: the functions that reference it (`strings=` matches
+        # bucket text, which lowercases and cuts long values).
+        string_id = request.args.get("string_id")
+        if string_id:
+            skey = f"{col}:idx:string:value:{string_id}"
+            n = r.scard(skey)
+            if not n:
+                return {"total": 0, "functions": [], "offset": offset, "limit": limit}
+            groups_raw.append(
+                {
+                    "type": "metadata",
+                    "field": f"string_id:{string_id}",
+                    "sub_groups": [{"level": "func", "keys": [skey]}],
+                    "weight": n,
+                    "exclude": False,
+                }
+            )
 
         # Exclusions — config-driven
         exclude_configs = [

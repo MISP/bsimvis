@@ -972,6 +972,13 @@ class FileSearch(Resource):
                 "description": "Collection name",
                 "example": "main",
             },
+            "string_id": {
+                "description": "Files holding exactly this string (its id from /api/strings/*; "
+                "`strings=` matches lowercased bucket text instead)",
+            },
+            "func_cluster_uuid": {
+                "description": "Files holding a member function of this function cluster",
+            },
             "bin_clusters": {
                 "description": "false: rows carry no bin cluster badges and "
                 "bin_cluster_map is empty (skips the cluster meta reads)",
@@ -1593,6 +1600,13 @@ class FunctionSearch(Resource):
             "collection": {
                 "description": "Collection name",
                 "example": "main",
+            },
+            "string_id": {
+                "description": "Functions that reference exactly this string (its id from "
+                "/api/strings/*; `strings=` matches lowercased bucket text instead)",
+            },
+            "bin_cluster_uuid": {
+                "description": "Functions of the files of this file cluster; ANDs with every other filter, `string_id` included",
             },
             "pool": {
                 "description": "Pool ID (targets a cross-collection pool)",
@@ -4921,44 +4935,13 @@ class StringsCluster(Resource):
 
         Rows carry `kind` (the file Overview classifier), `held` of `of`, `band`,
         `first` (earliest holder date), `funcs` / `files` (referencing the string inside
-        the cluster) and `funcs_total` / `files_total` (in the whole collection). Also per-kind and per-band counts and
-        the notable strings. Counted from the per-file tables and cached; nothing
+        the cluster) and `funcs_total` / `files_total` (in the whole collection).
+        `string_id` on the function and file search lists exactly those rows. Also
+        per-kind and per-band counts and the notable strings. Counted from the per-file tables and cached; nothing
         is stored per cluster."""
         from bsimvis.app.routes.strings import get_cluster_strings
 
         return get_cluster_strings()
-
-
-@ns_strings.route("/cluster/holders")
-class StringsClusterHolders(Resource):
-    @ns_strings.doc(params={**_CLUSTER_STRINGS, "id": "String id (required)"})
-    def get(self):
-        """Members of a cluster that hold one string."""
-        from bsimvis.app.routes.strings import get_cluster_string_holders
-
-        return get_cluster_string_holders()
-
-
-@ns_strings.route("/cluster/refs")
-class StringsClusterRefs(Resource):
-    @ns_strings.doc(
-        params={
-            **_CLUSTER_STRINGS,
-            "id": "String id (required)",
-            "entity": "functions (default) or files",
-            "scope": "cluster (default; needs cluster_id) or all (the whole collection)",
-            "offset": "Row offset (default: 0)",
-            "limit": "Rows per page, max 500 (default: 100)",
-        }
-    )
-    def get(self):
-        """Functions or files referencing one string, inside a cluster or in the
-        whole collection. The AND of a string and a file cluster that function
-        search cannot do (it ignores `bin_cluster_uuid` next to `strings=`).
-        Set operations only: no aggregate, no size cap."""
-        from bsimvis.app.routes.strings import get_cluster_string_refs
-
-        return get_cluster_string_refs()
 
 
 @ns_nway.route("/function/meta")

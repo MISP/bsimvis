@@ -790,7 +790,11 @@ window.ClusterDetailView = {
         const ov = document.getElementById('cluster-tab-overview');
         window.ClusterOverview.render(ov, this);
         const cov = ov.querySelector('.cov');
-        if (cov && this.hasStringsTab()) ClusterStrings.mountNotable(cov, this, cov.querySelector('.cov-eq'));
+        if (cov && this.hasStringsTab()) {
+            // between the Members (and Timeline) cards and the Functions card
+            const fnCard = cov.querySelector('.cov-c-fn');
+            ClusterStrings.mountNotable(cov, this, fnCard ? (fnCard.previousElementSibling || fnCard) : cov.querySelector('.cov-eq'));
+        }
         this.renderMedoidCtl(); // the Main file figure of the stats strip
     },
 

@@ -122,7 +122,11 @@
 .cov-track > span:hover { filter:brightness(1.2); outline:1px solid var(--text); }
 .cov-track > span.miss { background:repeating-linear-gradient(135deg, transparent 0 3px, color-mix(in srgb, var(--dim) 35%, transparent) 3px 4px); border:1px dashed color-mix(in srgb, var(--dim) 60%, transparent); }
 .cov-lanehdr { display:flex; gap:2px; }
-.cov-lanehdr > span { min-width:4px; border-top:3px solid; border-radius:2px; }
+.cov-lanehdr .nm { display:flex; flex-direction:column; overflow:hidden; min-width:4px; }
+.cov-lanehdr .nm[data-cov-lname] { cursor:pointer; }
+.cov-lanehdr .nm b { font-size:0.7rem; font-weight:400; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding:0 3px 2px; }
+.cov-lanehdr .nm i { display:block; height:3px; border-radius:2px; margin-top:auto; }
+.cov-lanehdr .nm:hover b { color:var(--text); }
 .cov-wait { color:var(--dim); font-size:0.78rem; padding:6px 0; }
 .cov-tl-facts { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); }
 .cov-tl-seg { display:flex; gap:4px; flex-wrap:wrap; }
@@ -384,12 +388,12 @@
     function codeMap(m, medoid) {
         const { cols, lanes, uniq, names } = m;
         const total = lanes.reduce((s, g) => s + g.rows, 0) + Math.max(0, ...uniq);
-        const head = `<div class="r hdr"><span>File</span><div class="cov-lanehdr">${lanes.map(g => `<span style="width:${share(g.rows, total)}; border-color:${TIER[g.tier]}" title="${escapeAttr(laneName(names, g))}"></span>`).join('')}<span style="flex:1; border-color:${LOOK.unique[1]}"></span></div><span style="text-align:right">fn</span></div>`;
+        const head = `<div class="r hdr"><span class="dim">File</span><div class="cov-lanehdr">${lanes.map(g => `<span class="nm" style="width:${share(g.rows, total)}" title="${escapeAttr(laneName(names, g))}" data-cov-lname="${escapeAttr(g.id)}" ${laneGo(g)}><b>${escapeHtml(laneName(names, g))}</b><i style="background:${TIER[g.tier]}"></i></span>`).join('')}<span class="nm" style="flex:1" title="Functions only that file has"><b class="dim">Only this file</b><i style="background:${LOOK.unique[1]}"></i></span></div><span class="dim" style="text-align:right">fn</span></div>`;
         const rows = cols.map((col, i) => `<div class="r">
             <span>${col.id === medoid ? '<span style="color:var(--accent)">★</span>' : ''}${EntityRenderer.renderFileName(col.label, col.md5, col.coll)}</span>
             <div class="cov-track">${lanes.map(g => g.mask[i] === '1'
-                ? `<span style="width:${share(g.rows, total)}; background:${TIER[g.tier]}" title="${escapeAttr(`${laneName(names, g)} · ${g.rows}`)}" ${laneGo(g)}></span>`
-                : `<span class="miss" style="width:${share(g.rows, total)}" title="${escapeAttr(`Missing: ${laneName(names, g)}`)}" ${laneGo(g)}></span>`).join('')}<span style="width:${share(uniq[i], total)}; background:${LOOK.unique[1]}" title="${escapeAttr(`Only in this file: ${uniq[i]}`)}" ${go(`ClusterOverview.openFile(${i})`)}></span></div>
+                ? `<span style="width:${share(g.rows, total)}; background:${TIER[g.tier]}" data-cov-lane="${escapeAttr(g.id)}" data-cov-tip="rows" title="${escapeAttr(`${laneName(names, g)} · ${num(g.rows)}`)}" ${laneGo(g)}></span>`
+                : `<span class="miss" style="width:${share(g.rows, total)}" data-cov-lane="${escapeAttr(g.id)}" data-cov-tip="miss" title="${escapeAttr(`Missing: ${laneName(names, g)}`)}" ${laneGo(g)}></span>`).join('')}<span style="width:${share(uniq[i], total)}; background:${LOOK.unique[1]}" title="${escapeAttr(`Only in this file: ${uniq[i]}`)}" ${go(`ClusterOverview.openFile(${i})`)}></span></div>
             <span class="dim" style="text-align:right">${num(m.totals[i])}</span></div>`).join('');
         return `<div class="ui-panel">
             ${title('fa-solid fa-barcode', LOOK.partial[1], 'Code map', "Each file's lanes in fixed slots, Core, Common, Rare, related lanes side by side; files in lineage order. A hatched slot is a lane the file lacks; red is code only that file has. Click a slot to open its functions.", '', tableLink())}
@@ -521,8 +525,16 @@
             el.querySelectorAll('[data-cov-lname]').forEach(x => {
                 const g = m.byId[x.dataset.covLname];
                 if (!g) return;
-                x.textContent = laneName(m.names, g);
-                x.title = x.textContent;
+                const nm = laneName(m.names, g);
+                const b = x.querySelector('b');
+                if (b) b.textContent = nm; else x.textContent = nm;
+                x.title = nm;
+            });
+            el.querySelectorAll('[data-cov-lane]').forEach(x => {
+                const g = m.byId[x.dataset.covLane];
+                if (!g) return;
+                const nm = laneName(m.names, g);
+                x.title = x.dataset.covTip === 'miss' ? `Missing: ${nm}` : `${nm} · ${num(g.rows)}`;
             });
             if (body.status !== 'pending') return;
             await new Promise(r => setTimeout(r, 1000));
@@ -545,11 +557,12 @@
             css();
             cur = null;
             const fn = v.hasFunctionsTab();
+            const strs = !!(v.hasStringsTab && v.hasStringsTab());
             el.innerHTML = `<div class="cov">
                 ${v.renderScoreRow(c)}
-                <div class="cov-eq e${[true, hasDates(c), fn].filter(Boolean).length}">${membersCard(v, c)}${hasDates(c) ? timelineCard(v, c) : ''}${fn ? functionsCard(c) : ''}</div>
-                ${fn ? `<div class="cov-eq e2"><div id="cov-lanes" style="display:flex; flex-direction:column; gap:14px; min-width:0;"></div>${lineageCard()}</div>
-                <div id="cov-map" style="display:flex; flex-direction:column; gap:14px;"></div>` : ''}
+                <div class="cov-eq e${[true, hasDates(c), strs, fn].filter(Boolean).length}">${membersCard(v, c)}${hasDates(c) ? timelineCard(v, c) : ''}${fn ? functionsCard(c) : ''}</div>
+                ${fn ? `<div id="cov-map" style="display:flex; flex-direction:column; gap:14px; min-width:0;"></div>
+                <div class="cov-eq e2"><div id="cov-lanes" style="display:flex; flex-direction:column; gap:14px; min-width:0;"></div>${lineageCard()}</div>` : ''}
             </div>`;
             if (linInst) { linInst.destroy(); linInst = null; }
             const go = () => loadLanes(el, v, c).then(() => loadLineage(el, v, c)); // after lanes: same /nway build, so it hits the cache instead of racing it

@@ -23,6 +23,7 @@ from bsimvis.app.services.string_kinds import KINDS, NOISE_IP, string_kind
 from bsimvis.app.services.string_service import _loads, _txt, file_key, func_key
 
 CACHE_TTL = 3600
+CACHE_VERSION = 2  # bump when the aggregate row shape changes
 NOTABLE = 6
 MIN_KIND_LEN = 6  # shorter strings are never classified, as in the file card
 RANK = {k: i for i, k in enumerate(KINDS)}
@@ -101,7 +102,9 @@ def _collect(rows, rec, idx):
             "tags": set(),
             "rules": set(),
             "holders": set(),
+            "fset": set(),  # (member, function addr): dropped once counted
         }
+    g["fset"].update((idx, a) for a in rec.get("funcs") or [])
     g["tags"].update(rec.get("tags") or [])
     g["rules"].update(rec.get("rules") or [])
     g["holders"].add(idx)
@@ -116,6 +119,7 @@ def _build(r, collection, kind, members):
             for rec in tables[md5].values():
                 _collect(rows, rec, i)
         holder_date = lambda h: dates[file_of[h]]
+        holder_file = lambda h: file_of[h]
     else:
         parts = [_split_fid(m) for m in members]
         pipe = r.pipeline(transaction=False)
@@ -130,10 +134,19 @@ def _build(r, collection, kind, members):
                 if rec:
                     _collect(rows, rec, i)
         holder_date = lambda h: dates.get(parts[h][1])
+        holder_file = lambda h: parts[h][1]
     out = []
     for g in rows.values():
         seen = [d for d in map(holder_date, g["holders"]) if d]
         g["first"] = min(seen) if seen else None
+        # functions / files of the cluster that reference the string
+        if kind == "file":
+            g["funcs"], g["files"] = len(g["fset"]), len(g["holders"])
+        else:
+            g["funcs"], g["files"] = len(g["holders"]), len(
+                {holder_file(h) for h in g["holders"]}
+            )
+        del g["fset"]
         g["holders"] = sorted(g["holders"])
         g["tags"], g["rules"] = sorted(g["tags"]), sorted(g["rules"])
         out.append(g)
@@ -146,7 +159,7 @@ def aggregate(r, collection, kind, cid, members):
     if len(members) > cap:
         raise TooBig(len(members), cap)
     digest = hashlib.sha1("\n".join(members).encode()).hexdigest()[:12]
-    key = f"strings:cluster:{collection}:{kind}:{cid}:{digest}"
+    key = f"strings:cluster:v{CACHE_VERSION}:{collection}:{kind}:{cid}:{digest}"
     cache = get_raw_queue_redis()
     raw = cache.get(key)
     if raw:
@@ -157,6 +170,50 @@ def aggregate(r, collection, kind, cid, members):
     agg = _build(r, collection, kind, members)
     cache.setex(key, CACHE_TTL, zlib.compress(pickle.dumps(agg), 3))
     return agg
+
+
+def totals(r, collection, ids):
+    """id -> (functions, files) of the whole collection that reference the string."""
+    if not ids:
+        return {}
+    pipe = r.pipeline(transaction=False)
+    pipe.hmget(f"{collection}:idx:string:func_count", ids)
+    pipe.hmget(f"{collection}:idx:string:file_count", ids)
+    funcs, files = pipe.execute()
+    return {i: (int(f or 0), int(x or 0)) for i, f, x in zip(ids, funcs, files)}
+
+
+def refs(r, collection, kind, algo, cid, sid, entity, scope, members=None):
+    """Sorted ids referencing string `sid`: `functions` -> `{coll}:func:{md5}:{addr}`,
+    `files` -> `{coll}:file:{md5}`. scope `all` = the collection; `cluster` = the
+    cluster's members (`members` from `members_of`; function clusters intersect
+    server side). Needs no aggregate, so no size cap."""
+    fkey = f"{collection}:idx:string:value:{sid}"
+    if entity == "functions":
+        if scope == "all":
+            ids = {_txt(x) for x in r.smembers(fkey)}
+        elif kind == "func":
+            key = f"{collection}:cluster:{algo}:{cid}:members"
+            ids = {_txt(x) for x in r.sinter(fkey, key)}
+        else:
+            want = set(members)
+            ids = {x for x in map(_txt, r.smembers(fkey)) if _split_fid(x)[1] in want}
+    else:
+        key = f"{collection}:idx:string:file:{sid}"
+        if scope == "all":
+            ids = {_txt(x) for x in r.smembers(key)}
+        elif kind == "file":
+            want = set(members)
+            ids = {
+                x for x in map(_txt, r.smembers(key)) if x.rsplit(":", 1)[-1] in want
+            }
+        else:
+            key = f"{collection}:cluster:{algo}:{cid}:members"
+            ids = {
+                f"{collection}:file:{_split_fid(_txt(x))[1]}"
+                for x in r.sinter(fkey, key)
+            }
+    return sorted(ids)
 
 
 def band_of(held, n):
@@ -351,13 +408,16 @@ if __name__ == "__main__":
             return P()
 
     meta = lambda d: json.dumps({"first_seen": d})
-    table = lambda *vals: {
-        f"a{i}": json.dumps(rec(v, id=v, addr=f"a{i}")) for i, v in enumerate(vals)
+    table = lambda *vals, funcs=(): {
+        f"a{i}": json.dumps(rec(v, id=v, addr=f"a{i}", funcs=list(funcs)))
+        for i, v in enumerate(vals)
     }
     fake = Fake(
         {
-            "c:file:m0:strings": table("http://a.example/x", "only m0 here"),
-            "c:file:m1:strings": table("http://a.example/x"),
+            "c:file:m0:strings": table(
+                "http://a.example/x", "only m0 here", funcs=["10", "20"]
+            ),
+            "c:file:m1:strings": table("http://a.example/x", funcs=["10"]),
             "c:file:m0:meta": meta(2000),
             "c:file:m1:meta": meta(1000),
             "c:func:m0:10:strings": {"a0"},
@@ -368,7 +428,13 @@ if __name__ == "__main__":
     by = {g["value"]: g for g in built["rows"]}
     assert by["http://a.example/x"]["holders"] == [0, 1]
     assert by["http://a.example/x"]["first"] == normalize_timestamp([1000], min)
+    assert (by["http://a.example/x"]["funcs"], by["http://a.example/x"]["files"]) == (
+        3,
+        2,
+    )
+    assert "fset" not in by["only m0 here"]
     assert by["only m0 here"]["holders"] == [0] and by["only m0 here"]["kind"] is None
     fn = _build(fake, "c", "func", ["c:func:m0:10", "c:func:m1:20"])
     assert [g["holders"] for g in fn["rows"]] == [[0, 1]] and fn["n"] == 2
+    assert (fn["rows"][0]["funcs"], fn["rows"][0]["files"]) == (2, 2)
     print("ok")

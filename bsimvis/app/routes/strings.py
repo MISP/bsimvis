@@ -209,6 +209,13 @@ def get_cluster_strings():
         offset=offset,
         limit=limit,
     )
+    tot = string_cluster.totals(
+        get_redis(),
+        request.args.get("collection", "main"),
+        [x["id"] for x in out["strings"]],
+    )
+    for x in out["strings"]:
+        x["funcs_total"], x["files_total"] = tot[x["id"]]
     if request.args.get("with_members") == "1":
         out["members"] = _member_labels(
             agg["members"],
@@ -221,6 +228,8 @@ def get_cluster_strings():
 def _member_labels(ids, kind, collection):
     """[{id, file_md5, entrypoint_address, function_name, file_name}] for member ids."""
     func = kind == "func"
+    if not func:
+        ids = [m.rsplit(":", 1)[-1] for m in ids]
     pipe = get_redis().pipeline(transaction=False)
     for m in ids:
         pipe.get(f"{m}:meta" if func else f"{collection}:file:{m}:meta")
@@ -254,3 +263,51 @@ def get_cluster_string_holders():
         string_cluster.holders(agg, sid), request.args.get("kind", "file"), collection
     )
     return {"total": len(out), "holders": out}
+
+
+def get_cluster_string_refs():
+    """Functions or files that reference one string, in a cluster (`scope=cluster`)
+    or in the whole collection (`scope=all`), paged. The AND of a string and a
+    cluster that /api/function/search cannot do for a file cluster."""
+    from bsimvis.app.routes.bin_cluster import bin_cluster_algo
+    from bsimvis.app.services import string_cluster
+    from bsimvis.app.services.collection_config import resolve_collection_algo
+
+    collection = request.args.get("collection", "main")
+    kind, cid = request.args.get("kind", "file"), request.args.get("cluster_id")
+    sid = request.args.get("id")
+    entity = request.args.get("entity", "functions")
+    scope = request.args.get("scope", "cluster")
+    if not sid:
+        return {"error": "id is required"}, 400
+    if kind not in ("file", "func") or entity not in ("functions", "files"):
+        return {"error": "kind is file or func, entity functions or files"}, 400
+    if scope not in ("cluster", "all"):
+        return {"error": "scope is cluster or all"}, 400
+    if collection.startswith("global:pool:") or request.args.get("pool"):
+        return {"error": "pools are not supported yet"}, 400
+    try:
+        offset = max(0, int(request.args.get("offset", 0)))
+        limit = max(1, min(int(request.args.get("limit", 100)), 500))
+    except ValueError:
+        return {"error": "Invalid numeric parameter"}, 400
+    r = get_redis()
+    algo = resolve_collection_algo(collection, request.args.get("algo"))
+    members = None
+    if scope == "cluster":
+        if not cid:
+            return {"error": "cluster_id is required for scope=cluster"}, 400
+        bin_algo = bin_cluster_algo(
+            collection, request.args.get("algo"), request.args.get("axis", "overall")
+        )
+        members = string_cluster.members_of(r, collection, kind, bin_algo, algo, cid)
+        if not members:
+            return {"error": "cluster not found or empty"}, 404
+    ids = string_cluster.refs(
+        r, collection, kind, algo, cid, sid, entity, scope, members
+    )
+    page = ids[offset : offset + limit]
+    items = _member_labels(
+        page, "func" if entity == "functions" else "file", collection
+    )
+    return {"total": len(ids), "offset": offset, "limit": limit, "items": items}

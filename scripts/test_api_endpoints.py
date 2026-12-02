@@ -5343,6 +5343,34 @@ def test_strings():
             expected_status=status,
             label=f"GET /api/strings/cluster ({label}: {status})",
         )
+    for params, status, label in (
+        ({"collection": COLLECTION}, 400, "needs id"),
+        ({"collection": COLLECTION, "id": "x", "scope": "no"}, 400, "bad scope"),
+        ({"collection": COLLECTION, "id": "x"}, 400, "scope=cluster needs cluster_id"),
+        (
+            {"collection": COLLECTION, "id": "x", "cluster_id": "nope"},
+            404,
+            "unknown cluster",
+        ),
+    ):
+        test_endpoint(
+            "GET",
+            "/api/strings/cluster/refs",
+            params=params,
+            expected_status=status,
+            label=f"GET /api/strings/cluster/refs ({label}: {status})",
+        )
+    refs_all = test_endpoint(
+        "GET",
+        "/api/strings/cluster/refs",
+        params={"collection": COLLECTION, "id": s["id"], "scope": "all"},
+        label="GET /api/strings/cluster/refs (scope=all)",
+    )
+    check(
+        "refs scope=all lists what the pivot lists",
+        (refs_all or {}).get("total") == (pv or {}).get("total"),
+        str(refs_all)[:200],
+    )
     test_endpoint(
         "GET",
         "/api/strings/cluster/holders",

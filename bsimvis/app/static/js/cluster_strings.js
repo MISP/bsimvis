@@ -69,6 +69,8 @@ window.ClusterStrings = (function () {
                     <th>Kind</th>
                     <th class="sortable" data-sort="value">String</th>
                     <th class="sortable" data-sort="held" title="Members holding the string">Held</th>
+                    <th title="Functions referencing the string: in this cluster / in the collection">Functions</th>
+                    <th title="Files holding the string: in this cluster / in the collection">Files</th>
                     <th class="sortable" data-sort="first" title="Earliest first seen, else uploaded, among the holders">First seen</th>
                     <th>Tags</th>
                     <th>In</th>
@@ -78,13 +80,15 @@ window.ClusterStrings = (function () {
                     <th data-label="Kind"><select id="cs-kind"><option value="">All kinds</option></select></th>
                     <th></th>
                     <th data-label="Held from"><input type="number" id="cs-min" min="0" data-default="0" placeholder="min" title="Held by at least this many members"></th>
+                    <th></th>
+                    <th></th>
                     <th data-label="Since"><input type="date" id="cs-since" title="First seen on or after"></th>
                     <th></th>
                     <th data-label="Compare"><select id="cs-a" title="Member A"><option value="">A</option></select> <select id="cs-b" title="Member B"><option value="">B</option></select> <select id="cs-side" title="Rows to keep"><option value="">Both sides</option><option value="a">Only in A</option><option value="b">Only in B</option><option value="both">In both</option></select></th>
                     <th></th>
                 </tr>
             </thead>
-            <tbody id="cs-body"><tr><td colspan="7" class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i></td></tr></tbody>
+            <tbody id="cs-body"><tr><td colspan="9" class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i></td></tr></tbody>
         </table></div>
         <div id="cs-pager" style="display:flex; align-items:center; justify-content:center; gap:10px; padding:6px 0;"></div>`;
         const table = el.querySelector('#cs-table');
@@ -134,7 +138,7 @@ window.ClusterStrings = (function () {
             res = await fetch(`/api/strings/cluster?${qs}`);
             data = await res.json();
         } catch (e) {
-            if (seq === S.seq) body.innerHTML = `<tr><td colspan="7" class="ui-empty">Could not load strings.</td></tr>`;
+            if (seq === S.seq) body.innerHTML = `<tr><td colspan="9" class="ui-empty">Could not load strings.</td></tr>`;
             return;
         }
         if (seq !== S.seq || !document.getElementById('cs-body')) return;
@@ -162,6 +166,28 @@ window.ClusterStrings = (function () {
         sel.value = [...sel.options].some(o => o.value === cur) ? cur : '';
     }
 
+    /** `in the cluster / in the collection`, each a link to the list behind it. */
+    function pair(s, entity) {
+        const f = entity === 'functions';
+        const link = (n, scope, title) => n
+            ? `<a class="clickable-count" href="#" title="${title}" onclick="ClusterStrings.refs('${escapeAttr(s.id)}', '${entity}', '${scope}'); return false;">${Number(n).toLocaleString()}</a>`
+            : '<span class="dim">0</span>';
+        return `${link(f ? s.funcs : s.files, 'cluster', 'In this cluster')} <span class="ui-muted">/</span> ${link(f ? s.funcs_total : s.files_total, 'all', 'In the whole collection')}`;
+    }
+
+    /** Rows of functions or files, as the Members tab shows them. */
+    function listTable(items, entity, coll) {
+        const fn = entity === 'functions';
+        const rows = items.map(h => `<tr>
+            <td>${fn ? EntityRenderer.renderFunction({ function_id: h.id, function_name: h.function_name, name: h.function_name, entrypoint_address: h.entrypoint_address, file_md5: h.file_md5, file_name: h.file_name, collection: coll })
+                : EntityRenderer.renderFileName(h.file_name || h.file_md5, h.file_md5, coll)}</td>
+            <td>${EntityRenderer.renderMd5(h.file_md5, { collection: coll })}</td>
+            ${fn ? `<td class="dim">${escapeHtml(h.file_name || '---')}</td>` : ''}</tr>`).join('');
+        return `<table class="ui-table compact">
+            <thead><tr><th>${fn ? 'Function' : 'File Name'}</th><th>MD5</th>${fn ? '<th>File Name</th>' : ''}</tr></thead>
+            <tbody>${rows}</tbody></table>`;
+    }
+
     function draw(d) {
         const diff = !!(val('cs-a') && val('cs-b'));
         document.getElementById('cs-count').textContent = `${d.total.toLocaleString()} of ${d.n.toLocaleString()} ${S.view.isBinary ? 'files' : 'functions'}`;
@@ -174,12 +200,14 @@ window.ClusterStrings = (function () {
                 <td>${kindChip(s.kind)}</td>
                 <td style="max-width:520px;">${TableRenderers.stringValueCell(s.value)}</td>
                 <td><span class="fo-score" style="display:inline-block; vertical-align:middle;"><i style="width:${pct}%"></i></span> <span class="mono" title="${escapeAttr(`${s.band}: ${s.held} of ${s.of}`)}">${s.held}/${s.of}</span></td>
+                <td class="mono">${pair(s, 'functions')}</td>
+                <td class="mono">${pair(s, 'files')}</td>
                 <td class="ui-muted mono">${escapeHtml(day(s.first))}</td>
                 <td>${TableRenderers.stringTagBadges(tags.slice(0, 4))}${tags.length > 4 ? ` <span class="ui-muted" title="${escapeAttr(tags.slice(4).join(', '))}">+${tags.length - 4}</span>` : ''}</td>
                 <td>${ic ? `<span class="ui-chip sq" style="--c:${ic[1]};">${ic[0]}</span>` : ''}</td>
                 <td class="act"><button type="button" class="ui-button sm icon ghost" title="Who holds it" onclick="ClusterStrings.holders(this)"><i class="fa-solid fa-chevron-down"></i></button></td>
             </tr>`;
-        }).join('') : '<tr><td colspan="7" class="ui-empty">No strings match.</td></tr>';
+        }).join('') : '<tr><td colspan="9" class="ui-empty">No strings match.</td></tr>';
         const pager = document.getElementById('cs-pager');
         pager.innerHTML = d.total > PAGE ? `${window.Paging.controls({ offset: S.offset, total: d.total, size: PAGE })}<span class="table-footer-badge">${d.total.toLocaleString()} rows</span>` : '';
     }
@@ -195,7 +223,7 @@ window.ClusterStrings = (function () {
         btn.firstElementChild.className = 'fa-solid fa-chevron-up';
         const row = document.createElement('tr');
         row.className = 'cs-holders';
-        row.innerHTML = `<td colspan="7"><div class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i></div></td>`;
+        row.innerHTML = `<td colspan="9"><div class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i></div></td>`;
         tr.after(row);
         const v = S.view, qs = base(v);
         qs.set('id', sid);
@@ -203,18 +231,64 @@ window.ClusterStrings = (function () {
             const res = await fetch(`/api/strings/cluster/holders?${qs}`);
             const d = await res.json();
             if (!res.ok) throw new Error(d.error || res.status);
-            const coll = v.collection, bin = v.isBinary;
-            const rows = d.holders.slice(0, 50).map(h => `<tr>
-                <td>${bin ? EntityRenderer.renderFileName(h.file_name || h.file_md5, h.file_md5, coll)
-                    : EntityRenderer.renderFunction({ function_id: h.id, function_name: h.function_name, name: h.function_name, entrypoint_address: h.entrypoint_address, file_md5: h.file_md5, file_name: h.file_name, collection: coll })}</td>
-                <td>${EntityRenderer.renderMd5(h.file_md5, { collection: coll })}</td>
-                ${bin ? '' : `<td class="dim">${escapeHtml(h.file_name || '---')}</td>`}</tr>`).join('');
-            row.firstElementChild.innerHTML = `<div class="ui-scroll" style="max-height:320px; overflow-y:auto;"><table class="ui-table compact">
-                <thead><tr><th>${bin ? 'File Name' : 'Function'}</th><th>MD5</th>${bin ? '' : '<th>File Name</th>'}</tr></thead>
-                <tbody>${rows}${d.total > 50 ? `<tr><td colspan="3" class="ui-muted">First 50 of ${d.total.toLocaleString()}</td></tr>` : ''}</tbody></table></div>`;
+            const shown = d.holders.slice(0, 50);
+            row.firstElementChild.innerHTML = `<div class="ui-scroll" style="max-height:320px; overflow-y:auto;">${listTable(shown, v.isBinary ? 'files' : 'functions', v.collection)}${d.total > 50 ? `<div class="ui-muted">First 50 of ${d.total.toLocaleString()}</div>` : ''}</div>`;
         } catch (e) {
             row.firstElementChild.innerHTML = `<div class="ui-empty">Could not load holders.</div>`;
         }
+    }
+
+    // ── functions / files referencing a string ──────────────────────────
+    const R = { size: 100, seq: 0 };
+
+    /** A dialog with the functions or files that reference a string, in this cluster or in the collection. */
+    function refs(sid, entity, scope) {
+        const v = S.view, row = S.data.strings.find(x => x.id === sid);
+        if (!v || !row) return;
+        Object.assign(R, { sid, entity, scope, offset: 0, value: row.value });
+        const d = document.createElement('dialog');
+        d.className = 'ui-dialog pool-dialog';
+        d.onclose = () => d.remove();
+        document.body.appendChild(d);
+        R.dlg = d;
+        window.Paging.bind(d, () => ({ offset: R.offset, total: R.total || 0, size: R.size }), o => { R.offset = o; loadRefs(); });
+        d.showModal();
+        loadRefs();
+    }
+
+    function setRefsScope(scope) {
+        R.scope = scope;
+        R.offset = 0;
+        loadRefs();
+    }
+
+    async function loadRefs() {
+        const d = R.dlg, v = S.view;
+        if (!d || !d.isConnected) return;
+        const seq = ++R.seq;
+        const fn = R.entity === 'functions';
+        const qs = base(v);
+        Object.entries({ id: R.sid, entity: R.entity, scope: R.scope, offset: R.offset, limit: R.size }).forEach(([k, x]) => qs.set(k, x));
+        let res, data;
+        try {
+            res = await fetch(`/api/strings/cluster/refs?${qs}`);
+            data = await res.json();
+        } catch (e) { data = { error: 'Could not load.' }; res = { ok: false }; }
+        if (seq !== R.seq || !d.isConnected) return;
+        R.total = res.ok ? data.total : 0;
+        const q = TableRenderers.stringFilterQuery(R.value);
+        const open = R.scope === 'all' ? Nav.buildUIUrl(v.collection, [fn ? 'functions' : 'files']) + q : '';
+        const seg = [['cluster', 'This cluster'], ['all', 'Collection']].map(([k, label]) => `<button type="button" aria-pressed="${R.scope === k}" onclick="ClusterStrings.setRefsScope('${k}')">${label}</button>`).join('');
+        d.innerHTML = `<div style="padding:14px 16px; display:flex; flex-direction:column; gap:12px;">
+            <div class="ui-dialog-head"><i class="fa-solid ${fn ? 'fa-code' : 'fa-file'}"></i><b>${fn ? 'Functions' : 'Files'} referencing</b>${res.ok ? `<span class="ui-chip">${data.total.toLocaleString()}</span>` : ''}
+                <span class="end"><span class="ui-seg sm" role="group" aria-label="Scope">${seg}</span>
+                ${open ? `<a class="ui-button sm ghost" href="${escapeAttr(open)}" onclick="document.querySelector('dialog.pool-dialog')?.close(); Nav.openPath(this.getAttribute('href'), event)" title="Open in the search view">Open <i class="fa-solid fa-arrow-up-right-from-square"></i></a>` : ''}
+                <button type="button" class="ui-button sm icon ghost" title="Close" onclick="this.closest('dialog').close()"><i class="fa-solid fa-xmark"></i></button></span></div>
+            <div>${TableRenderers.stringValueCell(R.value)}</div>
+            ${res.ok ? `<div class="ui-scroll" style="max-height:60vh; overflow-y:auto;">${data.items.length ? listTable(data.items, R.entity, v.collection) : '<div class="ui-empty">None.</div>'}</div>
+                ${data.total > R.size ? `<div style="display:flex; align-items:center; justify-content:center; gap:10px;">${window.Paging.controls({ offset: R.offset, total: data.total, size: R.size })}</div>` : ''}`
+                : `<div class="ui-notice error"><i class="fa-solid fa-circle-xmark"></i><div>${escapeHtml(data.error || 'Could not load.')}</div></div>`}
+        </div>`;
     }
 
     // ── Overview card ───────────────────────────────────────────────────
@@ -257,5 +331,5 @@ window.ClusterStrings = (function () {
         ClusterDetailView.switchTab('strings');
     }
 
-    return { available, toolsHtml, render, setBand, holders, mountNotable, openNotable };
+    return { available, toolsHtml, render, setBand, holders, refs, setRefsScope, mountNotable, openNotable };
 })();

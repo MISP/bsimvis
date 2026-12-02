@@ -594,7 +594,7 @@ job keys.
 | `nway:depth:{set}` | **String** | The `pair_k` a large set was last asked to build at (fast / balanced / deep; 0 = every pair), so every `/nway` call without `pair_k` reads that build or re-attaches to its job. 7 day TTL. |
 | `nway:titles:{sha1}` | **String** | LLM titles of an N-way row's reference blocks (JSON), 30 day TTL. Written by a background thread in the app, never by a job. |
 | `auth:fail:{ip}` / `auth:fail:u:{name}` | **String** | Failed local logins per client IP / per name; login answers 429 at `[auth] login_max_fails` (10). 900 s TTL. |
-| `strings:cluster:{coll}:{file\|func}:{cid}:{members sha1}` | **String** | zlib-pickled aggregate of a cluster's strings (`string_cluster.aggregate`), 1 h TTL. Keyed by the member set, so a rebuild misses it by itself. |
+| `strings:cluster:v{n}:{coll}:{file\|func}:{cid}:{members sha1}` | **String** | zlib-pickled aggregate of a cluster's strings (`string_cluster.aggregate`), 1 h TTL. Keyed by the member set, so a rebuild misses it by itself; `CACHE_VERSION` bumps when the row shape changes. |
 | `nway:colset:{sha1}` | **String** | Saved N-way compare: the members and column groups that `POST /api/bin_sim/nway/columns` resolved from file queries (JSON), read back by `col_set`. 1 h TTL. |
 
 ## UI components

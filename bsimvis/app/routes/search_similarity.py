@@ -534,6 +534,7 @@ def similarity_search():
                     weight = 0
                     clean_targets = []
                     if p:
+                        pipe = r.pipeline(transaction=False)
                         for t in targets:
                             # Clean target ID to remove redundant collection:type prefixes
                             clean_t = t
@@ -543,10 +544,12 @@ def similarity_search():
                                 clean_t = t[len(f"{col}:file:") :]
 
                             clean_targets.append(clean_t)
-                            try:
-                                weight += r.scard(f"{p}{clean_t}")
-                            except:
-                                pass
+                            pipe.scard(f"{p}{clean_t}")
+                        # One round trip, not one per target.
+                        try:
+                            weight = sum(n or 0 for n in pipe.execute())
+                        except Exception:
+                            pass
                     else:
                         clean_targets = targets
 

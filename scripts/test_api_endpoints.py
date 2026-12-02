@@ -5324,6 +5324,33 @@ def test_strings():
     )
     check("encoding filter excludes non-matching", (both or {}).get("total") == 0)
 
+    # Cluster strings: the fixture forms no clusters, so only the answers a
+    # request can get without one (the aggregate itself is a service self-check).
+    for params, status, label in (
+        ({"collection": COLLECTION}, 400, "needs cluster_id"),
+        ({"collection": COLLECTION, "cluster_id": "x", "kind": "no"}, 400, "bad kind"),
+        ({"collection": COLLECTION, "cluster_id": "nope"}, 404, "unknown file cluster"),
+        (
+            {"collection": COLLECTION, "cluster_id": "nope", "kind": "func"},
+            404,
+            "unknown function cluster",
+        ),
+    ):
+        test_endpoint(
+            "GET",
+            "/api/strings/cluster",
+            params=params,
+            expected_status=status,
+            label=f"GET /api/strings/cluster ({label}: {status})",
+        )
+    test_endpoint(
+        "GET",
+        "/api/strings/cluster/holders",
+        params={"collection": COLLECTION, "cluster_id": "nope"},
+        expected_status=400,
+        label="GET /api/strings/cluster/holders (needs id: 400)",
+    )
+
     eid = f"{COLLECTION}:string:{file_md5_2}:{s['addr']}"
     tagged = test_endpoint(
         "POST",

@@ -97,6 +97,11 @@ window.ClusterDetailView = {
         return this.isBinary && this.nodeType !== 'container';
     },
 
+    /** Strings of the members: file clusters (not containers) and function clusters; not pools. */
+    hasStringsTab() {
+        return !!window.ClusterStrings && !(this.params && this.params.pool) && !(this.isBinary && this.nodeType === 'container');
+    },
+
     api(path) {
         return this.isBinary ? `/api/bin_cluster/${path}` : `/api/cluster/${path}`;
     },
@@ -253,6 +258,7 @@ window.ClusterDetailView = {
                     ${tab('members', 'Members')}
                     ${tab('metadata', 'Metadata')}
                     ${this.hasFunctionsTab() ? tab('functions', 'Functions') : ''}
+                    ${this.hasStringsTab() ? tab('strings', 'Strings') : ''}
                     <div class="ui-tools" id="cluster-tools-members" hidden>
                         <span class="ui-seg sm" role="group" aria-label="Group by" title="Group by">
                             <button type="button" id="cluster-group-btn-cluster" aria-pressed="true" onclick="ClusterDetailView.setGroupBy('cluster')" title="Group by child cluster">Cluster</button>
@@ -265,6 +271,7 @@ window.ClusterDetailView = {
                         <button type="button" class="ui-button sm ghost" onclick="ClusterDetailView.toggleMetadataCards(true)"><i class="fa-solid fa-angles-down"></i> Expand</button>
                         <button type="button" class="ui-button sm ghost" onclick="ClusterDetailView.toggleMetadataCards(false)"><i class="fa-solid fa-angles-up"></i> Collapse</button>
                     </div>
+                    ${this.hasStringsTab() ? `<div class="ui-tools" id="cluster-tools-strings" hidden>${ClusterStrings.toolsHtml()}</div>` : ''}
                     <div class="ui-tools" id="cluster-tools-functions" hidden>
                         <span class="ui-seg sm" id="cluster-fnview" role="group" aria-label="View">
                             <button type="button" data-v="table" aria-pressed="true" title="The N-way table" onclick="ClusterDetailView.switchFnView('table')">Table</button>
@@ -304,6 +311,7 @@ window.ClusterDetailView = {
                 <div id="cluster-tab-overview" class="cluster-tab" hidden></div>
                 <div id="cluster-tab-metadata" class="cluster-tab" hidden><div id="cluster-history" class="ui-panel" hidden></div><div id="cluster-meta-panel"></div></div>
                 <div id="cluster-tab-functions" class="cluster-tab cluster-tab-flex" hidden></div>
+                ${this.hasStringsTab() ? '<div id="cluster-tab-strings" class="cluster-tab" hidden></div>' : ''}
                     </div>
                 </div>
             </div>
@@ -715,6 +723,7 @@ window.ClusterDetailView = {
         if (this.tab === 'overview') this.renderOverviewTab();
         if (this.tab === 'metadata') this.renderMetadataTab();
         if (this.tab === 'functions') this.renderFunctionsTab();
+        if (this.tab === 'strings') ClusterStrings.render(document.getElementById('cluster-tab-strings'), this);
     },
 
     async fetchMembers(uuid) {
@@ -752,7 +761,7 @@ window.ClusterDetailView = {
         this.tab = tab;
         const body = document.getElementById('cluster-body');
         if (body) body.classList.toggle('no-pane', tab === 'functions'); // the N-way table needs the width
-        ['overview', 'members', 'metadata', 'functions'].forEach(t => {
+        ['overview', 'members', 'metadata', 'functions', 'strings'].forEach(t => {
             const btn = document.getElementById(`cluster-tab-btn-${t}`);
             if (!btn) return;
             btn.setAttribute('aria-selected', String(t === tab));
@@ -771,13 +780,17 @@ window.ClusterDetailView = {
         if (tab === 'overview') this.renderOverviewTab();
         if (tab === 'metadata') this.renderMetadataTab();
         if (tab === 'functions') this.renderFunctionsTab();
+        if (tab === 'strings') ClusterStrings.render(document.getElementById('cluster-tab-strings'), this);
     },
 
     /** File clusters: one card per tab, then the lanes of shared code (cluster_overview.js). Function clusters: the medoid. */
     renderOverviewTab() {
         if (!this.isBinary) return this.renderFnOverview();
         if (!window.ClusterOverview) return;
-        window.ClusterOverview.render(document.getElementById('cluster-tab-overview'), this);
+        const ov = document.getElementById('cluster-tab-overview');
+        window.ClusterOverview.render(ov, this);
+        const cov = ov.querySelector('.cov');
+        if (cov && this.hasStringsTab()) ClusterStrings.mountNotable(cov, this, cov.querySelector('.cov-eq'));
         this.renderMedoidCtl(); // the Main file figure of the stats strip
     },
 
@@ -834,6 +847,7 @@ window.ClusterDetailView = {
                 <div class="ui-panel" id="cl-ov-birth">${FnCards.head('fa-solid fa-chart-area', 'Files holding it')}<div class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i></div></div>
             </div>
             <div class="ui-panel" id="cl-ov-over" style="margin-top:12px;">${FnCards.head('fa-solid fa-timeline', 'Families over time')}<div class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i></div></div>`;
+        if (this.hasStringsTab()) ClusterStrings.mountNotable(el, this);
         const code = document.getElementById('cl-ov-code');
         if (window.applyLocks) window.applyLocks(code);
         code.onclick = e => {

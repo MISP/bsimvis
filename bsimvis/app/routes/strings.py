@@ -145,3 +145,110 @@ def search_strings():
         offset=offset,
         limit=limit,
     )
+
+
+def _cluster_agg():
+    """(aggregate, error) for the `kind` / `cluster_id` of the request."""
+    from bsimvis.app.routes.bin_cluster import bin_cluster_algo
+    from bsimvis.app.services import string_cluster
+    from bsimvis.app.services.collection_config import resolve_collection_algo
+
+    collection = request.args.get("collection", "main")
+    kind, cid = request.args.get("kind", "file"), request.args.get("cluster_id")
+    if kind not in ("file", "func"):
+        return None, ({"error": "kind is file or func"}, 400)
+    if not cid:
+        return None, ({"error": "cluster_id is required"}, 400)
+    if collection.startswith("global:pool:") or request.args.get("pool"):
+        return None, ({"error": "pools are not supported yet"}, 400)
+    r = get_redis()
+    algo = resolve_collection_algo(collection, request.args.get("algo"))
+    bin_algo = bin_cluster_algo(
+        collection, request.args.get("algo"), request.args.get("axis", "overall")
+    )
+    members = string_cluster.members_of(r, collection, kind, bin_algo, algo, cid)
+    if not members:
+        return None, ({"error": "cluster not found or empty"}, 404)
+    try:
+        return string_cluster.aggregate(r, collection, kind, cid, members), None
+    except string_cluster.TooBig as e:
+        return None, (
+            {"error": str(e), "needs_build": True, "members": e.n, "cap": e.cap},
+            428,
+        )
+
+
+def get_cluster_strings():
+    """Distinct strings held by a file or function cluster's members."""
+    from bsimvis.app.services import string_cluster
+
+    agg, err = _cluster_agg()
+    if err:
+        return err
+    try:
+        offset = max(0, int(request.args.get("offset", 0)))
+        limit = max(1, min(int(request.args.get("limit", 100)), 1000))
+        min_held = int(request.args.get("min_held", 0))
+        max_held = int(request.args.get("max_held", 0))
+        since = int(request.args.get("since", 0))
+    except ValueError:
+        return {"error": "Invalid numeric parameter"}, 400
+    out = string_cluster.query(
+        agg,
+        q=request.args.get("q"),
+        kind=request.args.get("string_kind"),
+        band=request.args.get("band"),
+        min_held=min_held,
+        max_held=max_held,
+        a=request.args.get("a"),
+        b=request.args.get("b"),
+        since=since,
+        side=request.args.get("side"),
+        sort_by=request.args.get("sort_by", "held"),
+        sort_order=request.args.get("sort_order", "desc"),
+        offset=offset,
+        limit=limit,
+    )
+    if request.args.get("with_members") == "1":
+        out["members"] = _member_labels(
+            agg["members"], request.args.get("kind", "file"), collection
+        )
+    return out
+
+
+def _member_labels(ids, kind, collection):
+    """[{id, file_md5, entrypoint_address, function_name, file_name}] for member ids."""
+    func = kind == "func"
+    pipe = get_redis().pipeline(transaction=False)
+    for m in ids:
+        pipe.get(f"{m}:meta" if func else f"{collection}:file:{m}:meta")
+    out = []
+    for m, raw in zip(ids, pipe.execute()):
+        doc = json.loads(raw) if raw else {}
+        out.append(
+            {
+                "id": m,
+                "file_md5": m.split(":func:")[1].split(":")[0] if func else m,
+                "entrypoint_address": m.rsplit(":", 1)[-1] if func else None,
+                "function_name": doc.get("function_name"),
+                "file_name": doc.get("file_name"),
+            }
+        )
+    return out
+
+
+def get_cluster_string_holders():
+    """Members of the cluster that hold one string (`id`)."""
+    from bsimvis.app.services import string_cluster
+
+    sid = request.args.get("id")
+    if not sid:
+        return {"error": "id is required"}, 400
+    agg, err = _cluster_agg()
+    if err:
+        return err
+    collection = request.args.get("collection", "main")
+    out = _member_labels(
+        string_cluster.holders(agg, sid), request.args.get("kind", "file"), collection
+    )
+    return {"total": len(out), "holders": out}

@@ -192,6 +192,14 @@ mapping). Function search takes `strings=` through the `strings` field in
 `index_config`; it is excluded from the bare `q` on purpose. Config: `[strings]` in
 `bsimvis_config.toml`. Ghidra side check: `scripts/test_strings_extract.py`.
 
+`string_kinds.py` is the one shape classifier (exploit, dropper, url, ip, ...), shared by the
+file Overview and the cluster Strings views. `string_cluster.py` counts the distinct strings
+held by a file cluster's files or a function cluster's functions (`GET /api/strings/cluster`,
+`/cluster/holders`; Strings tab and Notable strings card in `static/js/cluster_strings.js`):
+nothing stored per cluster, cached in queue Redis, over `strings.cluster_max_members` (2000)
+it answers 428. Pools are not supported yet. Self-checks:
+`uv run python -I bsimvis/app/services/string_cluster.py` and `string_kinds.py`.
+
 ## YARA workbench
 
 `/yara` (`static/js/views/yara_view.js`, `routes/yara_edit.py`, `services/yara_edit_service.py`)
@@ -586,6 +594,7 @@ job keys.
 | `nway:depth:{set}` | **String** | The `pair_k` a large set was last asked to build at (fast / balanced / deep; 0 = every pair), so every `/nway` call without `pair_k` reads that build or re-attaches to its job. 7 day TTL. |
 | `nway:titles:{sha1}` | **String** | LLM titles of an N-way row's reference blocks (JSON), 30 day TTL. Written by a background thread in the app, never by a job. |
 | `auth:fail:{ip}` / `auth:fail:u:{name}` | **String** | Failed local logins per client IP / per name; login answers 429 at `[auth] login_max_fails` (10). 900 s TTL. |
+| `strings:cluster:{coll}:{file\|func}:{cid}:{members sha1}` | **String** | zlib-pickled aggregate of a cluster's strings (`string_cluster.aggregate`), 1 h TTL. Keyed by the member set, so a rebuild misses it by itself. |
 | `nway:colset:{sha1}` | **String** | Saved N-way compare: the members and column groups that `POST /api/bin_sim/nway/columns` resolved from file queries (JSON), read back by `col_set`. 1 h TTL. |
 
 ## UI components

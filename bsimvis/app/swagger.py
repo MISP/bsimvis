@@ -4885,6 +4885,59 @@ class StringsSearch(Resource):
         return search_strings()
 
 
+_CLUSTER_STRINGS = {
+    "collection": "Collection (default: main)",
+    "kind": "file (a binary cluster) or func (a function cluster); default: file",
+    "cluster_id": "Cluster id (required)",
+    "algo": "Similarity algo (default: the collection's)",
+    "axis": "File clusters: score axis (overall | code | library | content; default overall)",
+}
+
+
+@ns_strings.route("/cluster")
+class StringsCluster(Resource):
+    @ns_strings.doc(
+        params={
+            **_CLUSTER_STRINGS,
+            "q": "Substring of the value (`*` = glob)",
+            "string_kind": "Comma list of exploit, dropper, url, ip, domain, registry, cmd, ua, path, rule, or `notable` (any classified string)",
+            "band": "common (every member) | partial | unique (one member)",
+            "min_held": "Keep strings held by at least this many members",
+            "max_held": "Keep strings held by at most this many members (0 = no cap)",
+            "a": "Member id (md5 or function id): diff side A",
+            "b": "Member id: diff side B. With a and b every row gets `in` = a | b | both",
+            "side": "With a and b: keep only rows `in` this side (a | b | both)",
+            "since": "ms epoch: keep strings first seen on or after it",
+            "sort_by": "held | length | value | kind | first (default: held)",
+            "sort_order": "asc or desc (default: desc)",
+            "offset": "Row offset (default: 0)",
+            "limit": "Rows per page, max 1000 (default: 100)",
+            "with_members": "1 adds `members`: every member with its file / function name (for the A / B pickers)",
+        }
+    )
+    @ns_strings.response(428, "Cluster over strings.cluster_max_members")
+    def get(self):
+        """Distinct strings held by a cluster's members, with how many hold each.
+
+        Rows carry `kind` (the file Overview classifier), `held` of `of`, `band`
+        and `first` (earliest holder date). Also per-kind and per-band counts and
+        the notable strings. Counted from the per-file tables and cached; nothing
+        is stored per cluster."""
+        from bsimvis.app.routes.strings import get_cluster_strings
+
+        return get_cluster_strings()
+
+
+@ns_strings.route("/cluster/holders")
+class StringsClusterHolders(Resource):
+    @ns_strings.doc(params={**_CLUSTER_STRINGS, "id": "String id (required)"})
+    def get(self):
+        """Members of a cluster that hold one string."""
+        from bsimvis.app.routes.strings import get_cluster_string_holders
+
+        return get_cluster_string_holders()
+
+
 @ns_nway.route("/function/meta")
 class NwayFunctionMeta(Resource):
     @ns_nway.doc(

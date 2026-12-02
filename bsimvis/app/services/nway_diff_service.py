@@ -57,6 +57,8 @@ _MD5 = re.compile(r"^[0-9a-f]{32}$")
 _DEFAULT_NAME = re.compile(r"^(FUN_|sub_|thunk_)", re.I)
 _SUFFIX = re.compile(r"\.(part|isra|constprop|cold|llvm)(\.\d+)?$")
 MAX_COLUMNS = 400  # a column tree stops expanding past this many columns
+SMALL_BUILT_TTL = 3600  # small sets: names are not in the revision key, so expire soon
+SMALL_BUILT_MAX = 30 << 20
 PAIR_CHUNK = 100  # pair docs fetched per pipeline; a doc can be megabytes
 # Sampled sets: what links files beyond the pairs read (see `_bridges`). Measured on
 # 437 mirai files: `lane` pays per pair read; `fid`/`cluster` cost BSim checks for
@@ -266,15 +268,21 @@ def build_depths(n_files, n_functions):
     return out
 
 
-def _built(kind, key):
-    raw = get_raw_queue_redis().get(f"nway:built:{kind}:{key}")
+def _built(kind, key, big=True):
+    raw = get_raw_queue_redis().get(f"nway:{'built' if big else 'small'}:{kind}:{key}")
     # pickle: only this module writes these keys (app or worker), never a client
     return pickle.loads(zlib.decompress(raw)) if raw else None
 
 
-def _keep_built(kind, key, value):
+def _keep_built(kind, key, value, big=True):
     raw = zlib.compress(pickle.dumps(value, protocol=pickle.HIGHEST_PROTOCOL), 1)
-    get_raw_queue_redis().setex(f"nway:built:{kind}:{key}", BUILT_TTL, raw)
+    if not big and len(raw) > SMALL_BUILT_MAX:
+        return  # ponytail: a small set this big is not worth the Redis memory
+    get_raw_queue_redis().setex(
+        f"nway:{'built' if big else 'small'}:{kind}:{key}",
+        BUILT_TTL if big else SMALL_BUILT_TTL,
+        raw,
+    )
 
 
 def invalidate():
@@ -282,6 +290,10 @@ def invalidate():
     for c in (_BASE_CACHE, _DOC_CACHE, _MATCH_CACHE):
         with c.lock:
             c.data.clear()
+    # small sets' persisted docs hold names too (big ones are job-built and kept)
+    r = get_raw_queue_redis()
+    for k in r.scan_iter("nway:small:*", count=200):
+        r.delete(k)
 
 
 def default_min_edge():
@@ -1725,8 +1737,8 @@ def compute(r, scope, members, params=None):
 
     def build():
         base = _BASE_CACHE.get(base_key)
-        if base is None and big:
-            base = _built("base", bkey)
+        if base is None:
+            base = _built("base", bkey, big)
         if base is None:
             if big and not params.get("build"):
                 pipe = r.pipeline(transaction=False)
@@ -1735,16 +1747,14 @@ def compute(r, scope, members, params=None):
                 depth = sample[1] if sample else 0
                 raise NeedsBuild(len(members), bkey, sum(pipe.execute()), depth)
             base = _load_base(r, scope, members, vparams, labels, warnings, sample)
-            if big:
-                _keep_built("base", bkey, base)
+            _keep_built("base", bkey, base, big)
         _BASE_CACHE.put(base_key, base)
         rows = _MATCH_CACHE.get(base_key + (min_edge,))
-        if rows is None and big:
-            rows = _built("rows", rkey)
+        if rows is None:
+            rows = _built("rows", rkey, big)
         if rows is None:
             rows = _match(base, min_edge)
-            if big:
-                _keep_built("rows", rkey, rows)
+            _keep_built("rows", rkey, rows, big)
         _MATCH_CACHE.put(base_key + (min_edge,), rows)
         return base, rows
 

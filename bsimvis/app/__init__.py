@@ -109,7 +109,11 @@ def create_app():
 
         @app.before_request
         def reject_writes():
-            if request.path.startswith("/api/") and request.method not in ("GET", "HEAD", "OPTIONS"):
+            if request.path.startswith("/api/") and request.method not in (
+                "GET",
+                "HEAD",
+                "OPTIONS",
+            ):
                 if request.method != "POST" or request.path not in read_posts:
                     return {"detail": "This attached instance is read-only."}, 403
 
@@ -216,6 +220,24 @@ def create_app():
     from .swagger import api_bp
 
     app.register_blueprint(api_bp)
+
+    # Warm the homepage insights once so the first page load after a restart
+    # doesn't pay for the cold rebuild. ponytail: single-user key only (auth off).
+    def _warm_home():
+        from .routes.home import get_home_insights
+
+        with app.test_request_context("/api/index/home/insights"):
+            try:
+                get_home_insights()
+            except Exception as e:
+                logging.warning(f"home warm-up failed: {e}")
+
+    from .services import access_service as _acc
+
+    if not _acc.enabled():
+        import threading
+
+        threading.Thread(target=_warm_home, daemon=True).start()
 
     # -------------------------------------------------------------------------
     # RESTful Frontend Routes

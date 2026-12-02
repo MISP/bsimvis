@@ -29,7 +29,7 @@ job_service = JobService()
 _CACHE = {}  # key -> (built_at, value)
 _BUILDS = {}  # key -> Event set when its in-flight build ends
 _LOCK = threading.Lock()
-INSIGHTS_TTL = 120
+INSIGHTS_TTL = 900  # the tag sweep is thousands of SCARDs; ?refresh=true forces it
 
 
 def _build(key, fn):
@@ -130,7 +130,12 @@ def _top_tags(cols, limit=20):
     counts = {}
     for c in cols:
         name = c["name"]
-        tags = list(tag_service.get_collection_tags(name).keys())
+        # boilerplate:* is thousands of library-symbol tags, never a useful top tag
+        tags = [
+            t
+            for t in tag_service.get_collection_tags(name)
+            if not t.startswith("boilerplate:")
+        ]
         if not tags:
             continue
         pipe = r.pipeline(transaction=False)

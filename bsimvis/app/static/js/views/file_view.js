@@ -76,6 +76,7 @@ window.FileView = {
                     <button class="bsim-tab" role="tab" id="file-tab-btn-functions" onclick="FileView.switchTab('functions')">Functions (<span id="functions-count">0</span>)</button>
                     <button class="bsim-tab" role="tab" id="file-tab-btn-neighbors" onclick="FileView.switchTab('neighbors')">Similar<span id="nbr-count-wrap" style="display:none;"> (<span id="nbr-count">0</span>)</span></button>
                     <button class="bsim-tab" role="tab" id="file-tab-btn-clusters" onclick="FileView.switchTab('clusters')">Clusters (<span id="cluster-count">0</span>)</button>
+                    <button class="bsim-tab" role="tab" id="file-tab-btn-tree" onclick="FileView.switchTab('tree')" title="Parent and children of this file's clusters">Cluster tree</button>
                     <button class="bsim-tab" role="tab" id="file-tab-btn-strings" onclick="FileView.switchTab('strings')">Strings</button>
                     <button class="bsim-tab" role="tab" id="file-tab-btn-lineage" onclick="FileView.switchTab('lineage')" style="display: none;" title="Extracted from / contains">Lineage</button>
                     <button class="bsim-tab" role="tab" id="file-tab-btn-tags" onclick="FileView.switchTab('tags')">Tags</button>
@@ -98,6 +99,8 @@ window.FileView = {
                         </div>
                     </div>
                 </div>
+
+                <div id="file-panel-tree" class="file-view-panel" style="display: none;"></div>
 
                 <!-- Lineage: extracted from + contains -->
                 <div id="file-panel-lineage" class="file-view-panel" style="display: none;">
@@ -846,6 +849,9 @@ window.FileView = {
         if (tabId === 'tags') {
             this.renderFileTagsTab();
         }
+        if (tabId === 'tree') {
+            this.renderClusterTree();
+        }
         if (tabId === 'strings') {
             this.loadStringsPanel();
         }
@@ -858,8 +864,25 @@ window.FileView = {
         }
     },
 
+    /** One parent / this / children table per cluster of the file on the active axis. */
+    renderClusterTree() {
+        const el = document.getElementById('file-panel-tree');
+        const bc = (this.file && this.file.bin_clusters) || {};
+        const axis = [...this.fvScoreAxes][0] || 'overall';
+        const uuids = (Array.isArray(bc) ? bc : bc[axis] || []).slice(0, 8);
+        const key = axis + uuids.join();
+        if (el.dataset.key === key) return;
+        el.dataset.key = key;
+        el.innerHTML = uuids.length ? '' : '<div class="ui-empty">No clusters.</div>';
+        uuids.forEach(u => {
+            const box = document.createElement('div');
+            el.appendChild(box);
+            ClusterNeighbors.render(box, { collection: this.params.collection || this.file.collection, axis, nodeType: this.file.is_container ? 'container' : '', uuid: u });
+        });
+    },
+
     applyTabFromHash() {
-        const allowedTabs = ['overview', 'tags', 'functions', 'clusters', 'strings', 'lineage', 'neighbors', 'intel'];
+        const allowedTabs = ['overview', 'tree', 'tags', 'functions', 'clusters', 'strings', 'lineage', 'neighbors', 'intel'];
         let tab = location.hash.slice(1);
         tab = this.TAB_ALIASES[tab] || tab;
         if (!tab && location.pathname.endsWith('/strings')) tab = 'strings';

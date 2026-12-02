@@ -257,6 +257,7 @@ window.ClusterDetailView = {
                     ${tab('overview', 'Overview')}
                     ${tab('members', 'Members')}
                     ${tab('metadata', 'Metadata')}
+                    ${this.isBinary ? tab('tree', 'Tree', 'Parent and children of this cluster') : ''}
                     ${this.hasFunctionsTab() ? tab('functions', 'Functions') : ''}
                     ${this.hasStringsTab() ? tab('strings', 'Strings') : ''}
                     <div class="ui-tools" id="cluster-tools-members" hidden>
@@ -311,6 +312,7 @@ window.ClusterDetailView = {
                 <div id="cluster-tab-overview" class="cluster-tab" hidden></div>
                 <div id="cluster-tab-metadata" class="cluster-tab" hidden><div id="cluster-history" class="ui-panel" hidden></div><div id="cluster-meta-panel"></div></div>
                 <div id="cluster-tab-functions" class="cluster-tab cluster-tab-flex" hidden></div>
+                ${this.isBinary ? '<div id="cluster-tab-tree" class="cluster-tab" hidden></div>' : ''}
                 ${this.hasStringsTab() ? '<div id="cluster-tab-strings" class="cluster-tab" hidden></div>' : ''}
                     </div>
                 </div>
@@ -723,6 +725,7 @@ window.ClusterDetailView = {
         if (this.tab === 'overview') this.renderOverviewTab();
         if (this.tab === 'metadata') this.renderMetadataTab();
         if (this.tab === 'functions') this.renderFunctionsTab();
+        if (this.tab === 'tree') this.renderTreeTab();
         if (this.tab === 'strings') ClusterStrings.render(document.getElementById('cluster-tab-strings'), this);
     },
 
@@ -761,7 +764,7 @@ window.ClusterDetailView = {
         this.tab = tab;
         const body = document.getElementById('cluster-body');
         if (body) body.classList.toggle('no-pane', tab === 'functions'); // the N-way table needs the width
-        ['overview', 'members', 'metadata', 'functions', 'strings'].forEach(t => {
+        ['overview', 'members', 'metadata', 'tree', 'functions', 'strings'].forEach(t => {
             const btn = document.getElementById(`cluster-tab-btn-${t}`);
             if (!btn) return;
             btn.setAttribute('aria-selected', String(t === tab));
@@ -780,7 +783,12 @@ window.ClusterDetailView = {
         if (tab === 'overview') this.renderOverviewTab();
         if (tab === 'metadata') this.renderMetadataTab();
         if (tab === 'functions') this.renderFunctionsTab();
+        if (tab === 'tree') this.renderTreeTab();
         if (tab === 'strings') ClusterStrings.render(document.getElementById('cluster-tab-strings'), this);
+    },
+
+    renderTreeTab() {
+        ClusterNeighbors.render(document.getElementById('cluster-tab-tree'), { collection: this.collection, pool: this.params.pool, axis: this.axis, nodeType: this.nodeType, uuid: this.selectedClusterUuid });
     },
 
     /** File clusters: one card per tab, then the lanes of shared code (cluster_overview.js). Function clusters: the medoid. */

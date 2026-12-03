@@ -709,9 +709,9 @@
         }
 
         // A pick-one (.ui-seg.sm): `options` = [[value, text, tip?]]; `attr(v)` is the data attribute _onClick routes.
-        _segA(label, options, cur, tip, attr) {
+        _segA(label, options, cur, tip, attr, bare) {
             const btns = options.map(([v, text, t]) => `<button type="button" ${attr(v)} aria-pressed="${String(cur) === String(v)}"${t ? ` title="${escapeAttr(t)}"` : ''}>${escapeHtml(text)}</button>`).join('');
-            return this._fld(label, `<span class="ui-seg sm">${btns}</span>`, tip);
+            return bare ? `<span class="ui-seg sm" role="group" aria-label="${escapeAttr(label)}" title="${escapeAttr(`${label}: ${tip}`)}">${btns}</span>` : this._fld(label, `<span class="ui-seg sm">${btns}</span>`, tip);
         }
 
         // One segmented toggle; `data-set="key:value"`.
@@ -733,8 +733,8 @@
             const s = this.state, d = this.data;
             const focus = d.columns_mode === 'focus' || this._ab();
             const isNode = !!this.source.cluster_uuid;
-            const axisSeg = this._segA('Code axis', [['code', 'Code', 'Functions of the program itself'], ['library', 'Library', 'Functions recognised as library code (stdlib, statically linked)'], ['all', 'All', 'Both']], s.scope, 'Which functions the counts and rows take.', v => `data-set="scope:${v}"`);
-            const viewSeg = this.lean ? '' : this._segA('Rows', [['functions', 'Functions'], ['strings', 'Strings']], s.view, 'Functions: function groups, each with the strings its functions reference. Strings: string values shared by the files, each with the functions that use it.', v => `data-set="view:${v}"`);
+            const axisSeg = this._segA('Code axis', [['code', 'Code', 'Functions of the program itself'], ['library', 'Library', 'Functions recognised as library code (stdlib, statically linked)'], ['all', 'All', 'Both']], s.scope, 'Which functions the counts and rows take.', v => `data-set="scope:${v}"`, true);
+            const viewSeg = this.lean ? '' : this._segA('Rows', [['functions', 'Functions'], ['strings', 'Strings']], s.view, 'Functions: function groups, each with the strings its functions reference. Strings: string values shared by the files, each with the functions that use it.', v => `data-set="view:${v}"`, true);
             const advanced = `<details class="nway-adv"${this._advOpen ? ' open' : ''}><summary class="ui-section-head">Advanced</summary>${[
                 this._slider('Min edge', 'min_edge', Number(d.min_edge), 0, 1, 0.05, 'Ignore function matches below this similarity. Higher is stricter: fewer functions get grouped together.'),
                 (isNode || d.shared_cluster) && d.columns_mode === 'children' ? this._slider('Child presence', 'child_presence', s.child_presence, 0.05, 1, 0.05, "Share of a child cluster's files that must hold a function for the child to count as having it.") : '',
@@ -755,13 +755,13 @@
             const sec = (title, body) => (body ? `<section class="nway-dsec"><div class="ui-section-head">${title}</div><div class="nway-drow">${body}</div></section>` : '');
             const dock = `<dialog class="ui-dialog dock nway-mdlg" aria-label="Matching"${this._dockOpen ? ' open' : ''}>
                 <div class="ui-dialog-head"><b>Matching</b><span class="end"><button type="button" class="ui-button sm icon ghost" data-mdock="close" title="Close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button></span></div>
-                ${sec('Columns', axisSeg + viewSeg + parts.files)}${parts.byRow}
+                ${sec('Columns', parts.files)}${parts.byRow}
                 ${this._famOn() ? sec('Family filters', this._slider('Cover at least', 'cover_min', Number(s.cover_min) || 0, 0, 1, 0.05, 'Keep rows held by at least this share of the family files.') + this._slider('Leak at most', 'leak_max', s.leak_max === '' ? 1 : Number(s.leak_max), 0, 1, 0.05, 'Keep rows held by at most this share of the contrast files.')) : ''}${sec('Matching', match)}${sec('Row groups', parts.rows)}${sec('Focus', this._focusBox())}${sec('View', `${shared}${this.lean ? '' : stats + inl}`)}</dialog>`;
             const notes = this._notes(), nNotes = (notes.match(/class="ui-notice/g) || []).length;
             const notesDock = nNotes ? `<dialog class="ui-dialog dock nway-notes" aria-label="Notes"${this._notesOpen ? ' open' : ''}>
                 <div class="ui-dialog-head"><b>Notes</b><span class="end"><button type="button" class="ui-button sm icon ghost" data-ndock="close" title="Close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button></span></div>${notes}</dialog>` : '';
             const total = s.view === 'strings' && !this.lean ? (this._str ? this._str.total : null) : d.total;
-            const tools = `<div class="ui-tools">${this._presetSeg()}${this._filterBox()}${nNotes ? `<button type="button" class="ui-button sm" data-ndock="open" data-notes-btn aria-pressed="${!!this._notesOpen}">${nNotes} note${nNotes === 1 ? '' : 's'}</button>` : ''}<button type="button" class="ui-button icon" data-mdock="open" aria-pressed="${!!this._dockOpen}" title="Matching: code axis, columns, matching, row groups, focus, view" aria-label="Matching settings"><i class="fa-solid fa-sliders"></i></button>${total != null ? `<span class="ui-muted">${Number(total).toLocaleString()} rows</span>` : ''}${this.onTools ? '<span class="nway-xtools" data-xtools></span>' : ''}<span data-actions>${this._kebab()}</span></div>`;
+            const tools = `<div class="ui-tools">${axisSeg}${viewSeg}${s.view === 'strings' && !this.lean ? '' : parts.fileSeg}${this._presetSeg()}${this._filterBox()}${nNotes ? `<button type="button" class="ui-button sm" data-ndock="open" data-notes-btn aria-pressed="${!!this._notesOpen}">${nNotes} note${nNotes === 1 ? '' : 's'}</button>` : ''}<button type="button" class="ui-button icon" data-mdock="open" aria-pressed="${!!this._dockOpen}" title="Matching: code axis, columns, matching, row groups, focus, view" aria-label="Matching settings"><i class="fa-solid fa-sliders"></i></button>${total != null ? `<span class="ui-muted">${Number(total).toLocaleString()} rows</span>` : ''}${this.onTools ? '<span class="nway-xtools" data-xtools></span>' : ''}<span data-actions>${this._kebab()}</span></div>`;
             return `${this._lensBar(tools)}${this._filterRow(focus)}${dock}${notesDock}`;
         }
 
@@ -859,7 +859,7 @@
             const minLink = merge.has('call') || merge.has('name') ? this._slider('Min link', 'group_min_link', s.group_min_link === '' ? 0.3 : Number(s.group_min_link), 0, 0.9, 0.05, 'Rows only join when an edge between them scores at least this, so a shared name or caller alone is not enough. 0 joins on the name or caller alone. Edges below Min edge only exist when Min edge is above the pair floor.') : '';
             // Merge files by: None = one column per file, Cluster = child clusters (a cluster node only), Same code = twins.
             const fileOpts = [['files', 'None', 'One column per file.'], ...(this.source.cluster_uuid || d.shared_cluster ? [['children', 'Cluster', 'One column per child cluster; open a column to show its own children, down to files.']] : []), ['twins', 'Same code', "Files that hold a function in exactly the same shared rows become one column. Click a column's count to show its files; a function only some of them hold shows as a partly filled square."], ['by', 'Metadata', 'One column per value of a file field or tag namespace (collection, batch, architecture, a tag family...). Click a column to show its files.']];
-            const fileSeg = this._segA('Merge files', fileOpts.filter(o => !this.fileModes || this.fileModes.includes(o[0])), fileMode, 'How files share a column.', v => (v === 'by' ? 'data-pick-by' : `data-set="columns:${v}"`));
+            const fileSeg = this._segA('Merge files', fileOpts.filter(o => !this.fileModes || this.fileModes.includes(o[0])), fileMode, 'How files share a column.', v => (v === 'by' ? 'data-pick-by' : `data-set="columns:${v}"`), true);
             const axisOpts = (this._axes || []).map(a => [a.key, a.values ? `${a.key} (${a.values})` : a.key]);
             if (s.col_by && !axisOpts.some(([k]) => k === s.col_by)) axisOpts.push([s.col_by, s.col_by]);
             const entry = (this._axes || []).find(a => a.key === s.col_by), picked = this._pickList();
@@ -870,7 +870,8 @@
             // Column order: the usual one, or the lineage tree's (files and twins only).
             const orderSeg = !this.lean && (fileMode === 'files' || fileMode === 'twins') ? this._segA('Order', [['', 'Default', 'The usual column order.'], ['lineage', 'Lineage', 'Columns in lineage-tree order, each parent before its children, with the tree drawn over the column heads. The Deltas lens then groups rows by the column they were born in.']], s.order || '', 'How the file columns are ordered.', v => `data-set="order:${v}"`) : '';
             return {
-                files: `${fileSeg}${twinNote ? `<span class="ui-muted nway-bnote">${twinNote}</span>` : ''}${orderSeg}`,
+                fileSeg: fileSeg,
+                files: `${twinNote ? `<span class="ui-muted nway-bnote">${twinNote}</span>` : ''}${orderSeg}`,
                 byRow: by || this._byErr ? `<div class="nway-byrow ui-row">${byCtl}${valueChips}${this._byErr ? `<span class="ui-muted">${escapeHtml(this._byErr)}</span>` : ''}</div>` : '',
                 rows: `<div class="nway-gcard${active ? ' active' : ''}">
                 <div class="nway-bgrp">${lbl('Group by', 'Click order is nesting order: each group is split again by the next level. The column sort still orders the rows inside each group.')}<div class="nway-gpicks">${picks}</div>${axes}${laneDepth}${laneLink}${laneTier}${laneFold}${lv.slice(1).some(l => l === 'role' || l === 'region') ? this._slider('Split above', 'group_split_min', s.group_split_min === '' ? 10 : Number(s.group_split_min), 0, 50, 1, 'A nested Role or Region level splits only a group holding more functions than this.') : ''}${laneNames}</div>

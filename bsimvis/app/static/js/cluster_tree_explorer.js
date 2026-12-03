@@ -4,7 +4,7 @@
  * Use: ClusterTreeExplorer.render(el, { kind: 'file' | 'fn', collection, pool, axis, nodeType, uuid }).
  */
 window.ClusterTreeExplorer = (() => {
-    const UP = 2, DOWN = 2, WIDTH = 8, CAP = 8, CW = 236, GX = 96, GY = 22, GH = 44;
+    const UP = 2, DOWN = 2, WIDTH = 8, CAP = 8, CW = 236, GX = 96, GY = 22, GH = 44, FADE = 84;
     const E = s => escapeHtml(String(s ?? '')), A = s => escapeAttr(String(s ?? ''));
     const pct = x => (x.coverage !== undefined ? Number(x.coverage || 0) : Number(x.percent || 0) / 100);
     const dist = list => (list || []).map(x => [x.value ?? x.tag_id, pct(x)]).filter(x => x[0] != null).sort((a, b) => b[1] - a[1]);
@@ -32,7 +32,7 @@ window.ClusterTreeExplorer = (() => {
         const smp = (c.sample_members || [])[0] || {};
         return {
             id: String(c.cluster_id), uuid: c.cluster_uuid, name: c.cluster_name || `Cluster ${c.cluster_uuid}`,
-            src: c.name_source || (c.is_custom_name ? 'analyst' : ''), n: c.count || 0, coh: c.cohesion_score || 0, stab: c.avg_stability || 0,
+            src: c.name_source || (c.is_custom_name ? 'analyst' : ''), n: c.count || 0, coh: c.cohesion_score || 0,
             bm: (c.user_tags || []).includes('bookmark'), note: c.note_count || 0, total: c.child_total || 0, par: c.parent != null ? String(c.parent) : null,
             tags: [...tagDist(c.tag_distribution), ...tagDist(c.file_tag_distribution)].sort((a, b) => b[1] - a[1]),
             arch: dist(c.architecture_distribution), fmt: dist(c.executable_format_distribution),
@@ -187,7 +187,7 @@ window.ClusterTreeExplorer = (() => {
             });
             const pill = (x, y, html, title) => {
                 const lb = document.createElement('div');
-                lb.className = 'cte-pill mono'; lb.style.left = x + 'px'; lb.style.top = y + 'px'; lb.innerHTML = html; lb.title = title; world.appendChild(lb);
+                lb.className = 'cte-pill mono'; lb.style.left = x + 'px'; lb.style.top = y + 'px'; lb.innerHTML = html; lb.title = title; world.appendChild(lb); return lb;
             };
             c.edges.forEach(e => {
                 const a = dmap[e.from], b = dmap[e.to], pa = S.idx[e.from], pb = S.idx[e.to];
@@ -196,6 +196,17 @@ window.ClusterTreeExplorer = (() => {
                 paths += `<path d="M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}" class="cte-edge" stroke-width="${(1 + share * 9).toFixed(1)}"/>`;
                 pill(mx, (y1 + y2) / 2, `<b>${Math.round(share * 100)}%</b> <span class="${dc >= 0 ? 'up' : 'down'}">${dc >= 0 ? '▲' : '▼'}${Math.abs(Math.round(dc * 100))}</span>`,
                     `${pb.name}: ${Math.round(share * 100)}% of ${pa.name}; cohesion ${dc >= 0 ? '+' : ''}${(dc * 100).toFixed(0)} pts vs parent`);
+            });
+            // A node with clusters below the cut (no children drawn, no "more" ghost) fades out; a leaf has no stub.
+            const hasOut = new Set([...c.edges.map(e => e.from), ...c.ghosts.filter(g => g.kind === 'more').map(g => g.pid)]);
+            c.nodes.forEach(n => {
+                const t = S.idx[n.id];
+                if (!t.total || hasOut.has(n.id)) return;
+                const x = X(n.depth) + CW, y = L.pos[n.id].y + L.nh(n.id) / 2;
+                paths += `<rect x="${x}" y="${y - 1.25}" width="${FADE}" height="2.5" rx="1.25" fill="url(#cte-fade)"/>`;
+                maxX = Math.max(maxX, x + FADE);
+                const p = pill(x + FADE / 2, y - 12, `⋯${t.total.toLocaleString()}`, `${t.total.toLocaleString()} cluster${t.total > 1 ? 's' : ''} below: double-click to centre here`);
+                p.classList.add('faint'); p.onclick = () => go(n.id);
             });
             c.ghosts.forEach(g => {
                 const d = document.createElement('div'), gx = X(g.x), gy = g.y, pa = dmap[g.pid];
@@ -225,7 +236,7 @@ window.ClusterTreeExplorer = (() => {
                 t.className = 'cte-ghost'; t.style.cssText = 'left:0;top:-60px;height:40px'; t.innerHTML = '↑ more ancestors<br><small>centre on the top card</small>';
                 t.onclick = () => go(c.nodes[0].id); world.appendChild(t);
             }
-            svg.innerHTML = paths; svg.setAttribute('width', maxX + 40); svg.setAttribute('height', maxY + 40);
+            svg.innerHTML = `<defs><linearGradient id="cte-fade" x1="0" x2="1" y1="0" y2="0"><stop offset="0" class="cte-fade0"/><stop offset="1" class="cte-fade1"/></linearGradient></defs>${paths}`; svg.setAttribute('width', maxX + 40); svg.setAttribute('height', maxY + 40);
             size = [maxX, maxY];
             crumbs(c); legend(); $('.cte-back').disabled = !hist.length; apply(); inspect(); sigs(c.nodes);
         }
@@ -300,7 +311,7 @@ window.ClusterTreeExplorer = (() => {
         // Tooltip: small, own.
         function tip(e, n) {
             tipEl.innerHTML = `<b>${E(n.name)}</b>${fn ? sigHtml(n) : ''}<div class="cte-g"><span>UUID</span><b class="mono">${E(UI.shortId ? UI.shortId(n.uuid) : n.uuid)}</b>
-                <span>${fn ? 'Functions' : 'Files'}</span><b class="mono">${n.n.toLocaleString()}</b><span>Stability</span><b class="mono">${n.stab.toFixed(2)}</b>
+                <span>${fn ? 'Functions' : 'Files'}</span><b class="mono">${n.n.toLocaleString()}</b>
                 <span>Cohesion</span><b class="mono">${Math.round(n.coh * 100)}%</b>${n.first ? `<span>Seen</span><b>${E(span(n))}</b>` : ''}</div>`;
             tipEl.style.display = 'block'; moveTip(e);
         }
@@ -318,7 +329,7 @@ window.ClusterTreeExplorer = (() => {
             const sec = (t, body) => `<div class="cte-sec"><div class="ui-muted">${t}</div>${body}</div>`;
             const row = (l, v) => `<div class="cte-shift"><span>${l}</span><b class="mono">${v}</b></div>`;
             $('.cte-insp').innerHTML = `<div><div class="ui-muted">${n.id === focusId ? 'Focus' : 'Selected'} · ${fn ? 'function' : 'file'} cluster</div><h3>${n.bm ? '★ ' : ''}${E(n.name)}</h3><div class="ui-muted mono">${E(n.uuid)}</div></div>
-                <div class="cte-kv"><div><small>${fn ? 'Functions' : 'Files'}</small><b>${n.n.toLocaleString()}</b></div><div><small>Cohesion</small><b style="color:${col}">${Math.round(n.coh * 100)}%</b></div><div><small>Stability</small><b>${n.stab.toFixed(2)}</b></div></div>
+                <div class="cte-kv"><div><small>${fn ? 'Functions' : 'Files'}</small><b>${n.n.toLocaleString()}</b></div><div><small>Cohesion</small><b style="color:${col}">${Math.round(n.coh * 100)}%</b></div></div>
                 ${fn && n.rep && S.sigs[n.rep.id] ? sec('Sample signature', `<div class="cte-sig full">${FnCards.sigTokens(S.sigs[n.rep.id])}</div>`) : ''}
                 ${p ? sec(`Split from “${E(p.name)}”`, row('Share of parent', `${Math.round(n.n / (p.n || 1) * 100)}% · ${n.n}/${p.n}`)
                     + row('Cohesion vs parent', `<span class="${n.coh >= p.coh ? 'up' : 'down'}">${n.coh >= p.coh ? '+' : ''}${Math.round((n.coh - p.coh) * 100)} pts</span>`)

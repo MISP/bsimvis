@@ -620,11 +620,13 @@ body.ui-full [data-ui-full] .fa-compress { display: inline; }
 .cte-sig.full { white-space: normal; word-break: break-word; font-size: 12px; padding: 8px 10px; }
 .cte-ghost { position: absolute; width: 236px; border: 1.5px dashed var(--border); border-radius: 8px; padding: 8px 12px; color: var(--dim); cursor: pointer; font-size: 12px; }
 .cte-ghost:hover { border-color: var(--accent); color: var(--accent); }
+.cte-fade0 { stop-color: var(--dim); stop-opacity: .6; } .cte-fade1 { stop-color: var(--dim); stop-opacity: 0; }
+.cte-pill.faint { color: var(--dim); background: transparent; border-color: transparent; cursor: pointer; pointer-events: auto; } .cte-pill.faint:hover { color: var(--accent); }
 .cte-pill { position: absolute; transform: translate(-50%, -50%); background: var(--card-bg); border: 1px solid var(--border); border-radius: 999px; padding: 1px 7px; font-size: 10.5px; white-space: nowrap; }
 .cte .up { color: var(--ok); } .cte .down { color: var(--danger); }
 .cte-insp { display: flex; flex-direction: column; gap: 12px; max-height: 640px; overflow: auto; }
 .cte-insp h3 { margin: 0; font-size: 15px; }
-.cte-kv { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.cte-kv { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
 .cte-kv > div { background: var(--hover); border-radius: 6px; padding: 6px 8px; } .cte-kv small { display: block; color: var(--dim); font-size: 10px; text-transform: uppercase; } .cte-kv b { font-size: 14px; }
 .cte-sec { display: flex; flex-direction: column; gap: 5px; }
 .cte-dist { display: grid; grid-template-columns: 90px 1fr 38px; gap: 6px; align-items: center; font-size: 12px; } .cte-dist .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

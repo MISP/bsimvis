@@ -382,27 +382,36 @@ window.ClusterTreeExplorer = (() => {
             for (let c = fid; c && idx[c] && chain.length <= UP; c = idx[c].par) chain.unshift(c);
             const sub = (kids[fid] || []).sort((a, b) => b.n - a.n), hid = Math.max(0, idx[fid].total - sub.length);
             // Same look as the Hierarchy view: d3.cluster, bezier links, cohesion-coloured circles, haloed labels.
-            const W = 340, H = 260, ML = 14, MR = 120;
+            const W = 300, H = 170, ML = 12, MR = 100;
             const data = id => ({ n: idx[id], children: id === fid ? sub.map(k => ({ n: k })) : chain[chain.indexOf(id) + 1] ? [data(chain[chain.indexOf(id) + 1])] : [] });
             const root = d3.hierarchy(data(chain[0]));
-            d3.cluster().size([H - 30, W - ML - MR])(root);
+            d3.cluster().size([H - 40, W - ML - MR])(root);
             const lab = n => (n.name.length > 20 ? n.name.slice(0, 19) + '…' : n.name);
             const svg = d3.create('svg').attr('class', 'cte-msvg').attr('viewBox', `0 0 ${W} ${H}`);
-            const g = svg.append('g').attr('transform', `translate(${ML},15)`);
+            const g = svg.append('g').attr('transform', `translate(${ML},20)`);
             g.selectAll('path').data(root.links()).join('path').attr('fill', 'none').attr('stroke', 'var(--border)').attr('stroke-width', 1.5)
                 .attr('d', d3.linkHorizontal().x(d => d.y).y(d => d.x));
             const nd = g.selectAll('g').data(root.descendants()).join('g').attr('class', d => 'cte-mn' + (d.data.n.id === fid ? ' cur' : '')).attr('transform', d => `translate(${d.y},${d.x})`).attr('data-u', d => d.data.n.uuid);
-            nd.append('circle').attr('r', 8).attr('stroke', d => scale(d.data.n.coh)).attr('fill', d => scale(d.data.n.coh)).attr('stroke-width', 2);
+            nd.append('circle').attr('r', 7).attr('stroke', d => scale(d.data.n.coh)).attr('fill', d => scale(d.data.n.coh)).attr('stroke-width', 2);
             nd.append('title').text(d => `${d.data.n.name} · ${d.data.n.n.toLocaleString()} ${ad.noun}`);
             nd.append('text').attr('dy', '.35em').attr('x', d => (d.children ? 0 : 13)).attr('y', d => (d.children ? -14 : 0)).attr('text-anchor', d => (d.children ? 'middle' : 'start'))
                 .attr('class', 'cte-mtxt').text(d => lab(d.data.n)).clone(true).lower().attr('class', 'cte-mhalo');
             el.innerHTML = '';
             el.appendChild(svg.node());
             if (hid) el.insertAdjacentHTML('beforeend', `<div class="ui-muted cte-mmore">+${hid} more children</div>`);
-            el.onclick = e => {
-                const a = e.target.closest('.cte-mn');
-                if (a && a.dataset.u !== o.uuid) Nav.openPath(Nav.buildUIUrl(o.collection, ad.path().concat([a.dataset.u])) + (fn || !o.axis || o.axis === 'overall' ? '' : `?axis=${encodeURIComponent(o.axis)}`), e, { title: 'Cluster', type: 'cluster' });
-            };
+            // Hover a node: grow it and show its figures. Click anywhere: o.onOpen (the Tree tab).
+            const tipEl = document.createElement('div');
+            tipEl.className = 'cte-tip';
+            el.appendChild(tipEl);
+            nd.on('mouseover', function (e, d) {
+                const n = d.data.n;
+                d3.select(this).select('circle').attr('r', 10);
+                tipEl.innerHTML = `<b>${E(n.name)}</b><div class="cte-g"><span>${fn ? 'Functions' : 'Files'}</span><b class="mono">${n.n.toLocaleString()}</b><span>Cohesion</span><b class="mono">${Math.round(n.coh * 100)}%</b>${n.first ? `<span>Seen</span><b>${E(span(n))}</b>` : ''}</div>`;
+                tipEl.style.display = 'block';
+            }).on('mousemove', e => { tipEl.style.left = Math.min(innerWidth - 280, e.clientX + 14) + 'px'; tipEl.style.top = Math.min(innerHeight - 140, e.clientY + 14) + 'px'; })
+                .on('mouseout', function () { d3.select(this).select('circle').attr('r', 7); tipEl.style.display = 'none'; });
+            svg.style('cursor', 'pointer').attr('role', 'button').attr('aria-label', 'Open the Tree tab');
+            el.onclick = () => o.onOpen && o.onOpen();
         } catch (e) { el.innerHTML = `<div class="ui-muted">${E(e.message)}</div>`; }
     }
 

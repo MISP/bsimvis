@@ -593,9 +593,10 @@ body.ui-full [data-ui-full] .fa-compress { display: inline; }
 .cte-crumbs { display: flex; gap: 6px; align-items: center; flex: 1 1 260px; min-width: 0; overflow: hidden; white-space: nowrap; color: var(--dim); }
 .cte-crumbs b { color: var(--text); overflow: hidden; text-overflow: ellipsis; }
 .cte-crumbs a { cursor: pointer; color: var(--dim); } .cte-crumbs a:hover { color: var(--accent); }
+.cte-mcard { width: 380px; max-width: 100%; align-self: flex-start; }
 .cte-msvg { width: 100%; display: block; }
-.cte-mn circle { cursor: pointer; } .cte-mn:hover circle { stroke: var(--text); }
-.cte-mn.cur circle { stroke: var(--accent); stroke-width: 3; cursor: default; }
+.cte-mn circle { transition: r .12s; } .cte-mn:hover circle { stroke: var(--text); }
+.cte-mn.cur circle { stroke: var(--accent); stroke-width: 3; }
 .cte-mtxt { fill: var(--text); font-size: 11px; pointer-events: none; }
 .cte-mhalo { fill: none; stroke: var(--card-bg); stroke-width: 3; font-size: 11px; pointer-events: none; }
 .cte-mmore { font-size: 0.75rem; text-align: right; }

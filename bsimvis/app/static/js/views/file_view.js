@@ -176,7 +176,7 @@ window.FileView = {
                 <div id="file-panel-strings" class="file-view-panel" style="display: none;">
                     <div class="ui-tablebox" style="overflow-x: auto; max-height: calc(100vh - 220px); overflow-y: auto;">
                         <table id="file-str-table" class="ui-table compact">
-                            <thead><tr><th>Address</th><th>Value</th><th>Encoding</th><th>Section</th><th>Len</th><th>Refs</th><th>Tags</th></tr></thead>
+                            <thead><tr><th>Address</th><th>Value</th><th>Kind</th><th>Encoding</th><th>Section</th><th>Len</th><th>Refs</th><th>Tags</th></tr></thead>
                             <tbody id="file-str-body"></tbody>
                         </table>
                     </div>
@@ -1833,12 +1833,12 @@ window.FileView = {
             this.stringsLoaded = true;
             body.innerHTML = data.strings.length
                 ? TableRenderers.renderFileStrings(data.strings, { collection, md5 })
-                : '<tr><td colspan="7" class="ui-empty">No strings.</td></tr>';
+                : '<tr><td colspan="8" class="ui-empty">No strings.</td></tr>';
             note.textContent = data.total > data.strings.length ? `Showing ${data.strings.length} of ${data.total}. Use the search box to narrow.` : '';
             this.setCount('strings', `${data.strings.length.toLocaleString()} of ${Number(data.total ?? data.strings.length).toLocaleString()}`);
             if (window.TableSelection) new window.TableSelection('file-str-table');
         } catch (err) {
-            body.innerHTML = `<tr><td colspan="7" class="ui-empty">${escapeHtml(err.message)}</td></tr>`;
+            body.innerHTML = `<tr><td colspan="8" class="ui-empty">${escapeHtml(err.message)}</td></tr>`;
         }
     },
 

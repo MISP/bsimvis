@@ -528,12 +528,13 @@ const routes = {
         title: 'Strings',
         api: '/api/strings/search',
         headers: [
-            { label: 'Value', width: '40%', sort: 'value' },
-            { label: 'Encoding', width: '9%', sort: 'encoding' },
-            { label: 'Len', width: '6%', sort: 'length' },
-            { label: 'Files', width: '7%', sort: 'files' },
-            { label: 'Funcs', width: '7%', sort: 'functions' },
-            { label: 'Tags', width: '31%' }
+            { label: 'Value', width: '34%', sort: 'value' },
+            { label: 'Kind', width: '9%', sort: 'kind' },
+            { label: 'Encoding', width: '8%', sort: 'encoding' },
+            { label: 'Len', width: '5%', sort: 'length' },
+            { label: 'Files', width: '6%', sort: 'files' },
+            { label: 'Funcs', width: '6%', sort: 'functions' },
+            { label: 'Tags', width: '26%' }
         ],
         renderer: renderStrings
     },
@@ -542,7 +543,8 @@ const routes = {
         api: '/api/strings/file',
         headers: [
             { label: 'Address', width: '9%', sort: 'addr' },
-            { label: 'Value', width: '36%', sort: 'value' },
+            { label: 'Value', width: '30%', sort: 'value' },
+            { label: 'Kind', width: '8%', sort: 'kind' },
             { label: 'Encoding', width: '8%', sort: 'encoding' },
             { label: 'Section', width: '9%', sort: 'section' },
             { label: 'Len', width: '5%', sort: 'length' },
@@ -2054,9 +2056,10 @@ ${showExtraFileCols() ? `                        <th><input type="text" id="flt-
                 const secF = f('flt-str-section', 'section', 'Section...');
                 const lenF = f('flt-str-minlen', 'min_length', 'Min...', 'number');
                 const tagF = f('flt-str-tag', 'tag', 'Tag...');
+                const kindF = f('flt-str-kind', 'kind', 'ip, url...');
                 headHtml += `<tr class="filter-row">${path === 'strings'
-                    ? `<th></th>${secF}${lenF}<th></th><th></th>${tagF}`
-                    : `<th></th><th></th><th></th>${secF}${lenF}<th></th>${tagF}`}</tr>`;
+                    ? `<th></th>${kindF}${secF}${lenF}<th></th><th></th>${tagF}`
+                    : `<th></th><th></th>${kindF}<th></th>${secF}${lenF}<th></th>${tagF}`}</tr>`;
                 thead.innerHTML = headHtml;
             } else if (path === 'clusters') {
                 if (dataTable) dataTable.style.tableLayout = 'fixed';
@@ -2219,7 +2222,7 @@ ${showExtraFileCols() ? `                        <th><input type="text" id="flt-
             const md5Val = p.get('md5') || p.get('file_md5');
             const md5El = document.getElementById('flt-func-md5'); if (md5El) md5El.value = md5Val || '';
         } else if (path === 'strings' || path === 'file-strings') {
-            syncInput('flt-str-section', 'section'); syncInput('flt-str-minlen', 'min_length'); syncInput('flt-str-tag', 'tag');
+            syncInput('flt-str-section', 'section'); syncInput('flt-str-minlen', 'min_length'); syncInput('flt-str-tag', 'tag'); syncInput('flt-str-kind', 'kind');
         } else if (path === 'features-global') {
             syncInput('flt-feat-hash', 'hash'); syncInput('flt-feat-type', 'type'); syncInput('flt-feat-op', 'op');
             syncInput('flt-feat-min-tf', 'min_tf_score'); syncInput('flt-feat-max-tf', 'max_tf_score'); syncInput('flt-feat-min-freq', 'min_frequency'); syncInput('flt-feat-max-freq', 'max_frequency');
@@ -2776,7 +2779,7 @@ function applyStringsSearch() {
     const kinds = [];
     const q = (SearchPalette.listValue() || '').replace(/(?:^|\s)kind:(\S+)/gi, (_, k) => (kinds.push(k), ' '));
     set('q', q);
-    if (kinds.length) set('kind', kinds.join(','));
+    set('kind', [document.getElementById('flt-str-kind')?.value, ...kinds].filter(Boolean).join(','));
     set('section', document.getElementById('flt-str-section')?.value);
     set('min_length', document.getElementById('flt-str-minlen')?.value);
     set('tag', document.getElementById('flt-str-tag')?.value);

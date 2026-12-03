@@ -208,8 +208,8 @@ window.FunctionView = {
                         <div class="card" style="background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; padding: 20px; display: flex; flex-direction: column; gap: 15px;">
                             <div style="overflow-x: auto; max-height: 600px; overflow-y: auto;">
                                 <table id="fn-str-table">
-                                    <thead><tr><th>Address</th><th>Value</th><th>Encoding</th><th>Section</th><th>Len</th><th>Tags</th></tr></thead>
-                                    <tbody id="fn-str-body"><tr><td colspan="6" style="text-align: center; color: var(--dim); padding: 20px;">Loading strings...</td></tr></tbody>
+                                    <thead><tr><th>Address</th><th>Value</th><th>Kind</th><th>Encoding</th><th>Section</th><th>Len</th><th>Tags</th></tr></thead>
+                                    <tbody id="fn-str-body"><tr><td colspan="7" style="text-align: center; color: var(--dim); padding: 20px;">Loading strings...</td></tr></tbody>
                                 </table>
                             </div>
                         </div>
@@ -833,10 +833,10 @@ window.FunctionView = {
             this.fillStringsCount(data.strings.length);
             body.innerHTML = data.strings.length
                 ? TableRenderers.renderFileStrings(data.strings, { collection: this.params.collection, md5, noRefs: true })
-                : '<tr><td colspan="6" style="text-align: center; color: var(--dim); padding: 20px;">No strings referenced by this function.</td></tr>';
+                : '<tr><td colspan="7" style="text-align: center; color: var(--dim); padding: 20px;">No strings referenced by this function.</td></tr>';
             if (window.TableSelection) new window.TableSelection('fn-str-table');
         } catch (err) {
-            body.innerHTML = `<tr><td colspan="6" style="text-align: center; color:#f92672; padding: 20px;">${escapeHtml(err.message)}</td></tr>`;
+            body.innerHTML = `<tr><td colspan="7" style="text-align: center; color:#f92672; padding: 20px;">${escapeHtml(err.message)}</td></tr>`;
         }
     },
 

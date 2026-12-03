@@ -547,11 +547,14 @@ window.TableRenderers = {
         }).join('');
     },
 
-    // `kinds` (ip, url, path, ...) show as chips under the value, first = its shape.
-    stringValueCell: function(value, kinds) {
+    stringValueCell: function(value) {
         const shown = value.length > 300 ? value.slice(0, 300) + '…' : value;
-        const chips = (kinds || []).map(k => `<span class="ui-chip" title="Kind of string; filter with kind=${escapeAttr(k)}">${escapeHtml(k)}</span>`).join(' ');
-        return `<span class="mono" style="color:var(--accent); white-space:pre-wrap; word-break:break-all;" title="${escapeAttr(value.slice(0, 500))}">${escapeHtml(shown)}</span>${chips ? `<div>${chips}</div>` : ''}`;
+        return `<span class="mono" style="color:var(--accent); white-space:pre-wrap; word-break:break-all;" title="${escapeAttr(value.slice(0, 500))}">${escapeHtml(shown)}</span>`;
+    },
+
+    // Kinds (ip, url, path, ...) as chips, the string's shape first.
+    stringKindCell: function(kinds) {
+        return `<td class="sim-cell">${(kinds || []).map(k => `<span class="ui-chip" title="filter: kind=${escapeAttr(k)}">${escapeHtml(k)}</span>`).join(' ')}</td>`;
     },
 
     stringFilterQuery: function(value) {
@@ -573,7 +576,8 @@ window.TableRenderers = {
             <tr class="sim-row" style="font-size: 0.75rem;" data-id="${escapeAttr(s.id)}"
                 data-entity-data='${escapeAttr(JSON.stringify(data))}'
                 oncontextmenu="EntityRenderer.handleContextMenu(event, 'string', this)">
-                <td class="sim-cell" style="max-width:520px;">${TableRenderers.stringValueCell(s.value, s.kinds)}</td>
+                <td class="sim-cell" style="max-width:520px;">${TableRenderers.stringValueCell(s.value)}</td>
+                ${TableRenderers.stringKindCell(s.kinds)}
                 <td class="sim-cell">${(s.encodings || []).map(e => `<span class="badge">${escapeHtml(e)}</span>`).join(' ')}</td>
                 <td class="sim-cell mono">${escapeHtml(s.length)}</td>
                 <td class="sim-cell" style="text-align:center;">${count(s.files, flUrl, 'Files containing this string')}</td>
@@ -601,7 +605,8 @@ window.TableRenderers = {
                 data-entity-data='${escapeAttr(JSON.stringify(data))}'
                 oncontextmenu="EntityRenderer.handleContextMenu(event, 'string', this)">
                 <td class="sim-cell"><span class="mono" style="color:var(--accent);">${escapeHtml(s.addr)}</span></td>
-                <td class="sim-cell" style="max-width:520px;">${TableRenderers.stringValueCell(s.value, s.kinds)}</td>
+                <td class="sim-cell" style="max-width:520px;">${TableRenderers.stringValueCell(s.value)}</td>
+                ${TableRenderers.stringKindCell(s.kinds)}
                 <td class="sim-cell"><span class="badge">${escapeHtml(s.encoding)}</span></td>
                 <td class="sim-cell dim">${escapeHtml(s.section || '')}</td>
                 <td class="sim-cell mono">${escapeHtml(s.length)}</td>

@@ -62,6 +62,7 @@ Written once per analysis (new analyses only; there is no backfill), on the orig
 | `{coll}:idx:func:strings:{lowercased value[:128]}` | **Set** | Function IDs, searched by `strings=` on function search. Registry: `{coll}:reg:func:strings`. |
 | `{coll}:idx:file:strings:{lowercased value[:128]}` | **Set** | File IDs, searched by `strings=` on file search. Registry: `{coll}:reg:file:strings`. |
 | `{coll}:idx:string:meta` | **Hash** | id -> JSON `{value, length, encodings, sections, tags, rules}` for the collection-wide listing. The sets only grow while any file still holds the string. |
+| `{coll}:idx:string:kind:{kind}` | **Set** | String ids of one kind (`ip`, `url`, `path`, `domain`, `cmd`, ...). A string holds several (its shape, then an address / URL / path found inside it). Registry: `{coll}:reg:string:kind`. The meta doc also carries `kinds` and `kv` (`KIND_VERSION`). Filled at index time; `BACKFILL_STRING_KIND` fills older data. |
 | `{coll}:idx:string:file_count` / `{coll}:idx:string:func_count` | **Hash** | id -> number of files / functions referencing the string (`HINCRBY` on index and removal). A string whose last file goes is dropped from all three hashes. |
 
 Removing a file (`maintenance/remove`) and deleting a collection clear all of these; clearing features or similarities does not (strings are analysis output, like `vec:meta`).

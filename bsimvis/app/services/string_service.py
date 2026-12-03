@@ -11,6 +11,14 @@ Layout (all under the origin collection; a pool reads its members' keys):
     {coll}:idx:func:strings:{lower value}  Set   func ids  (func search `strings=`)
     {coll}:idx:file:strings:{lower value}  Set   file ids  (file search `strings=`)
     {coll}:reg:func:strings / reg:file:strings
+    {coll}:idx:string:kind:{kind}          Set   string ids of that kind (ip, url, path, ...)
+    {coll}:reg:string:kind                 Set   the kinds present
+
+A string has several kinds (`string_kinds.kinds_of`: its shape first, then an
+address / URL / path found inside it), also stored as `kind` / `kinds` on the
+record and the `idx:string:meta` doc. `string_kind=` on function and file search
+unions the value / file sets of the ids in a kind set. A `kind:x` tag is read as
+an extra kind but does not feed the index yet.
 
 `id` is sha1(value)[:16]: the same literal gets the same id in every file, which
 is what makes the cross-file pivot a single set lookup. The record key is the
@@ -26,6 +34,7 @@ import hashlib
 import json
 
 from bsimvis.app.services.index_service import get_pool_id
+from bsimvis.app.services.string_kinds import KIND_VERSION, kinds_of
 
 MAX_VALUE_LEN = 1024  # stored value is cut here; `length` keeps the real size
 MAX_BUCKET_LEN = 128  # search-bucket key is the lowered value cut to this
@@ -61,6 +70,63 @@ def _origins(r, collection):
     )
 
 
+def rec_kinds(rec):
+    """Kinds of a record or meta doc: the stored derived ones (classified on the
+    fly for a doc older than the backfill) plus analyst `kind:x` tags."""
+    kinds = rec["kinds"] if "kinds" in rec else kinds_of(rec["value"])
+    extra = [
+        t[5:]
+        for t in (rec.get("tags") or []) + (rec.get("user_tags") or [])
+        if t.startswith("kind:") and t[5:]
+    ]
+    return list(dict.fromkeys(list(kinds) + extra))
+
+
+def _want(kind):
+    """`kind=ip,path` -> {"ip", "path"}; None when no kind filter."""
+    return {k for k in (kind or "").split(",") if k} or None
+
+
+def _kind_match(kinds, want):
+    return bool(set(kinds or ["none"]) & want)
+
+
+def kind_sids(r, collection, kind):
+    """String ids holding any of the comma list `kind` (see the kind sets)."""
+    want = _want(kind) or set()
+    return {
+        _txt(sid)
+        for coll in _origins(r, collection)
+        for k in want
+        for sid in r.smembers(f"{coll}:idx:string:kind:{k}")
+    }
+
+
+def backfill_kinds(r, coll, cursor=0, count=2000):
+    """Classify the meta docs older than KIND_VERSION and fill the kind sets.
+    One HSCAN page per call: (next_cursor, updated). Idempotent."""
+    meta_key = f"{coll}:idx:string:meta"
+    cursor, chunk = r.hscan(meta_key, cursor, count=count)
+    pipe = r.pipeline(transaction=False)
+    n = 0
+    for sid, raw in chunk.items():
+        sid, doc = _txt(sid), _loads(raw)
+        if not doc:
+            continue
+        if doc.get("kv") != KIND_VERSION:
+            old = doc.get("kinds") or []
+            doc["kinds"], doc["kv"] = kinds_of(doc["value"]), KIND_VERSION
+            for k in set(old) - set(doc["kinds"]):
+                pipe.srem(f"{coll}:idx:string:kind:{k}", sid)
+            pipe.hset(meta_key, sid, json.dumps(doc))
+            n += 1
+        for k in doc["kinds"]:
+            pipe.sadd(f"{coll}:idx:string:kind:{k}", sid)
+            pipe.sadd(f"{coll}:reg:string:kind", k)
+    pipe.execute()
+    return int(cursor), n
+
+
 def _loads(raw):
     try:
         return json.loads(raw)
@@ -70,8 +136,11 @@ def _loads(raw):
 
 def make_record(value, addr, encoding, section, tags=None, rules=None, funcs=None):
     """Build one record from a raw extracted string."""
+    kinds = kinds_of(value)
     return {
         "id": string_id(value),
+        "kind": kinds[0] if kinds else None,
+        "kinds": kinds,
         "value": value[:MAX_VALUE_LEN],
         "encoding": encoding,
         "addr": addr,
@@ -124,7 +193,12 @@ def _aggregate(strings):
     for rec in strings:
         g = groups.setdefault(
             rec["id"],
-            {"value": rec["value"], "length": rec["length"], "funcs": set()}
+            {
+                "value": rec["value"],
+                "length": rec["length"],
+                "kinds": rec_kinds(rec),
+                "funcs": set(),
+            }
             | {k: set() for k in ("encodings", "sections", "tags", "rules")},
         )
         g["encodings"].add(rec["encoding"])
@@ -149,10 +223,18 @@ def _bump_aggregate(r, coll, strings, sign):
         old = r.hmget(meta_key, ids)
         for sid, raw in zip(ids, old):
             g, prev = groups[sid], _loads(raw) or {}
-            doc = {"value": g["value"], "length": g["length"]}
+            doc = {
+                "value": g["value"],
+                "length": g["length"],
+                "kinds": g["kinds"],
+                "kv": KIND_VERSION,
+            }
             for k in ("encodings", "sections", "tags", "rules"):
                 doc[k] = sorted(g[k] | set(prev.get(k) or []))
             pipe.hset(meta_key, sid, json.dumps(doc))
+            for k in g["kinds"]:
+                pipe.sadd(f"{coll}:idx:string:kind:{k}", sid)
+                pipe.sadd(f"{coll}:reg:string:kind", k)
             pipe.hincrby(f"{coll}:idx:string:file_count", sid, 1)
             pipe.hincrby(f"{coll}:idx:string:func_count", sid, len(g["funcs"]))
         pipe.execute()
@@ -163,6 +245,12 @@ def _bump_aggregate(r, coll, strings, sign):
     left = pipe.execute()[0::2]
     dead = [sid for sid, n in zip(ids, left) if n <= 0]
     if dead:
+        for sid, raw in zip(dead, r.hmget(meta_key, dead)):
+            for k in (_loads(raw) or {}).get("kinds") or []:
+                r.srem(f"{coll}:idx:string:kind:{k}", sid)
+        for k in r.smembers(f"{coll}:reg:string:kind"):
+            if not r.exists(f"{coll}:idx:string:kind:{_txt(k)}"):
+                r.srem(f"{coll}:reg:string:kind", k)
         r.hdel(meta_key, *dead)
         r.hdel(f"{coll}:idx:string:file_count", *dead)
         r.hdel(f"{coll}:idx:string:func_count", *dead)
@@ -257,6 +345,8 @@ def function_strings(r, collection, md5, addr):
             rec = _loads(raw)
             if rec:
                 rec.pop("funcs", None)
+                rec["kinds"] = rec_kinds(rec)
+                rec["kind"] = rec["kinds"][0] if rec["kinds"] else None
                 out.append(rec)
         break
     return out
@@ -304,6 +394,7 @@ SORTS = {
     "refs": lambda s: len(s.get("funcs") or []),
     "encoding": lambda s: s["encoding"],
     "section": lambda s: s.get("section") or "",
+    "kind": lambda s: (s.get("kinds") or [""])[0],
 }
 
 
@@ -332,6 +423,7 @@ def page_strings(
     encoding=None,
     section=None,
     tag=None,
+    kind=None,
     yara=None,
     referenced=None,
     min_length=0,
@@ -347,8 +439,11 @@ def page_strings(
     `referenced` keeps only strings some function references."""
     needle = (q or "").lower()
     tag = (tag or "").lower()
+    want = _want(kind)
 
     def keep(s):
+        if want is not None and not _kind_match(rec_kinds(s), want):
+            return False
         if needle:
             hay = s["value"].lower()
             if "*" in needle:
@@ -371,6 +466,9 @@ def page_strings(
         return s["length"] >= min_length
 
     rows = [s for s in rows if keep(s)]
+    for s in rows:
+        s["kinds"] = rec_kinds(s)
+        s["kind"] = s["kinds"][0] if s["kinds"] else None
     rows.sort(key=SORTS.get(sort_by, SORTS["addr"]), reverse=sort_order == "desc")
     total = len(rows)
     page = rows[offset : offset + limit] if limit else rows[offset:]
@@ -383,6 +481,7 @@ AGG_SORTS = {
     "files": lambda s: s["files"],
     "functions": lambda s: s["functions"],
     "encoding": lambda s: ",".join(s["encodings"]),
+    "kind": lambda s: (s["kinds"] or [""])[0],
 }
 
 
@@ -393,6 +492,7 @@ def list_strings(
     encoding=None,
     section=None,
     tag=None,
+    kind=None,
     yara=None,
     referenced=None,
     min_length=0,
@@ -419,6 +519,7 @@ def list_strings(
             row = rows.setdefault(
                 sid,
                 {"id": sid, "value": doc["value"], "length": doc["length"]}
+                | {"kinds": rec_kinds(doc)}
                 | {k: set() for k in ("encodings", "sections", "tags", "rules")}
                 | {"files": 0, "functions": 0},
             )
@@ -428,8 +529,11 @@ def list_strings(
             row["functions"] += int(funcs.get(sid) or funcs.get(sid.encode()) or 0)
 
     needle, tag = (q or "").lower(), (tag or "").lower()
+    want = _want(kind)
 
-    def keep(s):
+    def keep(s, by_kind=True):
+        if by_kind and want is not None and not _kind_match(s["kinds"], want):
+            return False
         if needle:
             hay = s["value"].lower()
             if "*" in needle:
@@ -450,6 +554,12 @@ def list_strings(
         return s["length"] >= min_length
 
     out = [s for s in rows.values() if keep(s)]
+    # chip counts ignore the kind filter itself, so every chip stays pickable
+    counts = {}
+    for s in rows.values():
+        if keep(s, by_kind=False):
+            for k in s["kinds"] or ["none"]:
+                counts[k] = counts.get(k, 0) + 1
     out.sort(
         key=lambda s: (AGG_SORTS.get(sort_by, AGG_SORTS["files"])(s), s["value"]),
         reverse=sort_order == "desc",
@@ -458,4 +568,10 @@ def list_strings(
     for s in page:
         for k in ("encodings", "sections", "tags", "rules"):
             s[k] = sorted(s[k])
-    return {"total": len(out), "offset": offset, "limit": limit, "items": page}
+    return {
+        "total": len(out),
+        "offset": offset,
+        "limit": limit,
+        "items": page,
+        "kinds": counts,
+    }

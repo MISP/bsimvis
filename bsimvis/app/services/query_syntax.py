@@ -282,6 +282,7 @@ Q_ALIASES = {
         "md5": "md5",
         "cluster": "bin_cluster_name",
         "string": "strings",
+        "kind": "string_kind",
     },
     "func": {
         "tag": "tag",
@@ -289,6 +290,7 @@ Q_ALIASES = {
         "md5": "md5",
         "cluster": "cluster_name",
         "string": "strings",
+        "kind": "string_kind",
     },
 }
 

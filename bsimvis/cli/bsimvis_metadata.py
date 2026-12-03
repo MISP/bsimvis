@@ -88,6 +88,18 @@ def run_backfill_timeline(host, port, args):
         sys.exit(1)
 
 
+def run_backfill_string_kind(host, port, args):
+    """Enqueues the string kind backfill (ip / url / path ... on stored strings)."""
+    api_url = f"http://{host}:{port}/api/strings/kind/backfill"
+    try:
+        resp = requests.post(api_url, json={"collection": args.collection})
+        resp.raise_for_status()
+        print(f"[+] String kind backfill enqueued. Job ID: {resp.json().get('job_id')}")
+    except Exception as e:
+        print(f"[!] Failed to enqueue string kind backfill: {e}")
+        sys.exit(1)
+
+
 def run_backfill_sha256(host, port, args):
     """Enqueues the sha256 field backfill."""
     api_url = f"http://{host}:{port}/api/file/metadata/backfill_sha256"
@@ -110,6 +122,8 @@ def run_metadata(host, port, args):
         return run_backfill_tags(host, port, args)
     if args.action == "backfill-timeline":
         return run_backfill_timeline(host, port, args)
+    if args.action == "backfill-string-kind":
+        return run_backfill_string_kind(host, port, args)
     if args.action == "backfill-sha256":
         return run_backfill_sha256(host, port, args)
 

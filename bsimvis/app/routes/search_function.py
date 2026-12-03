@@ -607,6 +607,31 @@ def search_functions():
                 }
             )
 
+        # Strings of a kind (ip, path, ...): functions referencing any of them.
+        string_kind = request.args.get("string_kind")
+        if string_kind:
+            from bsimvis.app.services.string_service import kind_sids
+
+            keys = [
+                f"{col}:idx:string:value:{sid}"
+                for sid in kind_sids(r, col, string_kind)
+            ]
+            pipe = r.pipeline(transaction=False)
+            for k in keys:
+                pipe.scard(k)
+            n = sum(pipe.execute())
+            if not n:
+                return {"total": 0, "functions": [], "offset": offset, "limit": limit}
+            groups_raw.append(
+                {
+                    "type": "metadata",
+                    "field": f"string_kind:{string_kind}",
+                    "sub_groups": [{"level": "func", "keys": keys}],
+                    "weight": n,
+                    "exclude": False,
+                }
+            )
+
         # Exclusions — config-driven
         exclude_configs = [
             (ex_tag_filters, "ex_tag", _paths("tags") + _paths("user_tags")),

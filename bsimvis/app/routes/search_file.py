@@ -177,6 +177,7 @@ def filters_from_args():
         ("strings", "strings"),
         # Exact string (its id, not a bucket text) and function cluster scope.
         ("string_id", "string_id"),
+        ("string_kind", "string_kind"),
         ("func_cluster_uuid", "func_cluster_uuid"),
     ]:
         val = request.args.get(arg)
@@ -642,6 +643,17 @@ def query_files_advanced(r, collection, filters):
             candidates &= {
                 d.decode() if isinstance(d, bytes) else str(d)
                 for d in r.smembers(f"{collection}:idx:string:file:{val}")
+            }
+        elif field == "string_kind":
+            from bsimvis.app.services.string_service import kind_sids
+
+            pipe = r.pipeline(transaction=False)
+            for sid in kind_sids(r, collection, val):
+                pipe.smembers(f"{collection}:idx:string:file:{sid}")
+            candidates &= {
+                d.decode() if isinstance(d, bytes) else str(d)
+                for ids in pipe.execute()
+                for d in ids
             }
         elif field == "func_cluster_uuid":
             # files holding a member function of that function cluster

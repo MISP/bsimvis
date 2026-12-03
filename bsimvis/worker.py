@@ -1218,6 +1218,25 @@ class Worker:
                 self.job_service.enqueue_job(next_job_id, is_continuation=True)
             return True
 
+        elif jtype == JobType.BACKFILL_STRING_KIND.value:
+            from bsimvis.app.services.string_service import backfill_kinds
+
+            cursor = int(payload.get("cursor") or 0)
+            next_cursor, n = backfill_kinds(self.r_data, collection, cursor)
+            done = int(payload.get("done") or 0) + n
+            if job_id:
+                self.job_service.update_progress(
+                    job_id, 100 if not next_cursor else 50, f"String kinds: {done}"
+                )
+            if next_cursor:
+                next_job_id = self.job_service.create_job(
+                    JobType.BACKFILL_STRING_KIND,
+                    {"collection": collection, "cursor": next_cursor, "done": done},
+                    enqueue=False,
+                )
+                self.job_service.enqueue_job(next_job_id, is_continuation=True)
+            return True
+
         elif jtype == JobType.YARA_RULE_RUN.value:
             from bsimvis.app.services.yara_edit_service import run_chunk
 

@@ -5324,6 +5324,81 @@ def test_strings():
     )
     check("encoding filter excludes non-matching", (both or {}).get("total") == 0)
 
+    # String kinds: the facet counts, the kind filter and string_kind on the
+    # function / file search agree. The fixture may hold no IP, so the kinds
+    # under test are whatever it has.
+    kall = test_endpoint(
+        "GET",
+        "/api/strings/search",
+        params={"collection": COLLECTION, "limit": 5000},
+        label="aggregated search: kind facets",
+    )
+    facets = (kall or {}).get("kinds") or {}
+    check(
+        "every string is counted under a kind or none",
+        isinstance(facets, dict)
+        and all(
+            any(k in (x.get("kinds") or ["none"]) for k in facets)
+            for x in (kall or {}).get("items", [])
+        ),
+        str(facets),
+    )
+    for kind, n in list(facets.items())[:3]:
+        byk = test_endpoint(
+            "GET",
+            "/api/strings/search",
+            params={"collection": COLLECTION, "kind": kind, "limit": 1},
+            label=f"aggregated search: kind={kind}",
+        )
+        check(
+            f"kind={kind} total matches its facet count",
+            (byk or {}).get("total") == n,
+            str(byk)[:200],
+        )
+        if kind == "none":
+            continue
+        test_endpoint(
+            "POST",
+            "/api/strings/kind/backfill",
+            data={"collection": COLLECTION},
+            label="POST /api/strings/kind/backfill",
+        )
+        time.sleep(3)  # the worker fills the kind sets; the search reads them
+        fk = test_endpoint(
+            "GET",
+            "/api/function/search",
+            params={"collection": COLLECTION, "string_kind": kind, "limit": 1},
+            label=f"function search string_kind={kind}",
+        )
+        refd = test_endpoint(
+            "GET",
+            "/api/strings/search",
+            params={
+                "collection": COLLECTION,
+                "kind": kind,
+                "referenced": "true",
+                "limit": 1,
+            },
+            label=f"referenced strings of kind={kind}",
+        )
+        check(
+            f"function search string_kind={kind} agrees with referenced strings",
+            ((fk or {}).get("total", 0) >= 1) == ((refd or {}).get("total", 0) >= 1),
+            f"{str(fk)[:120]} / {str(refd)[:120]}",
+        )
+        flk = test_endpoint(
+            "GET",
+            "/api/file/search",
+            params={"collection": COLLECTION, "string_kind": kind},
+            label=f"file search string_kind={kind}",
+        )
+        check(
+            f"file search string_kind={kind} finds a file",
+            (flk or {}).get("total", len((flk or {}).get("files", []))) >= 1,
+            str(flk)[:200],
+        )
+        break
+
     # Cluster strings: the fixture forms no clusters, so only the answers a
     # request can get without one (the aggregate itself is a service self-check).
     for params, status, label in (

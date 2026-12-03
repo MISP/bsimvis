@@ -51,6 +51,7 @@ def get_file_strings():
         encoding=request.args.get("encoding"),
         section=request.args.get("section"),
         tag=request.args.get("tag"),
+        kind=request.args.get("kind"),
         yara=_flag("yara"),
         referenced=_flag("referenced"),
         min_length=min_length,
@@ -137,6 +138,7 @@ def search_strings():
         encoding=request.args.get("encoding"),
         section=request.args.get("section"),
         tag=request.args.get("tag"),
+        kind=request.args.get("kind"),
         yara=_flag("yara"),
         referenced=_flag("referenced"),
         min_length=min_length,
@@ -145,6 +147,20 @@ def search_strings():
         offset=offset,
         limit=limit,
     )
+
+
+def backfill_string_kinds():
+    """Enqueues the chunked string kind backfill (BACKFILL_STRING_KIND)."""
+    from bsimvis.app.services.job_service import JobService, JobType
+
+    data = request.json or {}
+    collection = data.get("collection") or request.args.get("collection")
+    if not collection:
+        return {"error": "collection is required"}, 400
+    job_id = JobService().create_job(
+        JobType.BACKFILL_STRING_KIND, {"collection": collection}
+    )
+    return {"status": "processing", "job_id": job_id}
 
 
 def _cluster_agg():

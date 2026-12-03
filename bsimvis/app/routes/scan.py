@@ -385,6 +385,7 @@ def get_scan_strings(scan_id):
         encoding=request.args.get("encoding"),
         section=request.args.get("section"),
         tag=request.args.get("tag"),
+        kind=request.args.get("kind"),
         yara=None if yara is None else yara.lower() in ("1", "true", "yes"),
         sort_by=request.args.get("sort_by", "addr"),
         sort_order=request.args.get("sort_order", "asc"),

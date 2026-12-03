@@ -976,6 +976,11 @@ class FileSearch(Resource):
                 "description": "Files holding exactly this string (its id from /api/strings/*; "
                 "`strings=` matches lowercased bucket text instead)",
             },
+            "string_kind": {
+                "description": "Files holding a string of any of these kinds (comma list, "
+                "e.g. ip,path; the kinds of /api/strings/search); older data needs the "
+                "string kind backfill",
+            },
             "func_cluster_uuid": {
                 "description": "Files holding a member function of this function cluster",
             },
@@ -1604,6 +1609,11 @@ class FunctionSearch(Resource):
             "string_id": {
                 "description": "Functions that reference exactly this string (its id from "
                 "/api/strings/*; `strings=` matches lowercased bucket text instead)",
+            },
+            "string_kind": {
+                "description": "Functions holding a string of any of these kinds (comma list, "
+                "e.g. ip,path; the kinds of /api/strings/search); older data needs the "
+                "string kind backfill",
             },
             "bin_cluster_uuid": {
                 "description": "Functions of the files of this file cluster; ANDs with every other filter, `string_id` included",
@@ -4763,6 +4773,7 @@ class ScanStrings(Resource):
             "encoding": "ascii | utf-8 | utf-16 | utf-32",
             "section": "Memory block name, e.g. .rodata",
             "tag": "Substring of an analyzer tag",
+            "kind": "Comma list of kinds, any match: ip, url, path, domain, exploit, dropper, registry, cmd, ua, or none. A command holding an address is both its shape and ip",
             "yara": "true keeps only strings a YARA rule matched",
             "sort_by": "addr | length | value | refs | encoding | section",
             "sort_order": "asc or desc (default: asc)",
@@ -4880,6 +4891,7 @@ class StringsSearch(Resource):
             "encoding": "ascii | utf-8 | utf-16 | utf-32",
             "section": "Memory block name, e.g. .rodata",
             "tag": "Substring of an analyzer tag",
+            "kind": "Comma list of kinds, any match: ip, url, path, domain, exploit, dropper, registry, cmd, ua, or none. A command holding an address is both its shape and ip",
             "yara": "true keeps only strings a YARA rule matched",
             "referenced": "true/false: referenced by some function",
             "min_length": "Minimum string length",
@@ -4906,6 +4918,17 @@ _CLUSTER_STRINGS = {
     "algo": "Similarity algo (default: the collection's)",
     "axis": "File clusters: score axis (overall | code | library | content; default overall)",
 }
+
+
+@ns_strings.route("/kind/backfill")
+class StringsKindBackfill(Resource):
+    @ns_strings.expect(backfill_import_tags_model)
+    def post(self):
+        """Classifies the strings stored before kinds existed and fills the kind
+        index (`string_kind` on function and file search). Chunked job."""
+        from bsimvis.app.routes.strings import backfill_string_kinds
+
+        return backfill_string_kinds()
 
 
 @ns_strings.route("/cluster")

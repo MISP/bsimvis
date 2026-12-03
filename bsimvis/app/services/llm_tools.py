@@ -224,14 +224,18 @@ def search_tags(collection, q="", limit=25):
     }
 
 
-def search_strings(collection, q, limit=10):
+def search_strings(collection, q="", limit=10, kind=None):
     """Functions whose referenced strings contain `q`, plus distinct matching
     string values with how many files carry each."""
     from bsimvis.app.routes.search_function import search_functions as route
     from bsimvis.app.services import string_service
     from bsimvis.app.services.redis_client import get_redis
 
-    qs = {"collection": collection, "strings": q, "limit": limit}
+    qs = {"collection": collection, "limit": limit}
+    if q:
+        qs["strings"] = q
+    if kind:
+        qs["string_kind"] = kind
     with _context_app().test_request_context("/api/function/search", query_string=qs):
         result = route()
     if isinstance(result, tuple):
@@ -248,7 +252,7 @@ def search_strings(collection, q, limit=10):
         "strings": [
             {"value": x["value"], "files": x["files"], "functions": x["functions"]}
             for x in string_service.list_strings(
-                get_redis(), collection, q=q, limit=limit
+                get_redis(), collection, q=q, kind=kind, limit=limit
             )["items"]
         ],
     }
@@ -674,7 +678,9 @@ TOOLS = [
                 "substring, `*` = glob) -- URLs, file paths, error messages, "
                 "C2 hostnames -- and list the distinct matching string values "
                 "with their file counts. Only analyses run after strings "
-                "extraction was added have strings."
+                "extraction was added have strings. `kind` (ip, url, path, domain, "
+                "cmd, dropper, exploit; comma list) finds addresses and paths, "
+                "also inside commands and payloads."
             ),
             "parameters": {
                 "type": "object",
@@ -684,9 +690,10 @@ TOOLS = [
                         "type": "string",
                         "description": "e.g. 'http://' or 'cmd.exe'",
                     },
+                    "kind": {"type": "string", "description": "e.g. 'ip' or 'ip,path'"},
                     "limit": {"type": "integer", "default": 10},
                 },
-                "required": ["collection", "q"],
+                "required": ["collection"],
             },
         },
     },
@@ -857,7 +864,7 @@ DISPATCH = {
     ),
     "search_tags": lambda a: search_tags(a["collection"], a["q"], a.get("limit", 25)),
     "search_strings": lambda a: search_strings(
-        a["collection"], a["q"], a.get("limit", 10)
+        a["collection"], a.get("q", ""), a.get("limit", 10), a.get("kind")
     ),
     "get_file_info": lambda a: get_file_info(a["collection"], a["file_md5"]),
     "get_cluster_info": lambda a: get_cluster_info(

@@ -541,15 +541,17 @@ window.TableRenderers = {
 
     // Read-only analysis tag badges (aggregated strings have no single owner to tag).
     stringTagBadges: function(tags) {
-        return (tags || []).map(t => {
+        return (tags || []).filter(t => !t.startsWith('kind:')).map(t => {
             const color = window.tagInk(window.getTagMetadata(t).color);
             return `<span class="analysis-tag-badge" style="border-color:${tagAlpha(color, 40)}; color:${color}; background:${tagAlpha(color, 7)};" title="${escapeAttr(t)}">${escapeHtml(t)}</span>`;
         }).join('');
     },
 
-    stringValueCell: function(value) {
+    // `kinds` (ip, url, path, ...) show as chips under the value, first = its shape.
+    stringValueCell: function(value, kinds) {
         const shown = value.length > 300 ? value.slice(0, 300) + '…' : value;
-        return `<span class="mono" style="color:var(--accent); white-space:pre-wrap; word-break:break-all;" title="${escapeAttr(value.slice(0, 500))}">${escapeHtml(shown)}</span>`;
+        const chips = (kinds || []).map(k => `<span class="ui-chip" title="Kind of string; filter with kind=${escapeAttr(k)}">${escapeHtml(k)}</span>`).join(' ');
+        return `<span class="mono" style="color:var(--accent); white-space:pre-wrap; word-break:break-all;" title="${escapeAttr(value.slice(0, 500))}">${escapeHtml(shown)}</span>${chips ? `<div>${chips}</div>` : ''}`;
     },
 
     stringFilterQuery: function(value) {
@@ -571,7 +573,7 @@ window.TableRenderers = {
             <tr class="sim-row" style="font-size: 0.75rem;" data-id="${escapeAttr(s.id)}"
                 data-entity-data='${escapeAttr(JSON.stringify(data))}'
                 oncontextmenu="EntityRenderer.handleContextMenu(event, 'string', this)">
-                <td class="sim-cell" style="max-width:520px;">${TableRenderers.stringValueCell(s.value)}</td>
+                <td class="sim-cell" style="max-width:520px;">${TableRenderers.stringValueCell(s.value, s.kinds)}</td>
                 <td class="sim-cell">${(s.encodings || []).map(e => `<span class="badge">${escapeHtml(e)}</span>`).join(' ')}</td>
                 <td class="sim-cell mono">${escapeHtml(s.length)}</td>
                 <td class="sim-cell" style="text-align:center;">${count(s.files, flUrl, 'Files containing this string')}</td>
@@ -599,12 +601,12 @@ window.TableRenderers = {
                 data-entity-data='${escapeAttr(JSON.stringify(data))}'
                 oncontextmenu="EntityRenderer.handleContextMenu(event, 'string', this)">
                 <td class="sim-cell"><span class="mono" style="color:var(--accent);">${escapeHtml(s.addr)}</span></td>
-                <td class="sim-cell" style="max-width:520px;">${TableRenderers.stringValueCell(s.value)}</td>
+                <td class="sim-cell" style="max-width:520px;">${TableRenderers.stringValueCell(s.value, s.kinds)}</td>
                 <td class="sim-cell"><span class="badge">${escapeHtml(s.encoding)}</span></td>
                 <td class="sim-cell dim">${escapeHtml(s.section || '')}</td>
                 <td class="sim-cell mono">${escapeHtml(s.length)}</td>
                 ${ctx && ctx.noRefs ? '' : `<td class="sim-cell" style="text-align:center;">${refCell}</td>`}
-                <td>${EntityRenderer.renderTag('string', eid, s.tags || [], s.user_tags || [], { maxTags: 4 })}</td>
+                <td>${EntityRenderer.renderTag('string', eid, (s.tags || []).filter(x => !x.startsWith('kind:')), (s.user_tags || []).filter(x => !x.startsWith('kind:')), { maxTags: 4 })}</td>
             </tr>`;
         }).join('');
     },

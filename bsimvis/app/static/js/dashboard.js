@@ -2772,7 +2772,11 @@ function applyStringsSearch() {
     if (filterDebounceTimer) clearTimeout(filterDebounceTimer);
     const { viewKey, params } = getRoutingState();
     const set = (name, val) => { if (val && String(val).trim()) params.set(name, String(val).trim()); else params.delete(name); };
-    set('q', SearchPalette.listValue());
+    // `kind:ip` in the search box is the kind filter (comma list = any)
+    const kinds = [];
+    const q = (SearchPalette.listValue() || '').replace(/(?:^|\s)kind:(\S+)/gi, (_, k) => (kinds.push(k), ' '));
+    set('q', q);
+    if (kinds.length) set('kind', kinds.join(','));
     set('section', document.getElementById('flt-str-section')?.value);
     set('min_length', document.getElementById('flt-str-minlen')?.value);
     set('tag', document.getElementById('flt-str-tag')?.value);
@@ -2785,6 +2789,10 @@ window.applyStringsSearch = applyStringsSearch;
 
 // Band pills for the strings views: one URL param per card, same pill look as the other bands.
 const StringsBandCards = [
+    { param: 'kind', title: 'Kind', tip: 'What the string is. A command with an address in it is both its shape and ip.', options: [
+        { v: '', label: 'Any', icon: 'fa-solid fa-globe' }, { v: 'ip', label: 'IP', icon: 'fa-solid fa-network-wired' },
+        { v: 'url', label: 'URL', icon: 'fa-solid fa-link' }, { v: 'path', label: 'Path', icon: 'fa-solid fa-folder-open' },
+        { v: 'domain', label: 'Domain', icon: 'fa-solid fa-at' }, { v: 'cmd,dropper,exploit', label: 'Commands', icon: 'fa-solid fa-terminal' } ] },
     { param: 'encoding', title: 'Encoding', tip: 'How Ghidra decoded the string.', options: [
         { v: '', label: 'Any', icon: 'fa-solid fa-globe' }, { v: 'ascii', label: 'ASCII', icon: 'fa-solid fa-font' },
         { v: 'utf-8', label: 'UTF-8', icon: 'fa-solid fa-language' }, { v: 'utf-16', label: 'UTF-16', icon: 'fa-solid fa-language' } ] },

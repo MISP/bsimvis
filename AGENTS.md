@@ -192,6 +192,15 @@ mapping). Function search takes `strings=` through the `strings` field in
 `index_config`; it is excluded from the bare `q` on purpose. Config: `[strings]` in
 `bsimvis_config.toml`. Ghidra side check: `scripts/test_strings_extract.py`.
 
+**String kinds** (`kind=` on `/api/strings/*`, `string_kind=` / `kind:` on function and file
+search): `kinds_of(value)` gives a string its shape first, then `ip` / `url` / `path` found
+inside it (a dropper holding an address is `dropper` and `ip`). Stored at ingest on the record,
+the `idx:string:meta` doc and `idx:string:kind:{k}`; `bsimvis metadata backfill-string-kind`
+(`BACKFILL_STRING_KIND`) fills older data, bump `KIND_VERSION` after a rule change. Listings
+classify on the fly, so only function / file search needs the backfill. A `kind:x` tag counts as
+a kind when read and is hidden from the tags column; it does not feed the index yet.
+Self-check: `uv run python -I bsimvis/app/services/string_kinds.py`.
+
 `string_kinds.py` is the one shape classifier (exploit, dropper, url, ip, ...), shared by the
 file Overview and the cluster Strings views. `string_cluster.py` counts the distinct strings
 held by a file cluster's files or a function cluster's functions (`GET /api/strings/cluster`; Strings tab and Notable strings card in `static/js/cluster_strings.js`):

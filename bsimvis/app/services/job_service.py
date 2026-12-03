@@ -47,6 +47,7 @@ class JobType(Enum):
     EXT_LOOKUP = "ext_lookup"
     EXT_SUBMIT = "ext_submit"
     BACKFILL_CLUSTER_TIMELINE = "backfill_cluster_timeline"
+    BACKFILL_STRING_KIND = "backfill_string_kind"
     BUILD_POOL_SIM = "build_pool_sim"
     CLUSTER_POOL = "cluster_pool"
     INIT_POOL_BUILD = "init_pool_build"

@@ -746,6 +746,14 @@ def main():
         "-c", "--collection", required=True, help="Target collection name"
     )
 
+    metadata_backfill_string_kind = metadata_actions.add_parser(
+        "backfill-string-kind",
+        help="Classify stored strings (ip, url, path, ...) and fill the kind index",
+    )
+    metadata_backfill_string_kind.add_argument(
+        "-c", "--collection", required=True, help="Target collection name"
+    )
+
     metadata_backfill_sha256 = metadata_actions.add_parser(
         "backfill-sha256",
         help="Store the searchable sha256 field on files analysed before it existed",

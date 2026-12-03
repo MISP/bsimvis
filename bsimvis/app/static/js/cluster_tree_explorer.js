@@ -367,5 +367,33 @@ window.ClusterTreeExplorer = (() => {
             .catch(e => { el.innerHTML = `<div class="ui-notice error"><div>${E(e.message)}</div></div>`; });
     }
 
-    return { render };
+    // Overview card: the focus with its ancestors and children as indented rows.
+    async function mini(el, o) {
+        const ad = ADAPTERS[o.kind || 'file'], fn = o.kind === 'fn', idx = {}, kids = {};
+        const qs = new URLSearchParams({ collection: o.collection, ...ad.query(o), slice: o.uuid, up: UP, down: 1, width: 6 });
+        if (o.pool) qs.set('pool', o.pool);
+        try {
+            const res = await fetch(`${ad.url}?${qs}`);
+            if (!res.ok) throw new Error(`Cluster tree failed (${res.status})`);
+            const d = await res.json(), fid = String(d.center_cluster_id);
+            (d.results || []).forEach(c => { const n = norm(c, fn); idx[n.id] = n; if (n.par) (kids[n.par] = kids[n.par] || []).push(n); });
+            if (!idx[fid]) throw new Error('Cluster not found');
+            const chain = [];
+            for (let c = fid; c && idx[c] && chain.length <= UP; c = idx[c].par) chain.unshift(c);
+            const row = (n, depth, cls) => `<a class="cte-mrow ${cls}" style="padding-left:${depth * 18 + 6}px" data-u="${A(n.uuid)}" title="${A(n.name)}"><span class="n">${E(n.name)}</span>
+                <span class="ui-muted mono">${n.n.toLocaleString()}</span><i class="cte-mbar"><b style="width:${Math.round(n.coh * 100)}%;background:${scale(n.coh)}"></b></i></a>`;
+            const sub = (kids[fid] || []).sort((a, b) => b.n - a.n);
+            const hid = idx[fid].total - sub.length;
+            el.innerHTML = chain.map((id, i) => row(idx[id], i, id === fid ? 'cur' : '')).join('')
+                + sub.map(n => row(n, chain.length, '')).join('')
+                + (hid > 0 ? `<div class="ui-muted" style="padding-left:${chain.length * 18 + 6}px">+${hid} more</div>` : '')
+                + (sub.length || idx[fid].par ? '' : '<div class="ui-empty">Not split.</div>');
+            el.onclick = e => {
+                const a = e.target.closest('.cte-mrow');
+                if (a && a.dataset.u !== o.uuid) Nav.openPath(Nav.buildUIUrl(o.collection, ad.path().concat([a.dataset.u])) + (fn || !o.axis || o.axis === 'overall' ? '' : `?axis=${encodeURIComponent(o.axis)}`), e, { title: 'Cluster', type: 'cluster' });
+            };
+        } catch (e) { el.innerHTML = `<div class="ui-muted">${E(e.message)}</div>`; }
+    }
+
+    return { render, mini };
 })();

@@ -803,7 +803,22 @@ window.ClusterDetailView = {
             const fnCard = cov.querySelector('.cov-c-fn');
             ClusterStrings.mountNotable(cov, this, fnCard ? (fnCard.previousElementSibling || fnCard) : cov.querySelector('.cov-eq'));
         }
+        if (cov) {
+            const card = document.createElement('div');
+            card.className = 'ui-panel';
+            card.innerHTML = this.treeSliceCard();
+            cov.querySelector('.cov-eq').after(card);
+            this.mountTreeSlice(card);
+        }
         this.renderMedoidCtl(); // the Main file figure of the stats strip
+    },
+
+    treeSliceCard() {
+        return `${FnCards.head('fa-solid fa-sitemap', 'Tree', undefined, `<button class="ui-button sm" onclick="ClusterDetailView.switchTab('tree')">Explore</button>`)}<div class="cte-mini"><div class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i></div></div>`;
+    },
+
+    mountTreeSlice(card) {
+        ClusterTreeExplorer.mini(card.querySelector('.cte-mini'), { kind: this.isBinary ? 'file' : 'fn', collection: this.collection, pool: this.params.pool, axis: this.axis, nodeType: this.nodeType, uuid: this.selectedClusterUuid });
     },
 
     /** Function clusters: stats, then the medoid's code (the function page's preview card) beside the cluster's timeline, tags and spread. */
@@ -849,6 +864,7 @@ window.ClusterDetailView = {
                 <div class="ui-panel" id="cl-ov-code" title="${escapeAttr(`Most central function${cen ? `, centrality ${cen}` : ''}`)}">${FnCards.codePreview(rows, { id: 'cl-ov', title: `★ ${fnName(m) || 'medoid'}`, open: `Nav.openPath('${url}', event)`, openTitle: 'Open the function page', copy: "window.copyRichText && copyRichText(FnCards._rows['cl-ov'], this)" })}</div>
                 <div style="display:flex; flex-direction:column; gap:12px; min-width:0;">
                     <div class="ui-panel" id="cl-ov-timeline">${FnCards.head('fa-solid fa-clock-rotate-left', 'Cluster timeline')}<div class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i></div></div>
+                    <div class="ui-panel" id="cl-ov-tree">${this.treeSliceCard()}</div>
                     <div class="ui-panel" id="cl-ov-emerging">${FnCards.head('fa-solid fa-diagram-project', 'Families')}<div class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i></div></div>
                     <div class="ui-panel" id="cl-ov-tags">${FnCards.tags(m, c.medoid)}</div>
                     <div class="ui-panel" id="cl-ov-spread">${FnCards.spread([], c.medoid)}</div>
@@ -860,6 +876,7 @@ window.ClusterDetailView = {
             </div>
             <div class="ui-panel" id="cl-ov-over" style="margin-top:12px;">${FnCards.head('fa-solid fa-timeline', 'Families over time')}<div class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i></div></div>`;
         if (this.hasStringsTab()) ClusterStrings.mountNotable(el, this);
+        this.mountTreeSlice(document.getElementById('cl-ov-tree'));
         const code = document.getElementById('cl-ov-code');
         if (window.applyLocks) window.applyLocks(code);
         code.onclick = e => {

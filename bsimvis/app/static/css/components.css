@@ -593,6 +593,10 @@ body.ui-full [data-ui-full] .fa-compress { display: inline; }
 .cte-crumbs { display: flex; gap: 6px; align-items: center; flex: 1 1 260px; min-width: 0; overflow: hidden; white-space: nowrap; color: var(--dim); }
 .cte-crumbs b { color: var(--text); overflow: hidden; text-overflow: ellipsis; }
 .cte-crumbs a { cursor: pointer; color: var(--dim); } .cte-crumbs a:hover { color: var(--accent); }
+.cte-mrow { display: grid; grid-template-columns: minmax(0, 1fr) auto 48px; gap: 8px; align-items: center; padding: 3px 6px; border-radius: 5px; cursor: pointer; font-size: 0.8rem; color: var(--text); }
+.cte-mrow:hover { background: var(--hover); } .cte-mrow.cur { background: var(--hover); font-weight: 600; cursor: default; }
+.cte-mrow .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cte-mbar { height: 6px; border-radius: 3px; background: var(--hover); overflow: hidden; } .cte-mbar b { display: block; height: 100%; }
 .cte-main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 10px; align-items: start; }
 @media (max-width: 900px) { .cte-main { grid-template-columns: 1fr; } }
 .cte-canvas { position: relative; height: 640px; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: radial-gradient(var(--border) 1px, transparent 1px) 0 0 / 22px 22px, var(--card-bg); cursor: grab; touch-action: none; }

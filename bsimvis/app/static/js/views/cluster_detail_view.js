@@ -805,7 +805,7 @@ window.ClusterDetailView = {
         }
         if (cov) {
             const card = document.createElement('div');
-            card.className = 'ui-panel';
+            card.className = 'ui-panel cte-sq';
             card.innerHTML = this.treeSliceCard();
             cov.querySelector('.cov-eq').after(card);
             this.mountTreeSlice(card);
@@ -864,7 +864,7 @@ window.ClusterDetailView = {
                 <div class="ui-panel" id="cl-ov-code" title="${escapeAttr(`Most central function${cen ? `, centrality ${cen}` : ''}`)}">${FnCards.codePreview(rows, { id: 'cl-ov', title: `★ ${fnName(m) || 'medoid'}`, open: `Nav.openPath('${url}', event)`, openTitle: 'Open the function page', copy: "window.copyRichText && copyRichText(FnCards._rows['cl-ov'], this)" })}</div>
                 <div style="display:flex; flex-direction:column; gap:12px; min-width:0;">
                     <div class="ui-panel" id="cl-ov-timeline">${FnCards.head('fa-solid fa-clock-rotate-left', 'Cluster timeline')}<div class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i></div></div>
-                    <div class="ui-panel" id="cl-ov-tree">${this.treeSliceCard()}</div>
+                    <div class="ui-panel cte-sq" id="cl-ov-tree">${this.treeSliceCard()}</div>
                     <div class="ui-panel" id="cl-ov-emerging">${FnCards.head('fa-solid fa-diagram-project', 'Families')}<div class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i></div></div>
                     <div class="ui-panel" id="cl-ov-tags">${FnCards.tags(m, c.medoid)}</div>
                     <div class="ui-panel" id="cl-ov-spread">${FnCards.spread([], c.medoid)}</div>

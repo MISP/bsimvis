@@ -42,6 +42,14 @@
         return out.toString();
     }
 
+    // md5s of the files selected in the results list (row ids: `<collection>:<md5>`).
+    function selectedMd5s() {
+        if (typeof window.getSelectedTableIds !== 'function') return [];
+        try {
+            return [...new Set((window.getSelectedTableIds('file') || []).map(id => String(id).split(':').pop()).filter(Boolean))];
+        } catch (e) { return []; }
+    }
+
     function summary(g) {
         const n = (g && g.queries.length) || 0;
         return n ? `${n} ${n === 1 ? 'search' : 'searches'}` : 'not set';
@@ -92,8 +100,13 @@
             showToast(`${mode === 'add' ? 'Added to' : 'Set'} group ${slot}`, 'success');
         },
         open(event) {
-            const d = read();
+            let d = read();
             if (!d) return;
+            const sel = selectedMd5s();
+            if (sel.length) {
+                // The selection is the first column: group A becomes exactly the selected files.
+                d = { ...d, groups: [{ label: d.groups[0].label || 'A', queries: [`file_md5=${sel.join(',')}`] }, ...d.groups.slice(1)] };
+            }
             const qs = new URLSearchParams();
             if (d.pool) qs.set('pool', d.pool); else if (d.collection) qs.set('collection', d.collection);
             qs.set('cmp', JSON.stringify({ groups: d.groups, within: 0 }));

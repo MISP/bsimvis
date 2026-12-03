@@ -380,16 +380,21 @@ window.ClusterTreeExplorer = (() => {
             if (!idx[fid]) throw new Error('Cluster not found');
             const chain = [];
             for (let c = fid; c && idx[c] && chain.length <= UP; c = idx[c].par) chain.unshift(c);
-            const row = (n, depth, cls) => `<a class="cte-mrow ${cls}" style="padding-left:${depth * 18 + 6}px" data-u="${A(n.uuid)}" title="${A(n.name)}"><span class="n">${E(n.name)}</span>
-                <span class="ui-muted mono">${n.n.toLocaleString()}</span><i class="cte-mbar"><b style="width:${Math.round(n.coh * 100)}%;background:${scale(n.coh)}"></b></i></a>`;
-            const sub = (kids[fid] || []).sort((a, b) => b.n - a.n);
-            const hid = idx[fid].total - sub.length;
-            el.innerHTML = chain.map((id, i) => row(idx[id], i, id === fid ? 'cur' : '')).join('')
-                + sub.map(n => row(n, chain.length, '')).join('')
-                + (hid > 0 ? `<div class="ui-muted" style="padding-left:${chain.length * 18 + 6}px">+${hid} more</div>` : '')
-                + (sub.length || idx[fid].par ? '' : '<div class="ui-empty">Not split.</div>');
+            const sub = (kids[fid] || []).sort((a, b) => b.n - a.n), hid = Math.max(0, idx[fid].total - sub.length);
+            const cols = chain.length + (sub.length ? 1 : 0), X = i => (cols > 1 ? 24 + i * 192 / (cols - 1) : 120), max = idx[chain[0]].n || 1;
+            const R = n => 5 + 10 * Math.sqrt(n.n / max), cy = 120;
+            const Y = i => (sub.length > 1 ? 24 + i * 192 / (sub.length - 1) : cy);
+            const pos = {};
+            chain.forEach((id, i) => { pos[id] = [X(i), cy]; });
+            sub.forEach((n, i) => { pos[n.id] = [X(chain.length), Y(i)]; });
+            const nodes = chain.map(id => idx[id]).concat(sub);
+            const edge = n => { const [x1, y1] = pos[n.par], [x2, y2] = pos[n.id], m = (x1 + x2) / 2; return `<path d="M${x1} ${y1}H${m}V${y2}H${x2}"/>`; };
+            const dot = n => `<g class="cte-mn${n.id === fid ? ' cur' : ''}" data-u="${A(n.uuid)}"><circle cx="${pos[n.id][0]}" cy="${pos[n.id][1]}" r="${R(n).toFixed(1)}" fill="${scale(n.coh)}"/><title>${E(n.name)} · ${n.n.toLocaleString()} ${ad.noun}</title></g>`;
+            el.innerHTML = `<svg class="cte-msvg" viewBox="0 0 240 240" role="img" aria-label="Cluster tree"><g class="cte-medges">${nodes.filter(n => n.par && pos[n.par] && pos[n.id]).map(edge).join('')}</g>${nodes.map(dot).join('')}
+                ${hid ? `<text x="${X(chain.length)}" y="236" text-anchor="middle" class="cte-mtxt">+${hid} more</text>` : ''}</svg>
+                <div class="cte-mcap"><b title="${A(idx[fid].name)}">${E(idx[fid].name)}</b><span class="ui-muted">${idx[fid].n.toLocaleString()} ${ad.noun}</span></div>`;
             el.onclick = e => {
-                const a = e.target.closest('.cte-mrow');
+                const a = e.target.closest('.cte-mn');
                 if (a && a.dataset.u !== o.uuid) Nav.openPath(Nav.buildUIUrl(o.collection, ad.path().concat([a.dataset.u])) + (fn || !o.axis || o.axis === 'overall' ? '' : `?axis=${encodeURIComponent(o.axis)}`), e, { title: 'Cluster', type: 'cluster' });
             };
         } catch (e) { el.innerHTML = `<div class="ui-muted">${E(e.message)}</div>`; }

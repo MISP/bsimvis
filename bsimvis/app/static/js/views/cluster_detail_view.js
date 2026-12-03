@@ -257,7 +257,7 @@ window.ClusterDetailView = {
                     ${tab('overview', 'Overview')}
                     ${tab('members', 'Members')}
                     ${tab('metadata', 'Metadata')}
-                    ${this.isBinary ? tab('tree', 'Tree', 'Parent and children of this cluster') : ''}
+                    ${tab('tree', 'Tree', 'Parent and children of this cluster')}
                     ${this.hasFunctionsTab() ? tab('functions', 'Functions') : ''}
                     ${this.hasStringsTab() ? tab('strings', 'Strings') : ''}
                     <div class="ui-tools" id="cluster-tools-members" hidden>
@@ -312,7 +312,7 @@ window.ClusterDetailView = {
                 <div id="cluster-tab-overview" class="cluster-tab" hidden></div>
                 <div id="cluster-tab-metadata" class="cluster-tab" hidden><div id="cluster-history" class="ui-panel" hidden></div><div id="cluster-meta-panel"></div></div>
                 <div id="cluster-tab-functions" class="cluster-tab cluster-tab-flex" hidden></div>
-                ${this.isBinary ? '<div id="cluster-tab-tree" class="cluster-tab" hidden></div>' : ''}
+                <div id="cluster-tab-tree" class="cluster-tab" hidden></div>
                 ${this.hasStringsTab() ? '<div id="cluster-tab-strings" class="cluster-tab" hidden></div>' : ''}
                     </div>
                 </div>
@@ -788,7 +788,7 @@ window.ClusterDetailView = {
     },
 
     renderTreeTab() {
-        ClusterNeighbors.render(document.getElementById('cluster-tab-tree'), { collection: this.collection, pool: this.params.pool, axis: this.axis, nodeType: this.nodeType, uuid: this.selectedClusterUuid });
+        ClusterTreeExplorer.render(document.getElementById('cluster-tab-tree'), { kind: this.isBinary ? 'file' : 'fn', collection: this.collection, pool: this.params.pool, axis: this.axis, nodeType: this.nodeType, uuid: this.selectedClusterUuid });
     },
 
     /** File clusters: one card per tab, then the lanes of shared code (cluster_overview.js). Function clusters: the medoid. */

@@ -874,10 +874,15 @@ window.FileView = {
         if (el.dataset.key === key) return;
         el.dataset.key = key;
         el.innerHTML = uuids.length ? '' : '<div class="ui-empty">No clusters.</div>';
-        uuids.forEach(u => {
-            const box = document.createElement('div');
-            el.appendChild(box);
-            ClusterNeighbors.render(box, { collection: this.params.collection || this.file.collection, axis, nodeType: this.file.is_container ? 'container' : '', uuid: u });
+        // First cluster open, the rest collapsed: each explorer is a heavy graph.
+        uuids.forEach((u, i) => {
+            const d = document.createElement('details');
+            d.className = 'ui-panel';
+            d.open = i === 0;
+            d.innerHTML = `<summary>Cluster ${escapeHtml(UI.shortId(u))}</summary><div></div>`;
+            el.appendChild(d);
+            const go = () => ClusterTreeExplorer.render(d.lastElementChild, { kind: 'file', collection: this.params.collection || this.file.collection, axis, nodeType: this.file.is_container ? 'container' : '', uuid: u });
+            if (d.open) go(); else d.addEventListener('toggle', go, { once: true });
         });
     },
 

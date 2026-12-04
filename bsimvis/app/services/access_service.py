@@ -408,9 +408,16 @@ def session_user():
 
 
 def same_origin():
-    """CSRF belt for cookie auth: the Origin (else Referer) host is this host."""
+    """CSRF belt for cookie auth: refuse a browser request that is not same-origin.
+
+    A browser always sends Sec-Fetch-Site or Origin on a cross-site POST, so a
+    request with neither (curl, a script holding a session cookie) is not CSRF.
+    """
+    site = request.headers.get("Sec-Fetch-Site")
+    if site:
+        return site in ("same-origin", "none")
     src = request.headers.get("Origin") or request.headers.get("Referer")
-    return bool(src) and urlparse(src).netloc == request.host
+    return not src or urlparse(src).netloc == request.host
 
 
 def _local_user():

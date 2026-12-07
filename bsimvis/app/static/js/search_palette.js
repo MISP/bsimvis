@@ -43,6 +43,8 @@ window.SearchPalette = (function () {
     let scope = 'all';  // 'list' | 'coll' | 'all'
     let status = '';    // '', 'loading', 'empty', 'error:<msg>'
     let syntaxOpen = false;
+    let held = false;   // the fan-out is not run yet; the dropdown proposes it
+    const MIN_Q = 3;    // shorter queries are not searched live
 
     const $ = id => document.getElementById(id);
 
@@ -136,10 +138,10 @@ window.SearchPalette = (function () {
 
     function schedule(q) {
         clearTimeout(debounce);
-        debounce = setTimeout(() => run(q), 120);
+        debounce = setTimeout(() => run(q), 350);
     }
 
-    async function run(q) {
+    async function run(q, force) {
         q = (q || '').trim();
         if (inflight) inflight.abort();     // a stale stream costs server work
         inflight = null;
@@ -147,7 +149,10 @@ window.SearchPalette = (function () {
         lastQ = q;
         cursor = 0;
         openDrop();
-        if (!q) { status = ''; render(); return; }
+        if (!q) { status = ''; held = false; render(); return; }
+        // The fan-out scans every registry: not live in a list (Enter filters it) or on a short query.
+        held = !force && (scope === 'list' || q.length < MIN_Q);
+        if (held) { status = ''; render(); return; }
 
         const mine = ++seq;
         status = 'loading';
@@ -218,6 +223,11 @@ window.SearchPalette = (function () {
         }
         if (!lastQ) {
             html += (scope === 'list' && list.hint) || hint();
+        } else if (held) {
+            if (scope === 'list') {
+                flat.push({ search: true });
+                html += `<div class="drop-row" data-idx="1"><i class="fa-solid fa-magnifying-glass"></i><div><div class="t">Search everywhere for “${escapeHtml(lastQ)}”</div><div class="s">Slow on large instances</div></div></div>`;
+            } else html += `<div class="drop-note">Type ${MIN_Q}+ characters to search.</div>`;
         } else {
             if (groups.length) html += `<div class="drop-label">${scope === 'coll' ? escapeHtml(ctxColl()) : 'Everywhere'}${scope === 'list' ? ' <span class="end">Tab: scope</span>' : ''}</div>`;
             html += groups.map((g, gi) => {
@@ -344,6 +354,7 @@ window.SearchPalette = (function () {
 
     function open(idx, event) {
         const it = flat[idx];
+        if (it && it.search) { run(lastQ, true); return; }
         if (scope === 'list' && (!it || it.apply)) {
             close();
             list.apply($('top-search-input').value);

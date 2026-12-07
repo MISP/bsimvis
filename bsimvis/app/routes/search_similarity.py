@@ -3,6 +3,7 @@ import logging
 import redis
 import hashlib
 import os
+import time
 from flask import request
 from bsimvis.app.services.redis_client import get_redis
 from bsimvis.app.services.index_service import (
@@ -22,6 +23,20 @@ DEFAULT_POOL_LIMIT = 1000000  # DATABASE FILTERING LIMIT
 MAX_POOL_LIMIT = 1000000
 CACHE_TIME_THRESHOLD = 0.1  # Only cache requests that take more than X seconds
 MAX_CACHED_RESULTS = 10000
+
+
+_ZCOUNT_CACHE = {}
+
+
+def _cached_zcount(r, key, lo, hi, ttl=600):
+    """ZCOUNT over a huge score zset costs seconds; it only orders producers, so a stale count is fine."""
+    k = (key, lo, hi)
+    hit = _ZCOUNT_CACHE.get(k)
+    if hit and time.time() - hit[0] < ttl:
+        return hit[1]
+    n = r.zcount(key, lo, hi)
+    _ZCOUNT_CACHE[k] = (time.time(), n)
+    return n
 
 
 def autocomplete():
@@ -954,7 +969,7 @@ def similarity_search():
                     }
 
             # Similarity Score Group
-            sim_weight = r.zcount(algo_zset, min_score, max_score)
+            sim_weight = _cached_zcount(r, algo_zset, min_score, max_score)
             groups_raw.append(
                 {
                     "type": "score_range",

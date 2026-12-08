@@ -307,7 +307,12 @@ APP_CMD="${PYTHON_CMD} app.py"
 if [ -n "$APP_MEMORY_MAX" ] && command -v systemd-run >/dev/null 2>&1; then
     APP_CMD="systemd-run --user --scope -q -p MemoryMax=${APP_MEMORY_MAX} -p MemorySwapMax=0 ${PYTHON_CMD} app.py"
 fi
-start_tmux "app" "${APP_CMD}"
+# Keep the app's output (requests included) in $LOG_DIR/app.log as well as the window.
+LOG_DIR=${LOG_DIR:-"$(pwd)/logs"}
+mkdir -p "$LOG_DIR"
+# ponytail: one rotation per launch (>100 MB -> app.log.1), no size cap while running.
+[ -n "$(find "$LOG_DIR/app.log" -size +100M 2>/dev/null)" ] && mv -f "$LOG_DIR/app.log" "$LOG_DIR/app.log.1"
+start_tmux "app" "PYTHONUNBUFFERED=1 ${APP_CMD} 2>&1 | tee -a '${LOG_DIR}/app.log'"
 
 # Start Workers
 # Each window runs the supervisor, not the worker: the supervisor owns the

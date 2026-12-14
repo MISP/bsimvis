@@ -273,7 +273,8 @@ class Misp:
             "base": self.base,
             "attributes": attrs,
             "skip_tags": self.inst.get("skip_tags", MISP_SKIP_TAGS),
-            # `view` works on every MISP; `view2` is the Overmind page (2.5.35+, 3.0 default)
+            # Overmind instances (2.5.35+ with the theme, 3.0) need `view2`: `view` fails
+            # there (misppriv.circl.lu). Pre-2.5.35 instances only have `view`.
             "event_view": "view2" if self.inst.get("event_view") == "view2" else "view",
             "drop": self.inst.get("drop"),
         }
@@ -624,7 +625,20 @@ def cached(r, collection, md5):
     pipe = r.pipeline(transaction=False)
     for s in srcs:
         pipe.get(cache_key(collection, md5, s))
-    return {s: json.loads(v) for s, v in zip(srcs, pipe.execute()) if v}
+    cards = {s: json.loads(v) for s, v in zip(srcs, pipe.execute()) if v}
+    for s, card in cards.items():
+        if s.startswith("misp:") and card.get("events"):
+            _relink(card, misp_instances()[s])
+    return cards
+
+
+def _relink(card, inst):
+    """Event links from the current config, so an `event_view` change fixes old cards."""
+    view = "view2" if inst.get("event_view") == "view2" else "view"
+    base = inst["url"].rstrip("/")
+    for e in card["events"]:
+        e["url"] = f"{base}/events/{view}/{e['id']}"
+    card["url"] = card["events"][-1]["url"]
 
 
 def tag_id(source, t):
@@ -740,6 +754,8 @@ def demo():
         },
     )
     assert v2["url"] == "https://m/events/view2/3", v2
+    _relink(mi, {"url": "https://misp.example/", "event_view": "view2"})
+    assert mi["url"] == "https://misp.example/events/view2/7", mi["url"]
     assert tag_id("misp:circl", "tlp:red") == "tlp:red" and tag_id("mb", "x") == "mb:x"
     print("ext_intel_service: ok")
 

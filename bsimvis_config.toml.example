@@ -334,7 +334,7 @@ backups = 10            # access.log; audit.log keeps 5x as many
 # url = "https://misp.circl.lu"
 # key_env = "MISP_CIRCL_KEY"
 # verify_tls = true
-# event_view = "view"         # "view2" = Overmind event page (MISP 2.5.35+, 3.0)
+# event_view = "view"         # "view2" for an Overmind instance (2.5.35+ theme, 3.0): view fails there
 # trusted = false
 # skip_tags = ["bsimvis:*"]     # events BsimVis exported itself
 # drop = ["workflow:*", "estimative-language:*", "admiralty-scale:*"]

@@ -44,6 +44,7 @@ window.FileView = {
         this.nbrHidePacked = false;
         this.nbrQ = '';
         this.strQ = '';
+        this.strKind = '';
         this.fnQ = '';
         this.counts = {};
         this.fvTagsAxis = '';
@@ -746,7 +747,8 @@ window.FileView = {
         } else if (tab === 'clusters') {
             html = this.axisSegHtml('clusters') + fbox + count;
         } else if (tab === 'strings') {
-            html = count;
+            const kinds = [['', 'All kinds'], ['ip', 'IP'], ['url', 'URL'], ['path', 'Path'], ['domain', 'Domain'], ['cmd,dropper,exploit', 'Commands'], ['registry', 'Registry'], ['ua', 'User agent'], ['none', 'Other']];
+            html = `<select title="Kind" onchange="FileView.setStrKind(this.value)">${kinds.map(([v, l]) => `<option value="${v}"${v === this.strKind ? ' selected' : ''}>${l}</option>`).join('')}</select>` + count;
         } else if (tab === 'overview') {
             html = seg([{ v: '', label: 'Stored' }, { v: '1', label: '+ Inferred', title: 'Show the inferred value next to each stored one' }], this.metadataOverlay ? '1' : '', 'setMetadataOverlay');
         } else if (tab === 'tags') {
@@ -1819,6 +1821,11 @@ window.FileView = {
         Nav.openPath(url, e, { title: 'Functions', type: 'functions' });
     },
 
+    setStrKind(v) {
+        this.strKind = v;
+        this.loadStringsPanel(true);
+    },
+
     async loadStringsPanel(reload = false) {
         if (this.stringsLoaded && !reload) return;
         const body = document.getElementById('file-str-body');
@@ -1826,6 +1833,7 @@ window.FileView = {
         const { collection, md5 } = this.params;
         const qs = new URLSearchParams({ collection, md5, limit: 1000 });
         if (this.strQ) qs.set('q', this.strQ);
+        if (this.strKind) qs.set('kind', this.strKind);
         try {
             const res = await fetch(`/api/strings/file?${qs}`);
             const data = await res.json();

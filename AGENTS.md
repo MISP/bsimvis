@@ -167,7 +167,13 @@ instance only on an explicit user action** (the file view's Intel tab, the colle
 External lookup, the `EXT_LOOKUP` job it queues): an instance may hold TLP:RED samples, so
 never call them on page load, in a build, or from a test that can see the keys. Reads
 (`GET /api/file/{md5}/ext`) are cache-only. Imported tags are `mb:<tag>` / `mwdb:<tag>`
-user tags, writer `ext`. The file `sha256` field comes from Ghidra's `Executable SHA256`
+user tags, writer `ext`. MISP: one source `misp:<name>` per `[[misp.instances]]` (key from
+the env var `key_env` names; `trusted = true` only skips the AMBER question, strict default
+false); its tags are routed by `tag_taxonomy.misp_tag_id` (`misp-galaxy:malpedia:mirai`,
+`tlp:red` / `pap:*` on the `marking` axis, free text as `misp:<slug>`), the card keeps
+`raw_tags` (id -> MISP's own string), and events tagged `bsimvis:*` (our own exports) are
+skipped. A card stricter than the collection's TLP only warns: file `tlp:` tags never gate
+access. Rulezet keeps dropping `tlp:*`. The file `sha256` field comes from Ghidra's `Executable SHA256`
 (containers hash their bytes); `BACKFILL_SHA256` fills older files.
 
 **TLP:RED never leaves** (`access_service.BLOCK_TLPS`): no lookup, upload, bulk job or outbound

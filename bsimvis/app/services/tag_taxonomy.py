@@ -17,11 +17,12 @@ verbatim rather than remapped into `category:` -- matching what the tool that
 wrote them emits is their whole value. `kill-chain:` and the MAEC namespaces are
 reserved for the same treatment but have no producer yet.
 
-`misp:`, `rulezet:` and the vulnerability namespaces (`cve:`, `ghsa:`, `pysec:`)
-are written by `rulezet_service` for mirrored rules; `route_source_tag()` is how
-a MISP-style source tag becomes one of them. The first two feed the `family`
-axis and the last three the `vuln` axis -- namespaces are sources, axes are
-questions, and several sources can answer one question.
+`misp-galaxy:`, `rulezet:` and the vulnerability namespaces (`cve:`, `ghsa:`,
+`pysec:`) are written by `rulezet_service` for mirrored rules; `route_source_tag()`
+is how a MISP-style source tag becomes one of them. `misp_tag_id()` does the same
+for a MISP lookup (`ext_intel_service`), which also keeps `tlp:` / `pap:` and puts
+free-text MISP tags under `misp:`. Namespaces are sources, axes are questions,
+and several sources can answer one question.
 """
 
 import fnmatch
@@ -94,7 +95,9 @@ NAMESPACE_POLICY = {
     "severity": Policy("severity", vocabulary=True, aggregate=True, writers=_ANALYSIS),
     "category": Policy("category", vocabulary=True, aggregate=True, writers=_ANALYSIS),
     "capa": Policy("capa", vocabulary=True, aggregate=True, writers=_ANALYSIS),
-    "mitre": Policy("mitre", vocabulary=True, aggregate=True, writers=_ANALYSIS),
+    "mitre": Policy(
+        "mitre", vocabulary=True, aggregate=True, writers=_ANALYSIS + ("ext",)
+    ),
     "mbc": Policy("mbc", vocabulary=True, aggregate=True, writers=_ANALYSIS),
     # "import" alongside "analysis": the CSV `yara` column is analyst-imported
     # evidence in the same namespace our own scan writes, via `import_tags`.
@@ -102,13 +105,24 @@ NAMESPACE_POLICY = {
         "yara", vocabulary=True, aggregate=True, writers=_ANALYSIS + ("import",)
     ),
     "rulezet": Policy("ruleset", vocabulary=False, aggregate=False, writers=_ANALYSIS),
-    "misp": Policy("family", vocabulary=True, aggregate=True, writers=("rulezet",)),
+    # MISP galaxies keep MISP's own namespace (`misp-galaxy:malpedia:mirai`);
+    # `misp:` holds free-text MISP tags only, which are someone's label, not a
+    # family claim -- hence the user axis.
+    "misp-galaxy": Policy(
+        "family", vocabulary=True, aggregate=True, writers=("rulezet", "ext")
+    ),
+    "misp": Policy("user", vocabulary=True, aggregate=True, writers=("rulezet", "ext")),
     "ms-caro-malware-full": Policy(
-        "family", vocabulary=True, aggregate=True, writers=("rulezet",)
+        "family", vocabulary=True, aggregate=True, writers=("rulezet", "ext")
     ),
     "runtime-packer": Policy(
-        "family", vocabulary=True, aggregate=True, writers=("rulezet",)
+        "family", vocabulary=True, aggregate=True, writers=("rulezet", "ext")
     ),
+    # Distribution markers from a MISP lookup. Informational: the collection's
+    # own TLP still decides access. `marking` is outside bin_sim_tags.AXES on
+    # purpose, so they never show up in a split view.
+    "tlp": Policy("marking", aggregate=False, writers=("ext", "user")),
+    "pap": Policy("marking", aggregate=False, writers=("ext", "user")),
     "cve": Policy("vuln", vocabulary=True, aggregate=True, writers=("rulezet",)),
     "ghsa": Policy("vuln", vocabulary=True, aggregate=True, writers=("rulezet",)),
     "pysec": Policy("vuln", vocabulary=True, aggregate=True, writers=("rulezet",)),
@@ -1010,13 +1024,18 @@ def yara_file_tags(matches, extra=None):
 # read a rule, not anything about the code it matches.
 DEFAULT_TAG_MAP = {
     "misp-galaxy:mitre-attack-pattern": MITRE_NAMESPACE,
-    "misp-galaxy:*": MISP_NAMESPACE,
+    "misp-galaxy:*": "misp-galaxy",
     "cve": "cve",
     "ghsa": "ghsa",
     "pysec": "pysec",
     "*": "",
 }
 DEFAULT_DROPS = ("tlp:*", "pap:*")
+
+# A MISP lookup (ext_intel_service) keeps every namespace as MISP spells it,
+# TLP and PAP included; only analyst bookkeeping is dropped.
+MISP_LOOKUP_MAP = {"misp-galaxy:mitre-attack-pattern": MITRE_NAMESPACE, "*": ""}
+MISP_LOOKUP_DROPS = ("workflow:*", "estimative-language:*", "admiralty-scale:*")
 
 # ATT&CK ids arrive welded onto the cluster name MISP uses:
 # `Obfuscated Files or Information - T1027`. The id is the identity; the prose
@@ -1092,6 +1111,21 @@ def route_source_tag(raw, tag_map=None, drops=None):
     parts.extend([tag_slug(p) for p in rest.split(":") if p])
     parts.append(tag_slug(value))
     return namespaced(":".join(p for p in parts if p))
+
+
+def misp_tag_id(raw, drops=MISP_LOOKUP_DROPS, tag_map=None):
+    """A tag from a MISP lookup -> a BSimVis tag id, or None when dropped.
+
+    `misp-galaxy:malpedia="Mirai"` -> `misp-galaxy:malpedia:mirai`,
+    `tlp:amber+strict` -> `tlp:amber-strict`, free text `Mirai` -> `misp:mirai`.
+    """
+    raw = str(raw or "").strip()
+    if not raw or any(fnmatch.fnmatch(raw.lower(), str(d).lower()) for d in drops):
+        return None
+    if ":" not in raw:
+        slug = tag_slug(raw)
+        return f"{MISP_NAMESPACE}:{slug}" if slug else None
+    return route_source_tag(raw, tag_map or MISP_LOOKUP_MAP, drops)
 
 
 SEVERITY_TAGS = tuple(severity_tag(s) for s in SEVERITY_LEVELS)

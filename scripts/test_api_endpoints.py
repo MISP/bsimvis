@@ -822,8 +822,51 @@ def test_ext_intel():
         )
         check("TLP:CLEAR lookup needs none", not blocked("clear"))
         check("an upload always needs confirmation", blocked("clear", upload=True))
+
+        # MISP: `trusted` skips only the AMBER question, and only as a real bool.
+        real, env = ext.misp_instances, "BSIMVIS_TEST_MISP_KEY"
+        inst = {"url": "https://misp.invalid", "key_env": env}
+        ext.misp_instances = lambda: {
+            "misp:t": {**inst, "name": "t", "trusted": True},
+            "misp:u": {**inst, "name": "u", "trusted": "yes"},
+        }
+        os.environ[env] = "x"
+
+        def misp_blocked(src, tlp, **kw):
+            gr.hset(mk, "tlp", tlp)
+            try:
+                ext.gate(gr, probe, src, **kw)
+                return False
+            except PermissionError:
+                return True
+
+        try:
+            check(
+                "trusted MISP: AMBER needs no confirm",
+                not misp_blocked("misp:t", "amber"),
+            )
+            check(
+                "trusted MISP: RED still blocked",
+                misp_blocked("misp:t", "red", confirmed=True),
+            )
+            check("trusted='yes' is untrusted", misp_blocked("misp:u", "amber"))
+        finally:
+            ext.misp_instances = real
+            os.environ.pop(env, None)
     finally:
         gr.delete(mk)
+    check(
+        "ext read lists MISP instances",
+        isinstance((st or {}).get("misp"), dict),
+        str(st)[:200],
+    )
+    test_endpoint(
+        "POST",
+        f"{base}/lookup",
+        data={"collection": COLLECTION, "source": "misp:not-configured"},
+        expected_status=400,
+        label="POST ext/lookup unconfigured MISP instance (400)",
+    )
     test_endpoint(
         "POST",
         f"{base}/import",

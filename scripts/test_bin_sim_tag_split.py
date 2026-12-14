@@ -150,9 +150,10 @@ def test_library_origin_is_borrowed_across_a_match():
     # An unmatched function has no partner to borrow from and stays original.
     ts2 = TagSplit(fid_tags)
     ts2.add_unique("b1", 10.0, "b")
-    assert abs(
-        by_id(ts2.summary(0.0, 10.0))[TAG_UNTAGGED]["unique_weight_b"] - 10.0
-    ) < 1e-9
+    assert (
+        abs(by_id(ts2.summary(0.0, 10.0))[TAG_UNTAGGED]["unique_weight_b"] - 10.0)
+        < 1e-9
+    )
 
 
 def test_drift_names_its_counterpart():
@@ -551,8 +552,11 @@ def test_axis_routing_and_parents():
     # Rulezet writes six namespaces; before family/vuln existed, five of them
     # fell through to the user axis and buried Cobalt Strike among a human's
     # bookmarks. An axis is a question, so several sources share one.
-    assert tag_axis("misp:tool:cobalt-strike") == AXIS_FAMILY
+    assert tag_axis("misp-galaxy:tool:cobalt-strike") == AXIS_FAMILY
     assert tag_axis("runtime-packer:pe:upx") == AXIS_FAMILY
+    # Free-text MISP tags are a label, not a family claim; TLP is a marking.
+    assert tag_axis("misp:honeypot") == AXIS_USER
+    assert tag_axis("tlp:red") == "marking"
     assert tag_axis("ms-caro-malware-full:malware-platform:linux") == AXIS_FAMILY
     # A mirrored rule name is the ruleset axis; only rule names live there.
     assert tag_axis("rulezet:ELF_Toriilike_persist") == AXIS_RULESET
@@ -562,14 +566,18 @@ def test_axis_routing_and_parents():
     # The named axes do not roll up: the useful node is the family itself, and
     # its ids are not all the same depth.
     for t in (
-        "misp:tool:cobalt-strike",
+        "misp-galaxy:tool:cobalt-strike",
         "runtime-packer:pe:upx",
-        "misp:ransomware:lockbit",
+        "misp-galaxy:ransomware:lockbit",
         "cve:cve-2021-44228",
     ):
         assert tag_parent(t) == t, t
     # ...so the name is the last segment, not the second, whatever the depth.
-    assert parse_tag_id("misp:tool:cobalt-strike") == ("tool", "cobalt-strike", "")
+    assert parse_tag_id("misp-galaxy:tool:cobalt-strike") == (
+        "tool",
+        "cobalt-strike",
+        "",
+    )
     assert parse_tag_id("runtime-packer:pe:upx") == ("pe", "upx", "")
     assert parse_tag_id("cve:cve-2021-44228") == ("cve", "cve-2021-44228", "")
 
@@ -579,7 +587,7 @@ def test_axis_routing_and_parents():
     fid_tags = {
         "a": {
             "origin:lib:libc:2.31": 1.0,
-            "misp:tool:cobalt-strike": 1.0,
+            "misp-galaxy:tool:cobalt-strike": 1.0,
             "cve:cve-2021-44228": 1.0,
         },
     }
@@ -587,12 +595,14 @@ def test_axis_routing_and_parents():
     split.add_unique("a", 10.0, "a")
     out = split.summaries(10.0, 0.0)
     assert (
-        by_id(out["family_summary"])["misp:tool:cobalt-strike"]["unique_weight_a"]
+        by_id(out["family_summary"])["misp-galaxy:tool:cobalt-strike"][
+            "unique_weight_a"
+        ]
         == 10.0
     )
     assert by_id(out["vuln_summary"])["cve:cve-2021-44228"]["unique_weight_a"] == 10.0
     assert joint_marginal(out["joint"], AXIS_FAMILY) == {
-        "misp:tool:cobalt-strike": {"": [0, 0, 10.0, 0, 0, 0, 1.0, 0]}
+        "misp-galaxy:tool:cobalt-strike": {"": [0, 0, 10.0, 0, 0, 0, 1.0, 0]}
     }
     assert joint_marginal(out["joint"], AXIS_VULN) == {
         "cve:cve-2021-44228": {"": [0, 0, 10.0, 0, 0, 0, 1.0, 0]}

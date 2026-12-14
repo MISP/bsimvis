@@ -136,7 +136,7 @@ const FileOverview = {
 
         const rows = [];
         if (inferred.length) rows.push(['Inferred', inferred.slice(0, 3).map(x => this.inferredBadge(x.t)).join('')]);
-        if (found.length) rows.push(['Intel', found.map(([s, c]) => `<span class="ui-chip sq" title="${escapeAttr(this.SOURCES[s] || s)}${c.detections ? `: ${escapeAttr(String(c.detections))} detections` : ''}"><i class="fa-solid fa-dna"></i> ${escapeHtml(c.family || (c.tags || [])[0] || 'found')} <span class="ui-muted">${escapeHtml(s)}</span></span>`).join('')]);
+        if (found.length) rows.push(['Intel', found.map(([s, c]) => `<span class="ui-chip sq" title="${escapeAttr(this.SOURCES[s] || s.replace(/^misp:/, 'MISP '))}${c.detections ? `: ${escapeAttr(String(c.detections))} detections` : ''}"><i class="fa-solid fa-dna"></i> ${escapeHtml(c.family || (c.tags || [])[0] || 'found')} <span class="ui-muted">${escapeHtml(s)}</span></span>`).join('')]);
         if (av.length) rows.push(['AV', this.tags(av.slice(0, 3))]);
         if (yara.length) rows.push(['YARA', this.tags(yara.slice(0, 3))]);
         if (pk.length) rows.push(['Packer', this.tags(pk)]);
@@ -241,7 +241,7 @@ const FileOverview = {
         const marks = [];
         if (own) marks.push({ t: own, label: 'this file', tip: `${UI.Timeline.day(own)}: older than ${Math.round(100 * before(own) / Math.max(total, 1))}% of members` });
         for (const [s, card] of Object.entries(this.intel)) {
-            if (card && card.found && card.first_seen && this.utc(card.first_seen)) marks.push({ t: this.utc(card.first_seen), label: `${this.SOURCES[s] || s}`, color: 'var(--accent)', tip: `${this.SOURCES[s] || s} first seen ${String(card.first_seen).slice(0, 10)}` });
+            if (card && card.found && card.first_seen && this.utc(card.first_seen)) marks.push({ t: this.utc(card.first_seen), label: `${this.SOURCES[s] || s.replace(/^misp:/, 'MISP ')}`, color: 'var(--accent)', tip: `${this.SOURCES[s] || s.replace(/^misp:/, 'MISP ')} first seen ${String(card.first_seen).slice(0, 10)}` });
         }
         const rank = own && total ? ` · older than ${Math.round(100 * before(own) / total)}%` : '';
         this.set('fo-timeline', `${head(clusterSeg + UI.Timeline.seg(c.timeline, field, 'FileOverview.pickField'))}<div class="ui-muted" style="font-size:.78rem;">${escapeHtml(c.cluster_name || c.cluster_uuid)} · ${total.toLocaleString()} members${rank}</div>
@@ -344,7 +344,7 @@ const FileOverview = {
             this.intel = (data && data.cards) || {};
             const cards = Object.entries(this.intel);
             this.set('fo-intel', head + (cards.length ? `<div class="fo-list">${cards.map(([s, c]) => {
-                const name = this.SOURCES[s] || s;
+                const name = this.SOURCES[s] || s.replace(/^misp:/, 'MISP ');
                 if (c.pending) return `<div><b>${escapeHtml(name)}</b><span class="ui-muted fo-t">analysis ${escapeHtml(c.status || 'queued')}</span></div>`;
                 if (c.error) return `<div><b>${escapeHtml(name)}</b><span class="ui-muted fo-t">${escapeHtml(c.error)}</span></div>`;
                 if (!c.found) return `<div><b>${escapeHtml(name)}</b><span class="ui-muted fo-t">not found</span></div>`;

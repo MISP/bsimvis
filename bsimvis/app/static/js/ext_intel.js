@@ -8,6 +8,14 @@ window.ExtIntel = (() => {
     let mwdbUrl = 'https://mwdb.cert.pl';
     let kunaiUrl = 'https://sandbox.kunai.rocks';
     let curColl = '';
+    let curTlp = 'clear';
+    let misp = {}; // misp:<name> -> {name, url, trusted, key_env}, from the server
+    const isMisp = (s) => s.startsWith('misp:');
+    const nameOf = (s) => NAMES[s] || (misp[s] ? `MISP ${misp[s].name}` : s);
+    // MISP cards hold finished tag ids (misp-galaxy:..., tlp:...); the rest are prefixed.
+    const tagIdOf = (s, t) => isMisp(s) ? t : `${s}:${t}`;
+    const TLP_RANK = { clear: 0, white: 0, green: 1, amber: 2, 'amber-strict': 3, red: 4 };
+    const stricter = (t) => (TLP_RANK[t] ?? 0) > (TLP_RANK[curTlp] ?? 0);
 
     const sha256Of = (file) =>
         (file.sha256 || (file.file_format || {})['Executable SHA256'] || '').toLowerCase();
@@ -67,25 +75,31 @@ window.ExtIntel = (() => {
         const text = upload
             ? `This uploads the file itself to ${site}. ${site === 'VirusTotal' ? 'VirusTotal shares uploaded files with its community.' : 'The public Kunai sandbox lists every submission, with its hashes, to anyone.'} It cannot be taken back.`
             : WARN[tlp];
+        return ask(tlp, `Send ${upload ? 'file' : 'hash'} to ${site}?`, text, `${verb} ${site}`);
+    }
+    // One yes/no dialog for every TLP question; resolves true on yes.
+    function ask(tlp, head, text, yes) {
         return new Promise(resolve => {
             const d = document.createElement('dialog');
             d.className = 'ui-dialog';
             d.innerHTML = `<form method="dialog">
-                <div class="ui-dialog-head">${tlpChip(tlp, true)}<b>Send ${upload ? 'file' : 'hash'} to ${escapeHtml(site)}?</b></div>
+                <div class="ui-dialog-head">${tlpChip(tlp === 'amber-strict' ? 'amber' : tlp, true)}<b>${escapeHtml(head)}</b></div>
                 <div class="ui-notice ${tlp === 'red' ? 'error' : 'warn'}"><i class="fa-solid fa-triangle-exclamation"></i><div>${escapeHtml(text)}</div></div>
                 <div class="ui-row" style="justify-content:flex-end; gap:8px;">
                     <button type="submit" value="no" class="ui-button" autofocus>Cancel</button>
-                    <button type="submit" value="yes" class="ui-button ${tlp === 'red' ? 'danger' : ''}">${escapeHtml(verb)} ${escapeHtml(site)}</button>
+                    <button type="submit" value="yes" class="ui-button ${tlp === 'red' ? 'danger' : ''}">${escapeHtml(yes)}</button>
                 </div></form>`;
             d.onclose = () => { resolve(d.returnValue === 'yes'); d.remove(); };
             document.body.appendChild(d);
             d.showModal();
         });
     }
-    // true = go on (clear / green, or the user confirmed)
-    const guard = async (coll, site, verb = 'Open', upload = false) => {
+    // true = go on (clear / green, or the user confirmed). A trusted MISP
+    // instance skips the AMBER question; RED is blocked for every site.
+    const guard = async (coll, site, verb = 'Open', upload = false, trusted = false) => {
         const tlp = coll ? await tlpOf(coll) : 'clear';
         if (tlp === 'red') { blocked(site); return false; }
+        if (trusted && !upload) return true;
         return !(WARN[tlp] || upload) || confirmOut(tlp, site, verb, upload);
     };
     // A RED collection's outbound links lose their href (no middle click, no copy).
@@ -147,17 +161,18 @@ window.ExtIntel = (() => {
 
     // One chip per card tag, in the tag's own colour: imported ones are solid with
     // a check, the rest toggle in or out of the next import.
-    function chipHtml(source, t, imported, picked) {
-        const tag = `${source}:${t}`;
+    function chipHtml(source, t, imported, picked, raw) {
+        const tag = tagIdOf(source, t);
+        const from = raw ? ` (MISP: ${raw})` : '';
         const color = window.tagInk ? window.tagInk(window.getTagMetadata(tag).color) : 'var(--accent)';
         const a = (p) => window.tagAlpha ? window.tagAlpha(color, p) : 'transparent';
         if (imported) {
-            return `<span class="sim-tag-card" title="Already on this file"
+            return `<span class="sim-tag-card" title="Already on this file${escapeAttr(from)}"
                 style="color:${color}; border-color:${a(40)}; background:${a(12)}; padding:2px 8px;">
                 <i class="fa-solid fa-check" style="font-size:0.65rem;"></i>${escapeHtml(tag)}</span>`;
         }
         return `<button type="button" class="sim-tag-card" data-ext-pick="${escapeAttr(source)}" data-tag="${escapeAttr(t)}"
-            aria-pressed="${picked}" title="${picked ? 'Picked for import (click to drop)' : 'Click to pick for import'}"
+            aria-pressed="${picked}" title="${picked ? 'Picked for import (click to drop)' : 'Click to pick for import'}${escapeAttr(from)}"
             style="cursor:pointer; font:inherit; font-size:0.7rem; padding:2px 8px; color:${color};
                    border:1px ${picked ? 'solid' : 'dashed'} ${a(picked ? 55 : 35)}; background:${picked ? a(14) : 'transparent'};
                    opacity:${picked ? 1 : 0.65};">
@@ -165,7 +180,8 @@ window.ExtIntel = (() => {
     }
 
     function cardHtml(source, card, configured, have, picks, canSubmit) {
-        const name = NAMES[source];
+        const name = nameOf(source);
+        const trusted = misp[source]?.trusted;
         const pending = card && card.pending;
         const btn = (configured
             ? `<button type="button" class="ui-button sm" data-ext-lookup="${source}"
@@ -178,7 +194,7 @@ window.ExtIntel = (() => {
             + (pending ? ` <button type="button" class="ui-button sm" data-ext-refresh="${source}" title="Check the analysis"><i class="fa-solid fa-rotate"></i> Refresh</button>` : '');
         let body;
         if (!configured && !card) {
-            body = note(`<i class="fa-solid fa-plug-circle-xmark"></i> Not configured: set <code>${KEYS[source]}</code> in the server's .env.`);
+            body = note(`<i class="fa-solid fa-plug-circle-xmark"></i> Not configured: set <code>${escapeHtml(KEYS[source] || misp[source]?.key_env || '')}</code> in the server's .env.`);
         } else if (!card) {
             body = note(`Not looked up yet. Nothing has been sent to ${name}.`);
         } else if (pending) {
@@ -189,7 +205,13 @@ window.ExtIntel = (() => {
             body = note(`<i class="fa-solid fa-circle-question"></i> Not found on ${name}.`);
         } else {
             const tags = card.tags || [];
-            const todo = tags.filter(t => !have.has(`${source}:${t}`));
+            const todo = tags.filter(t => !have.has(tagIdOf(source, t)));
+            const raw = card.raw_tags || {};
+            const link = (url, txt) => `<a data-ext-out="${escapeAttr(name)}" data-coll="${escapeAttr(curColl)}" href="${escapeAttr(url)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">${escapeHtml(txt)}</a>`;
+            const events = (card.events || []).slice(-5).reverse().map(e =>
+                `<tr><td style="white-space:nowrap;">${escapeHtml(e.date || '')}</td><td>${link(e.url, e.info || `Event ${e.id}`)}</td><td class="dim">${escapeHtml(e.org || '')}</td></tr>`).join('');
+            const tlpNote = card.tlp && stricter(card.tlp)
+                ? `<div class="ui-notice warn"><i class="fa-solid fa-triangle-exclamation"></i><div>MISP marks this sample TLP:${escapeHtml(card.tlp.toUpperCase())}, stricter than this collection (TLP:${escapeHtml(curTlp.toUpperCase())}). Imported tags stay readable by everyone who reads the collection.</div></div>` : '';
             const nPick = todo.filter(t => picks.has(t)).length;
             const rows = [
                 ['Names', (card.names || []).join(', ')], ['Type', card.file_type],
@@ -199,24 +221,27 @@ window.ExtIntel = (() => {
             body = `
                 ${card.family ? `<div><span class="ui-chip sq" title="Family"><i class="fa-solid fa-dna"></i> ${escapeHtml(card.family)}</span></div>` : ''}
                 ${rows ? `<table class="ui-table compact"><tbody>${rows}</tbody></table>` : ''}
+                ${tlpNote}
+                ${events ? `<table class="ui-table compact" title="${escapeAttr(`${(card.events || []).length} event(s); newest first`)}"><tbody>${events}</tbody></table>` : ''}
                 <div style="display:flex; align-items:center; gap:8px;">
                     <span class="ui-section-head" style="margin:0;">Tags</span>
                     ${todo.length > 1 ? `<a href="#" data-ext-all="${source}" style="font-size:0.72rem;">${nPick === todo.length ? 'None' : 'All'}</a>` : ''}
                     <span class="dim" style="font-size:0.72rem; margin-left:auto;">${tags.length - todo.length}/${tags.length} on this file</span>
                 </div>
                 <div style="display:flex; gap:4px; flex-wrap:wrap;">
-                    ${tags.map(t => chipHtml(source, t, have.has(`${source}:${t}`), picks.has(t))).join('') || '<span class="dim" style="font-size:0.8rem;">No tags.</span>'}
+                    ${tags.map(t => chipHtml(source, t, have.has(tagIdOf(source, t)), picks.has(t), raw[t])).join('') || '<span class="dim" style="font-size:0.8rem;">No tags.</span>'}
                 </div>
                 <div style="display:flex; gap:8px; align-items:center;">
                     ${todo.length ? `<button type="button" class="ui-button sm" data-ext-import="${source}" ${nPick ? '' : 'disabled'}
-                        title="Writes the picked tags on the file as ${source}:&lt;tag&gt;. No network call.">
+                        title="Writes the picked tags on the file${isMisp(source) ? '' : ` as ${source}:&lt;tag&gt;`}. No network call.">
                         <i class="fa-solid fa-tags"></i> Import ${nPick} tag${nPick === 1 ? '' : 's'}</button>` : ''}
                     ${card.url ? `<a data-ext-out="${name}" data-coll="${escapeAttr(curColl)}" href="${escapeAttr(card.url)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" style="font-size:0.8rem; margin-left:auto;">Open on ${name} <i class="fa-solid fa-arrow-up-right-from-square"></i></a>` : ''}
                 </div>`;
         }
         return `<div class="ui-panel" style="flex:1; min-width:280px;">
             <div class="ui-panel-head">
-                <b>${name}</b>
+                <b>${escapeHtml(name)}</b>
+                ${trusted ? '<span class="ui-chip sq" title="Trusted instance: no TLP:AMBER question. TLP:RED is still blocked">trusted</span>' : ''}
                 ${card ? `<span class="ui-muted" title="${escapeAttr(new Date(card.fetched_at).toLocaleString())}">fetched ${escapeHtml(ago(card.fetched_at))}</span>` : ''}
                 <span class="end">${btn}</span>
             </div>${body}</div>`;
@@ -227,7 +252,7 @@ window.ExtIntel = (() => {
     // Ours vs each source: the best value (oldest first seen, latest last seen) is
     // starred; any value can be written on the file, or both best ones at once.
     function datesHtml(file, cards) {
-        const srcs = ['mb', 'mwdb', 'vt'].filter(s => cards[s]?.found);
+        const srcs = ['mb', 'mwdb', 'vt', ...Object.keys(misp)].filter(s => cards[s]?.found);
         if (!srcs.some(s => cards[s].first_seen || cards[s].last_seen)) return '';
         const best = {};
         const rows = DATES.map(([f, label, pick]) => {
@@ -257,7 +282,7 @@ window.ExtIntel = (() => {
                     title="Overwrite ours with the starred ${escapeAttr(todo.map(([, l]) => l.toLowerCase()).join(' and '))}">
                     <i class="fa-solid fa-wand-magic-sparkles"></i> Use best dates</button>` : ''}
             </div>
-            <table class="ui-table compact"><thead><tr><th></th><th>Ours</th>${srcs.map(s => `<th>${NAMES[s]}</th>`).join('')}</tr></thead>
+            <table class="ui-table compact"><thead><tr><th></th><th>Ours</th>${srcs.map(s => `<th>${escapeHtml(nameOf(s))}</th>`).join('')}</tr></thead>
             <tbody>${rows}</tbody></table></div>`;
     }
 
@@ -277,26 +302,39 @@ window.ExtIntel = (() => {
         }
         if (st.mwdb_url) mwdbUrl = st.mwdb_url;
         if (st.kunai_url) kunaiUrl = st.kunai_url;
+        misp = st.misp || {};
         const tlp = await tlpOf(collection);
+        curTlp = tlp;
         const canSubmit = tlp !== 'red';
         const have = () => new Set(file.user_tags || []);
         // Every not-yet-imported tag starts picked; a click drops it.
         const picks = {};
-        const resetPicks = (s) => { picks[s] = new Set((st.cards[s]?.tags || []).filter(t => !have().has(`${s}:${t}`))); };
-        ['mb', 'mwdb', 'vt'].forEach(resetPicks);
+        const resetPicks = (s) => { picks[s] = new Set((st.cards[s]?.tags || []).filter(t => !have().has(tagIdOf(s, t)))); };
+        const tagged = ['mb', 'mwdb', 'vt', ...Object.keys(misp)];
+        tagged.forEach(resetPicks);
         const draw = () => {
             el.innerHTML = `
                 <div class="ui-section-head">External intel <details class="ui-info"><summary aria-label="About lookups">i</summary><div>A lookup sends this file's hash to the third party; Submit sends the file itself. Nothing is sent unless you click. TLP:RED sends nothing.</div></details></div>
                 ${datesHtml(file, st.cards)}
                 <div style="display:flex; gap:14px; flex-wrap:wrap;">
-                    ${['mb', 'mwdb', 'vt', 'kunai'].map(s => cardHtml(s, st.cards[s], st.configured[s], have(), picks[s] || new Set(), canSubmit)).join('')}
+                    ${['mb', 'mwdb', 'vt', 'kunai', ...Object.keys(misp)].map(s => cardHtml(s, st.cards[s], st.configured[s], have(), picks[s] || new Set(), canSubmit)).join('')}
                 </div>`;
             bindCopy(el);
             lockLinks(el, collection);
-            el.querySelectorAll('[data-ext-submit]').forEach(b => b.onclick = async () => { if (await guard(collection, NAMES[b.dataset.extSubmit], 'Upload to', true)) post('submit', b); });
+            el.querySelectorAll('[data-ext-submit]').forEach(b => b.onclick = async () => { if (await guard(collection, nameOf(b.dataset.extSubmit), 'Upload to', true)) post('submit', b); });
             el.querySelectorAll('[data-ext-refresh]').forEach(b => b.onclick = () => post('refresh', b));
-            el.querySelectorAll('[data-ext-lookup]').forEach(b => b.onclick = async () => { if (await guard(collection, NAMES[b.dataset.extLookup], 'Look up on')) post('lookup', b); });
-            el.querySelectorAll('[data-ext-import]').forEach(b => b.onclick = () => post('import', b));
+            el.querySelectorAll('[data-ext-lookup]').forEach(b => b.onclick = async () => {
+                const s = b.dataset.extLookup;
+                if (await guard(collection, nameOf(s), 'Look up on', false, misp[s]?.trusted)) post('lookup', b);
+            });
+            el.querySelectorAll('[data-ext-import]').forEach(b => b.onclick = async () => {
+                const c = st.cards[b.dataset.extImport];
+                // Informational only: the collection's TLP still decides who reads it.
+                if (c?.tlp && stricter(c.tlp) && !await ask(c.tlp, 'Import stricter TLP tags?',
+                    `MISP marks this sample TLP:${c.tlp.toUpperCase()}; this collection is TLP:${curTlp.toUpperCase()}. The imported tags will be readable by everyone who reads the collection.`,
+                    'Import anyway')) return;
+                post('import', b);
+            });
             el.querySelectorAll('[data-ext-pick]').forEach(b => b.onclick = () => {
                 const p = picks[b.dataset.extPick];
                 if (p.has(b.dataset.tag)) p.delete(b.dataset.tag); else p.add(b.dataset.tag);
@@ -378,18 +416,18 @@ window.ExtIntel = (() => {
 
     // Bulk: an explicit lookup of the files a query matches, as one EXT_LOOKUP job.
     async function bulkLookup(collection) {
-        if (!await guard(collection, 'MalwareBazaar / MWDB', 'Look up on')) return;
+        if (!await guard(collection, 'MalwareBazaar / MWDB / MISP', 'Look up on')) return;
         const q = window.prompt('Look up the files matching this file search (e.g. tag:recent, name:x). Empty = every file.', '');
         if (q === null) return;
         const params = new URLSearchParams({ collection, q, limit: 1000, bin_clusters: 'false' });
         const res = await fetch(`/api/file/search?${params}`);
         const md5s = res.ok ? ((await res.json()).files || []).map(f => f.file_md5).filter(Boolean) : [];
         if (!md5s.length) { window.showToast?.('No file matches', 'info'); return; }
-        if (!window.confirm(`Send ${md5s.length} hash(es) to MalwareBazaar and MWDB (where configured)? `)) return;
-        const importTags = window.confirm('Also import the tags found as mb:<tag> / mwdb:<tag>?');
+        if (!window.confirm(`Send ${md5s.length} hash(es) to MalwareBazaar, MWDB and every MISP instance (where configured)? `)) return;
+        const importTags = window.confirm('Also import the tags found (mb:<tag>, mwdb:<tag>, MISP tags as routed)?');
         const r = await fetch('/api/file/ext/lookup_bulk', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ collection, md5s, sources: ['mb', 'mwdb'], import_tags: importTags, confirm_tlp: true }),
+            body: JSON.stringify({ collection, md5s, sources: ['mb', 'mwdb', 'misp'], import_tags: importTags, confirm_tlp: true }),
         });
         const j = await r.json();
         window.showToast?.(r.ok ? `Lookup job queued: ${md5s.length} files on ${j.sources.join(', ')}` : (j.error || 'Failed'), r.ok ? 'success' : 'error');

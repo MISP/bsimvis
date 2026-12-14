@@ -324,3 +324,16 @@ dir = "data/logs"       # access.log (every request) and audit.log (security eve
 access = true
 max_mb = 50             # per file before rotating
 backups = 10            # access.log; audit.log keeps 5x as many
+
+# MISP instances for the Intel tab lookups (ext_intel_service). One block per
+# instance; the source is `misp:<name>`. The API key is read from the env var
+# `key_env` names (.env), never from this file. `trusted = true` only skips the
+# TLP:AMBER confirmation; TLP:RED never leaves, whatever this says.
+# [[misp.instances]]
+# name = "circl"
+# url = "https://misp.circl.lu"
+# key_env = "MISP_CIRCL_KEY"
+# verify_tls = true
+# trusted = false
+# skip_tags = ["bsimvis:*"]     # events BsimVis exported itself
+# drop = ["workflow:*", "estimative-language:*", "admiralty-scale:*"]

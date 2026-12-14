@@ -1375,7 +1375,7 @@ ext_bulk_model = api.model(
 class FileExtIntel(Resource):
     @ns_file.doc(
         params={"collection": "Collection name (default: main)"},
-        description="Cached MalwareBazaar / MWDB lookups of a file. Never calls out.",
+        description="Cached MalwareBazaar / MWDB / VT / Kunai / MISP (misp:<name>) lookups of a file. Never calls out.",
     )
     def get(self, file_md5):
         """Cached external intel cards of a file."""
@@ -1418,7 +1418,9 @@ class FileExtLookup(Resource):
 
 @ns_file.route("/<string:file_md5>/ext/import")
 class FileExtImport(Resource):
-    @ns_file.doc(description="Writes a cached lookup's tags as mb:<tag> / mwdb:<tag>.")
+    @ns_file.doc(
+        description="Writes a cached lookup's tags as mb:<tag> / mwdb:<tag> (MISP: misp-galaxy:..., tlp:..., misp:<free text>)."
+    )
     @ns_file.expect(ext_import_model)
     def post(self, file_md5):
         """Imports a cached lookup's tags onto the file."""

@@ -10,8 +10,15 @@ family, first_seen, last_seen, names, url, error}. Imported tags are `mb:<tag>`
 / `mwdb:<tag>` / `vt:<tag>` user tags written by the "ext" writer. A sandbox
 source (`vt`, `kunai`) also keeps `analysis_id`, `status` and `pending` while a
 submitted file is being analysed; `refresh()` advances it.
+
+MISP: one source per `[[misp.instances]]` entry, named `misp:<name>`, key in the
+env var its `key_env` names. Its tags are already tag ids (`tag_taxonomy.misp_tag_id`:
+`misp-galaxy:malpedia:mirai`, `tlp:red`, `misp:<free text>`), `raw_tags` maps each
+back to MISP's own string. An instance is untrusted unless `trusted = true`:
+trusted only skips the AMBER confirmation. TLP:RED stays blocked for every source.
 """
 
+import fnmatch
 import json
 import os
 import re
@@ -40,6 +47,32 @@ def _call(fn, *a, retries=(5, 15, 45, 90), **kw):
             return r
         print(f"HTTP {r.status_code}, retrying in {wait}s", file=sys.stderr)
         time.sleep(wait)
+
+
+def misp_instances():
+    """{source id: instance config} of the configured MISP instances."""
+    from bsimvis.app.services.config_service import config_service
+
+    out = {}
+    for inst in config_service.get("misp.instances", []) or []:
+        if inst.get("name") and inst.get("url"):
+            out[f"misp:{inst['name']}"] = inst
+    return out
+
+
+def sources():
+    return SOURCES + tuple(misp_instances())
+
+
+def key_env(source):
+    if source.startswith("misp:"):
+        return misp_instances().get(source, {}).get("key_env") or "MISP_API_KEY"
+    return KEY_ENV.get(source)
+
+
+def is_trusted(source):
+    # ponytail: strict default, only an explicit `trusted = true` (a bool) counts
+    return misp_instances().get(source, {}).get("trusted") is True
 
 
 def mwdb_base():
@@ -202,6 +235,53 @@ class Vt:
         return self._get(f"analyses/{aid}")["attributes"]["status"]
 
 
+class Misp:
+    def __init__(self, inst, retries=(5, 15, 45, 90)):
+        self.inst = inst
+        self.base = inst["url"].rstrip("/")
+        self.s = requests.Session()
+        self.s.verify = inst.get("verify_tls", True) is not False
+        self.s.headers.update(
+            {
+                "Authorization": os.environ[inst.get("key_env") or "MISP_API_KEY"],
+                "Accept": "application/json",
+                "Content-Type": "application/json",
+            }
+        )
+        self.retries = retries
+
+    def raw(self, *hashes):
+        """Every attribute holding one of these hashes, with its event and tags."""
+        body = {
+            "returnFormat": "json",
+            "value": [h for h in hashes if h],
+            "includeEventTags": True,
+            "includeContext": True,
+            "limit": 200,
+        }
+        r = _call(
+            self.s.post,
+            f"{self.base}/attributes/restSearch",
+            json=body,
+            timeout=120,
+            retries=self.retries,
+        )
+        attrs = (r.json().get("response") or {}).get("Attribute") or []
+        if not attrs:
+            return None
+        return {
+            "base": self.base,
+            "attributes": attrs,
+            "skip_tags": self.inst.get("skip_tags", MISP_SKIP_TAGS),
+            "drop": self.inst.get("drop"),
+        }
+
+
+# Events BsimVis exported itself (worktree-misp-export-pilot tags them
+# `bsimvis:*`): a lookup must not confirm our own labels back to us.
+MISP_SKIP_TAGS = ("bsimvis:*",)
+
+
 def kunai_base():
     return os.environ.get("KUNAI_URL", "https://sandbox.kunai.rocks").rstrip("/")
 
@@ -260,10 +340,72 @@ def _utc(ts):
     return time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(ts)) if ts else None
 
 
+def _misp_card(d):
+    from bsimvis.app.services.tag_taxonomy import (
+        MISP_LOOKUP_DROPS,
+        _split_source_tag,
+        misp_tag_id,
+    )
+
+    skip = [str(g).lower() for g in d.get("skip_tags") or ()]
+    drop = d.get("drop") or MISP_LOOKUP_DROPS
+    events, raw_tags, family = {}, {}, None
+    for a in d.get("attributes") or []:
+        ev = a.get("Event") or {}
+        names = [
+            t["name"]
+            for t in (a.get("Tag") or []) + (ev.get("Tag") or [])
+            if t.get("name")
+        ]
+        if any(fnmatch.fnmatch(n.lower(), g) for n in names for g in skip):
+            continue
+        eid = str(ev.get("id") or a.get("event_id") or "")
+        events.setdefault(
+            eid,
+            {
+                "id": eid,
+                "uuid": ev.get("uuid"),
+                "info": ev.get("info"),
+                "date": ev.get("date"),
+                "org": (ev.get("Orgc") or {}).get("name"),
+                "threat_level_id": ev.get("threat_level_id"),
+                "url": f"{d['base']}/events/view/{eid}",
+            },
+        )
+        for n in names:
+            tid = misp_tag_id(n, drop)
+            if tid:
+                raw_tags.setdefault(tid, n)
+            if not family and tid and tid.startswith("misp-galaxy:malpedia:"):
+                family = _split_source_tag(n)[1]
+    if not events:
+        return {"found": False, "tags": []}
+    evs = sorted(events.values(), key=lambda e: e.get("date") or "")
+    dates = [e["date"] for e in evs if e.get("date")]
+    tlps = [t.split(":", 1)[1] for t in raw_tags if t.startswith("tlp:")]
+    return {
+        "found": True,
+        "family": family,
+        "events": evs,
+        "first_seen": dates[0] if dates else None,
+        "last_seen": dates[-1] if dates else None,
+        "url": evs[-1]["url"],
+        "tags": sorted(raw_tags),
+        "raw_tags": raw_tags,
+        "tlp": max(tlps, key=lambda t: TLP_RANK.get(t, 0)) if tlps else None,
+    }
+
+
+# MISP TLP values, strictest last; `white` is the TLP 1.0 name of `clear`.
+TLP_RANK = {"clear": 0, "white": 0, "green": 1, "amber": 2, "amber-strict": 3, "red": 4}
+
+
 def summarize(source, d):
     """A raw API record -> the cached card fields (pure, checked in demo())."""
     if d is None:
         return {"found": False, "tags": []}
+    if source.startswith("misp:"):
+        return _misp_card(d)
     if source == "mb":
         tags = list(d.get("tags") or [])
         if d.get("signature"):
@@ -330,21 +472,38 @@ def cache_key(collection, md5, source):
 
 def configured():
     return {
-        **{s: bool(os.environ.get(k)) for s, k in KEY_ENV.items()},
+        **{s: bool(os.environ.get(key_env(s))) for s in sources() if key_env(s)},
         "kunai": True,
     }
 
 
+def misp_info():
+    """What the UI shows per MISP instance. Never the key."""
+    return {
+        s: {
+            "name": i["name"],
+            "url": i["url"].rstrip("/"),
+            "trusted": is_trusted(s),
+            "key_env": key_env(s),
+        }
+        for s, i in misp_instances().items()
+    }
+
+
 def _client(source, retries):
+    if source.startswith("misp:"):
+        return Misp(misp_instances()[source], retries)
     return {"mb": Bazaar, "mwdb": Mwdb, "vt": Vt, "kunai": Kunai}[source](retries)
 
 
 def gate(r, collection, source, confirmed=False, upload=False):
-    """Raises unless this collection may talk to `source`. TLP:RED never does."""
-    if source not in SOURCES:
+    """Raises unless this collection may talk to `source`. TLP:RED never does.
+    A trusted MISP instance needs no confirmation on AMBER."""
+    if source not in sources():
         raise ValueError(f"unknown source {source!r}")
-    if source in KEY_ENV and not os.environ.get(KEY_ENV[source]):
-        raise RuntimeError(f"{KEY_ENV[source]} is not set on the server")
+    env = key_env(source)
+    if env and not os.environ.get(env):
+        raise RuntimeError(f"{env} is not set on the server")
     from bsimvis.app.services import access_service
 
     tlp = access_service.get_access(collection, r)["tlp"]
@@ -352,6 +511,8 @@ def gate(r, collection, source, confirmed=False, upload=False):
         raise PermissionError(
             f"{collection} is TLP:{tlp.upper()}: nothing leaves the instance"
         )
+    if is_trusted(source) and not upload:
+        return
     if (upload or tlp not in access_service.EXT_TLPS) and not confirmed:
         raise PermissionError(
             f"{collection} is TLP:{tlp.upper()}: confirm in the UI to send"
@@ -372,7 +533,13 @@ def lookup(r, collection, md5, source, sha256=None, retries=(5, 15), confirmed=F
     gate(r, collection, source, confirmed)
     doc = {"source": source, "fetched_at": int(time.time() * 1000)}
     try:
-        doc.update(summarize(source, _client(source, retries).raw(sha256 or md5)))
+        client = _client(source, retries)
+        raw = (
+            client.raw(md5, sha256)
+            if source.startswith("misp:")
+            else client.raw(sha256 or md5)
+        )
+        doc.update(summarize(source, raw))
     except Exception as e:
         doc.update({"found": False, "tags": [], "error": str(e)[:300]})
     return _store(r, collection, md5, source, doc)
@@ -451,17 +618,32 @@ def refresh(r, collection, md5, source, sha256=None):
 
 def cached(r, collection, md5):
     """{source: card} of what earlier lookups stored. No network."""
+    srcs = sources()
     pipe = r.pipeline(transaction=False)
-    for s in SOURCES:
+    for s in srcs:
         pipe.get(cache_key(collection, md5, s))
-    return {s: json.loads(v) for s, v in zip(SOURCES, pipe.execute()) if v}
+    return {s: json.loads(v) for s, v in zip(srcs, pipe.execute()) if v}
+
+
+def tag_id(source, t):
+    """A card tag -> the tag written on the file. MISP cards already hold ids."""
+    return t if source.startswith("misp:") else f"{TAG_PREFIX[source]}:{t}"
 
 
 def import_tags(collection, md5, source, card, tag_service):
-    """Write a card's tags as `mb:<tag>` / `mwdb:<tag>` on the file. -> tags added."""
+    """Write a card's tags as `mb:<tag>` / `mwdb:<tag>` (MISP: as routed) on the
+    file. -> tags added."""
+    from bsimvis.app.services.redis_client import get_redis
+
+    # add_user_tag answers True for a tag already there: skip those, so `added`
+    # is what this import really added.
+    meta = get_redis().get(f"{collection}:file:{md5}:meta")
+    have = set(json.loads(meta).get("user_tags") or []) if meta else set()
     added = []
     for t in card.get("tags") or []:
-        tag = f"{TAG_PREFIX[source]}:{t}"
+        tag = tag_id(source, t)
+        if tag in have:
+            continue
         if tag_service.add_user_tag(
             collection, "file", f"{collection}:file:{md5}", tag, writer="ext"
         ):
@@ -510,6 +692,44 @@ def demo():
     assert vt["first_seen"] == "1970-01-02 00:00:00"
     kn = summarize("kunai", {"uuid": "u1", "status": "running"})
     assert kn["pending"] and kn["url"].endswith("/analysis/u1"), kn
+    ev = {"id": "7", "uuid": "e7", "info": "Mirai wave", "date": "2026-10-01"}
+    mi = summarize(
+        "misp:circl",
+        {
+            "base": "https://misp.example",
+            "skip_tags": MISP_SKIP_TAGS,
+            "attributes": [
+                {
+                    "event_id": "7",
+                    "Event": {**ev, "Tag": [{"name": "tlp:amber+strict"}]},
+                    "Tag": [
+                        {"name": 'misp-galaxy:malpedia="Mirai"'},
+                        {"name": "Honeypot"},
+                        {"name": 'workflow:state="incomplete"'},
+                        {"name": 'misp-galaxy:mitre-attack-pattern="Obf - T1027"'},
+                    ],
+                },
+                {  # our own export: ignored
+                    "event_id": "9",
+                    "Event": {"id": "9", "date": "2020-01-01"},
+                    "Tag": [{"name": 'bsimvis:scope="core"'}, {"name": "tlp:red"}],
+                },
+            ],
+        },
+    )
+    assert mi["tags"] == [
+        "misp-galaxy:malpedia:mirai",
+        "misp:honeypot",
+        "mitre:t1027",
+        "tlp:amber-strict",
+    ], mi["tags"]
+    assert mi["family"] == "Mirai" and mi["tlp"] == "amber-strict", mi
+    assert (
+        mi["raw_tags"]["misp-galaxy:malpedia:mirai"] == 'misp-galaxy:malpedia="Mirai"'
+    )
+    assert mi["first_seen"] == "2026-10-01" and len(mi["events"]) == 1, mi
+    assert mi["url"] == "https://misp.example/events/view/7"
+    assert tag_id("misp:circl", "tlp:red") == "tlp:red" and tag_id("mb", "x") == "mb:x"
     print("ext_intel_service: ok")
 
 

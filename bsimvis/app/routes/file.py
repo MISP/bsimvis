@@ -1449,6 +1449,7 @@ def ext_intel(file_md5):
         "configured": ext.configured(),
         "mwdb_url": ext.mwdb_base(),
         "kunai_url": ext.kunai_base(),
+        "misp": ext.misp_info(),
         "cards": ext.cached(get_redis(), collection, file_md5),
     }
 
@@ -1460,8 +1461,8 @@ def ext_intel_lookup(file_md5):
     data = request.json or {}
     collection = data.get("collection", "main")
     source = data.get("source")
-    if source not in ext.SOURCES:
-        return {"error": f"source must be one of {list(ext.SOURCES)}"}, 400
+    if source not in ext.sources():
+        return {"error": f"source must be one of {list(ext.sources())}"}, 400
     found = _ext_file(file_md5, collection)
     if not found:
         return {"error": "File not found"}, 404
@@ -1504,20 +1505,30 @@ def ext_intel_bulk():
 
     data = request.json or {}
     collection = data.get("collection", "main")
-    sources = [s for s in data.get("sources") or [] if s in ("mb", "mwdb")]
+    asked = data.get("sources") or []
+    if "misp" in asked:  # every configured MISP instance
+        asked = [*asked, *(s for s in ext.sources() if s.startswith("misp:"))]
+    sources = [
+        s
+        for s in dict.fromkeys(asked)
+        if s in ("mb", "mwdb") or (s in ext.sources() and s.startswith("misp:"))
+    ]
     md5s = [m for m in data.get("md5s") or [] if isinstance(m, str)]
     if not sources or not md5s:
         return {"error": "sources and md5s are required"}, 400
-    sources = [s for s in sources if ext.configured()[s]]
-    if not sources:
-        return {"error": "No requested source is configured on the server"}, 400
-    from bsimvis.app.services import access_service
-
-    tlp = access_service.get_access(collection)["tlp"]
-    if tlp in access_service.BLOCK_TLPS:
-        return {"error": f"{collection} is TLP:{tlp.upper()}: nothing leaves"}, 403
-    if tlp not in access_service.EXT_TLPS and not data.get("confirm_tlp"):
-        return {"error": f"{collection} is TLP:{tlp.upper()}, hashes stay here"}, 403
+    # Same per-source gate as a single lookup: key set, TLP, trusted MISP.
+    ok, err = [], (400, "No requested source is configured on the server")
+    for s in sources:
+        try:
+            ext.gate(get_redis(), collection, s, bool(data.get("confirm_tlp")))
+            ok.append(s)
+        except PermissionError as e:
+            err = (403, str(e))
+        except RuntimeError as e:
+            err = err if err[0] == 403 else (400, str(e))
+    if not ok:
+        return {"error": err[1]}, err[0]
+    sources = ok
     job_id = job_service.create_job(
         JobType.EXT_LOOKUP,
         {

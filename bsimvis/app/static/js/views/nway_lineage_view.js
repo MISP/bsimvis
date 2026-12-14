@@ -125,7 +125,7 @@ window.NwayLineageView = {
         const paintTsrc = () => tsrcSeg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tsrc === st.tsrc)));
         paintTsrc();
         tsrcSeg.addEventListener('click', e => { const b = e.target.closest('button[data-tsrc]'); if (!b || b.dataset.tsrc === st.tsrc) return; st.tsrc = b.dataset.tsrc; paintTsrc(); writeUrl(); load(); });
-        const fetchBtn = mk('button', { type: 'button', class: 'ui-button sm', title: 'Look up every file of this set on MalwareBazaar, MWDB, MISP (and VirusTotal if checked). Sends their hashes out' });
+        const fetchBtn = mk('button', { type: 'button', class: 'ui-button sm primary', title: 'Look up every file of this set on MalwareBazaar, MWDB, MISP (and VirusTotal if checked). Sends their hashes out' });
         fetchBtn.innerHTML = '<i class="fa-solid fa-cloud-arrow-down"></i> Fetch dates';
         let lastDoc = null;
         fetchBtn.addEventListener('click', async () => {
@@ -246,7 +246,7 @@ window.NwayLineageView = {
         // the view picker, date field, Table toggle and status, then the chart's search hits and Back / Reset view
         let tools = null;
         const placeTools = () => {
-            if (tools && tools.slot) tools.slot.replaceChildren(viewPick, tfieldSel, tsrcSeg, fetchBtn, tableBtn, status, ...(this._inst ? this._inst.toolsEls : []));
+            if (tools && tools.slot) tools.slot.replaceChildren(viewPick, tfieldSel, tableBtn, status, ...(this._inst ? this._inst.toolsEls : []));
             if (tools && tools.chips && this._inst) tools.chips.replaceChildren(this._inst.chipsEl);
             if (window.SearchPalette) SearchPalette.setList({ label: 'Files', q: this._inst ? this._inst.findQ() : '', apply: text => { if (this._inst) this._inst.find(text); } });
         };
@@ -367,6 +367,8 @@ window.NwayLineageView = {
                     },
                     // the tree's layout and root, and every other control of the view, sit behind "More"; it starts open when the URL carries a non-default one
                     more: [layoutSel, rootSel],
+                    // the Timeline's date source and Fetch dates float in the canvas, beside zoom
+                    toolbar: [tsrcSeg, fetchBtn],
                     moreOpen: advanced(),
                     fetchFile: id => get({ file: id }),
                     lens: lensOf(st.group),

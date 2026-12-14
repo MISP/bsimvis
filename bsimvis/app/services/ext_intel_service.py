@@ -273,9 +273,7 @@ class Misp:
             "base": self.base,
             "attributes": attrs,
             "skip_tags": self.inst.get("skip_tags", MISP_SKIP_TAGS),
-            # Overmind instances (2.5.35+ with the theme, 3.0) need `view2`: `view` fails
-            # there (misppriv.circl.lu). Pre-2.5.35 instances only have `view`.
-            "event_view": "view2" if self.inst.get("event_view") == "view2" else "view",
+            "event_view": event_view(self.inst),
             "drop": self.inst.get("drop"),
         }
 
@@ -632,9 +630,16 @@ def cached(r, collection, md5):
     return cards
 
 
+def event_view(inst):
+    """The event page of a MISP `version`: `view2` from 2.5.35 (Overmind, the only
+    UI in 3.0, where `view` fails: misppriv.circl.lu), `view` before or unknown."""
+    v = tuple(int(x) for x in re.findall(r"\d+", str(inst.get("version") or ""))[:3])
+    return "view2" if v >= (2, 5, 35) else "view"
+
+
 def _relink(card, inst):
-    """Event links from the current config, so an `event_view` change fixes old cards."""
-    view = "view2" if inst.get("event_view") == "view2" else "view"
+    """Event links from the current config, so a `version` change fixes old cards."""
+    view = event_view(inst)
     base = inst["url"].rstrip("/")
     for e in card["events"]:
         e["url"] = f"{base}/events/{view}/{e['id']}"
@@ -754,7 +759,13 @@ def demo():
         },
     )
     assert v2["url"] == "https://m/events/view2/3", v2
-    _relink(mi, {"url": "https://misp.example/", "event_view": "view2"})
+    assert [event_view({"version": v}) for v in ("3.0", "2.5.35", "2.5.4", "")] == [
+        "view2",
+        "view2",
+        "view",
+        "view",
+    ]
+    _relink(mi, {"url": "https://misp.example/", "version": "3.0"})
     assert mi["url"] == "https://misp.example/events/view2/7", mi["url"]
     assert tag_id("misp:circl", "tlp:red") == "tlp:red" and tag_id("mb", "x") == "mb:x"
     print("ext_intel_service: ok")

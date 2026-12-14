@@ -1102,34 +1102,55 @@ class Worker:
             from bsimvis.app.services.index_service import file_sha256
             from bsimvis.app.services.tag_service import tag_service
 
+            from concurrent.futures import ThreadPoolExecutor
+
             md5s, sources = payload.get("md5s") or [], payload.get("sources") or []
-            found = tagged = 0
-            for i, md5 in enumerate(md5s):
+            files = []
+            for md5 in md5s:
                 raw = self.r_data.get(f"{collection}:file:{md5}:meta")
-                if not raw:
-                    continue
-                sha = file_sha256(json.loads(raw))
-                for source in sources:
-                    card = ext.lookup(
-                        self.r_data,
-                        collection,
-                        md5,
-                        source,
-                        sha,
-                        retries=(5, 15, 45),
-                        confirmed=bool(payload.get("confirm_tlp")),
+                if raw:
+                    files.append((md5, file_sha256(json.loads(raw))))
+            total, lock = max(1, len(files) * len(sources)), threading.Lock()
+            prog = {"done": 0, "found": 0}
+            hits = []
+
+            # Each source has its own rate limit: one thread per source, files in order within it.
+            def run(source):
+                for md5, card in ext.lookup_many(
+                    self.r_data,
+                    collection,
+                    files,
+                    source,
+                    confirmed=bool(payload.get("confirm_tlp")),
+                ):
+                    with lock:
+                        prog["done"] += 1
+                        if card.get("found"):
+                            prog["found"] += 1
+                            hits.append((md5, source, card))
+                        if job_id and prog["done"] % 5 == 0:
+                            self.job_service.update_progress(
+                                job_id,
+                                int(prog["done"] * 100 / total),
+                                f"Looked up {prog['done']}/{total}: {prog['found']} hits",
+                            )
+
+            with ThreadPoolExecutor(max(1, len(sources))) as ex:
+                list(ex.map(run, sources))
+            # tags last and serially: two sources never write one file's tags at once
+            tagged = 0
+            if payload.get("import_tags"):
+                for md5, source, card in hits:
+                    tagged += len(
+                        ext.import_tags(collection, md5, source, card, tag_service)
                     )
-                    found += bool(card.get("found"))
-                    if card.get("found") and payload.get("import_tags"):
-                        tagged += len(
-                            ext.import_tags(collection, md5, source, card, tag_service)
-                        )
-                if job_id:
-                    self.job_service.update_progress(
-                        job_id,
-                        int((i + 1) * 100 / len(md5s)),
-                        f"Looked up {i + 1}/{len(md5s)} files: {found} hits, {tagged} tags",
-                    )
+            if job_id:
+                self.job_service.update_progress(
+                    job_id,
+                    100,
+                    f"Looked up {len(files)} files on {len(sources)} sources: "
+                    f"{prog['found']} hits, {tagged} tags",
+                )
             return True
 
         elif jtype == JobType.EXT_SUBMIT.value:

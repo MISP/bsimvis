@@ -251,14 +251,14 @@ class Misp:
         )
         self.retries = retries
 
-    def raw(self, *hashes):
+    def raw(self, *hashes, limit=200):
         """Every attribute holding one of these hashes, with its event and tags."""
         body = {
             "returnFormat": "json",
             "value": [h for h in hashes if h],
             "includeEventTags": True,
             "includeContext": True,
-            "limit": 200,
+            "limit": limit,
         }
         r = _call(
             self.s.post,
@@ -529,26 +529,76 @@ def _store(r, collection, md5, source, doc):
     return doc
 
 
+def _card(r, collection, md5, source, fetch):
+    """Cache and return the card `fetch()` (the raw record) gives; an error is a card too."""
+    doc = {"source": source, "fetched_at": int(time.time() * 1000)}
+    raw = r.get(cache_key(collection, md5, source))
+    if raw and json.loads(raw).get("submitted_at"):
+        doc["submitted_at"] = json.loads(raw)["submitted_at"]
+    try:
+        doc.update(summarize(source, fetch()))
+    except Exception as e:
+        doc.update({"found": False, "tags": [], "error": str(e)[:300]})
+    return _store(r, collection, md5, source, doc)
+
+
 def lookup(r, collection, md5, source, sha256=None, retries=(5, 15), confirmed=False):
     """Ask `source` about one file, cache and return the card. Sends the hash out.
 
     AMBER collections need `confirmed` (the user accepted the UI warning); RED never."""
     gate(r, collection, source, confirmed)
-    doc = {"source": source, "fetched_at": int(time.time() * 1000)}
-    old = cached(r, collection, md5).get(source) or {}
-    if old.get("submitted_at"):
-        doc["submitted_at"] = old["submitted_at"]
-    try:
+
+    def fetch():
         client = _client(source, retries)
-        raw = (
-            client.raw(md5, sha256)
-            if source.startswith("misp:")
-            else client.raw(sha256 or md5)
-        )
-        doc.update(summarize(source, raw))
-    except Exception as e:
-        doc.update({"found": False, "tags": [], "error": str(e)[:300]})
-    return _store(r, collection, md5, source, doc)
+        if source.startswith("misp:"):
+            return client.raw(md5, sha256)
+        return client.raw(sha256 or md5)
+
+    return _card(r, collection, md5, source, fetch)
+
+
+MISP_CHUNK = 25  # files per restSearch
+
+
+def _misp_part(raw, hashes):
+    """The part of a batched MISP answer about one file (its md5 / sha256), else None."""
+    hs = {h.lower() for h in hashes if h}
+    mine = [
+        a
+        for a in (raw or {}).get("attributes") or []
+        if hs & set(str(a.get("value", "")).lower().split("|"))
+    ]
+    return {**raw, "attributes": mine} if mine else None
+
+
+def lookup_many(r, collection, files, source, retries=(5, 15, 45), confirmed=False):
+    """Look up [(md5, sha256)] on one source and yield (md5, card). Sends the hashes out.
+
+    One client (one HTTP session) for the whole list; MISP asks MISP_CHUNK
+    files per restSearch instead of one call per file."""
+    gate(r, collection, source, confirmed)
+    client = _client(source, retries)
+    if not source.startswith("misp:"):
+        for md5, sha in files:
+            yield md5, _card(r, collection, md5, source, lambda: client.raw(sha or md5))
+        return
+    for i in range(0, len(files), MISP_CHUNK):
+        part = files[i : i + MISP_CHUNK]
+        try:
+            raw, err = (
+                client.raw(*(h for f in part for h in f), limit=200 * len(part)),
+                None,
+            )
+        except Exception as e:
+            raw, err = None, e
+
+        def fetch(md5, sha):
+            if err:
+                raise err
+            return _misp_part(raw, (md5, sha)) if raw else None
+
+        for md5, sha in part:
+            yield md5, _card(r, collection, md5, source, lambda: fetch(md5, sha))
 
 
 def submit(r, collection, md5, source, data, sha256=None, confirmed=False):
@@ -706,6 +756,49 @@ def import_tags(collection, md5, source, card, tag_service):
     return added
 
 
+def _check_lookup_many():
+    """lookup_many with a fake store and client: one restSearch per MISP_CHUNK files."""
+    global _client, gate
+
+    class R(dict):
+        def get(self, k):
+            return dict.get(self, k)
+
+        def set(self, k, v):
+            self[k] = v
+
+    calls = []
+
+    class FakeMisp:
+        def raw(self, *hs, limit=200):
+            calls.append(len(hs))
+            if len(calls) == 2:
+                raise RuntimeError("boom")
+            return {
+                "base": "b",
+                "attributes": [
+                    {
+                        "value": f"f|{hs[0]}",
+                        "event_id": "1",
+                        "Event": {"id": "1", "date": "2026-01-01"},
+                    }
+                ],
+            }
+
+    real = _client, gate
+    _client, gate = (lambda s, r: FakeMisp()), (lambda *a, **k: None)
+    try:
+        r = R()
+        files = [(f"m{i}", f"s{i}") for i in range(MISP_CHUNK + 3)]
+        cards = dict(lookup_many(r, "c", files, "misp:x"))
+    finally:
+        _client, gate = real
+    assert calls == [2 * MISP_CHUNK, 6], calls
+    assert cards["m0"]["found"] and not cards["m1"]["found"], cards["m1"]
+    assert "boom" in cards[f"m{MISP_CHUNK}"]["error"]
+    assert json.loads(r[cache_key("c", "m0", "misp:x")])["first_seen"] == "2026-01-01"
+
+
 def demo():
     mb = summarize(
         "mb",
@@ -802,6 +895,10 @@ def demo():
     _relink(mi, {"url": "https://misp.example/", "version": "3.0"})
     assert mi["url"] == "https://misp.example/events/view2/7", mi["url"]
     assert tag_id("misp:circl", "tlp:red") == "tlp:red" and tag_id("mb", "x") == "mb:x"
+    batch = {"base": "b", "attributes": [{"value": "x.elf|AA"}, {"value": "bb"}]}
+    assert _misp_part(batch, ("aa", None))["attributes"] == [{"value": "x.elf|AA"}]
+    assert _misp_part(batch, ("cc", "dd")) is None
+    _check_lookup_many()
     day = 86400000
     sd = seen_dates(
         {"first_seen": "1970-01-11"},

@@ -877,7 +877,8 @@ def test_ext_intel():
     test_endpoint(
         "POST",
         "/api/file/ext/lookup_bulk",
-        data={"collection": COLLECTION, "md5s": [file_md5], "sources": ["vt"]},
+        # never a real source: with a key set this would queue a real lookup
+        data={"collection": COLLECTION, "md5s": [file_md5], "sources": ["nope"]},
         expected_status=400,
         label="POST ext/lookup_bulk unknown source (400)",
     )

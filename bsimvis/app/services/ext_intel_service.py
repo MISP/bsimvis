@@ -273,6 +273,8 @@ class Misp:
             "base": self.base,
             "attributes": attrs,
             "skip_tags": self.inst.get("skip_tags", MISP_SKIP_TAGS),
+            # `view` works on every MISP; `view2` is the Overmind page (2.5.35+, 3.0 default)
+            "event_view": "view2" if self.inst.get("event_view") == "view2" else "view",
             "drop": self.inst.get("drop"),
         }
 
@@ -369,7 +371,7 @@ def _misp_card(d):
                 "date": ev.get("date"),
                 "org": (ev.get("Orgc") or {}).get("name"),
                 "threat_level_id": ev.get("threat_level_id"),
-                "url": f"{d['base']}/events/view/{eid}",
+                "url": f"{d['base']}/events/{d.get('event_view') or 'view'}/{eid}",
             },
         )
         for n in names:
@@ -729,6 +731,15 @@ def demo():
     )
     assert mi["first_seen"] == "2026-10-01" and len(mi["events"]) == 1, mi
     assert mi["url"] == "https://misp.example/events/view/7"
+    v2 = summarize(
+        "misp:x",
+        {
+            "base": "https://m",
+            "event_view": "view2",
+            "attributes": [{"event_id": "3", "Event": {"id": "3"}}],
+        },
+    )
+    assert v2["url"] == "https://m/events/view2/3", v2
     assert tag_id("misp:circl", "tlp:red") == "tlp:red" and tag_id("mb", "x") == "mb:x"
     print("ext_intel_service: ok")
 

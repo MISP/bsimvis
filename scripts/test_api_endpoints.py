@@ -7881,6 +7881,56 @@ def _check_lineage_tmove(base, url):
         check(f"nway lineage tmove: {bad[:20]}... is a 400", get(tmove=bad)[0] == 400)
 
 
+def _check_lineage_intel(base, url, first):
+    """tsrc=intel reads the cached ext cards (stubs here, nothing is sent out)."""
+    from bsimvis.app.services.index_service import parse_timestamp
+    from bsimvis.app.services.redis_client import get_redis
+
+    r = get_redis()
+    second = f"{COLLECTION}:{file_md5_2}"
+    keys = {
+        f"{COLLECTION}:file:{file_md5_2}:ext:mb": {
+            "source": "mb",
+            "found": True,
+            "first_seen": "2020-01-02 00:00:00",
+        },
+        # a VT date after our own upload is not a sighting
+        f"{COLLECTION}:file:{file_md5}:ext:vt": {
+            "source": "vt",
+            "found": True,
+            "first_seen": "2000-01-01 00:00:00",
+            "submitted_at": parse_timestamp("1999-01-01"),
+        },
+    }
+    for k, v in keys.items():
+        r.set(k, json.dumps(v))
+    try:
+        p = {**base, "order": "time", "tfield": "first_seen"}
+        res = requests.get(url, params={**p, "tsrc": "intel"}, timeout=60)
+        t = res.json() if res.status_code == 200 else {}
+        tn = {x["id"]: x for x in t.get("nodes", [])}
+        check(
+            "nway lineage tsrc=intel: card dates fill undated files, with their source",
+            res.status_code == 200
+            and t.get("tsrc") == "intel"
+            and tn.get(second, {}).get("t") == parse_timestamp("2020-01-02 00:00:00")
+            and tn[second]["t_src"] == "mb"
+            and tn[first]["t_src"] == "meta"
+            and file_md5 in t.get("files_by_coll", {}).get(COLLECTION, []),
+            f"HTTP {res.status_code} {str(tn)[:300]}",
+        )
+        res = requests.get(url, params=p, timeout=60)
+        tn = {x["id"]: x for x in res.json().get("nodes", [])}
+        check(
+            "nway lineage tsrc=meta (default): cards ignored",
+            tn.get(second, {}).get("t") is None and "t_src" not in tn.get(second, {}),
+        )
+        res = requests.get(url, params={**p, "tsrc": "x"}, timeout=60)
+        check("nway lineage: bad tsrc is a 400", res.status_code == 400)
+    finally:
+        r.delete(*keys)
+
+
 def test_nway_lineage():
     print(_color(f"\n{'='*60}", CYAN))
     print(_color(" STEP 3c-quater – N-way lineage tree", BOLD))
@@ -7992,6 +8042,7 @@ def test_nway_lineage():
         check(f"nway lineage time ({tf}): partitions add up", ok is True, str(ok))
     r = requests.get(url, params={**base, "order": "time", "tfield": "x"}, timeout=60)
     check("nway lineage: bad tfield is a 400", r.status_code == 400)
+    _check_lineage_intel(base, url, first)
     _check_lineage_tmove(base, url)
     r = requests.get(url, params={**base, "root": "0" * 32}, timeout=60)
     check("nway lineage: unknown root is a 400", r.status_code == 400)

@@ -457,5 +457,62 @@ window.ExtIntel = (() => {
         window.showToast?.(r.ok ? `Lookup job queued: ${md5s.length} files on ${j.sources.join(', ')}` : (j.error || 'Failed'), r.ok ? 'success' : 'error');
     }
 
-    return { links, linksHtml, hashesHtml, bindCopy, renderPanel, bulkLookup, sha256Of };
+    // Fetch dates: an explicit lookup of every file of a set ({coll: [md5]}) on the checked sites,
+    // one EXT_LOOKUP job per collection. TLP:RED collections are left out. VT starts unchecked
+    // (a public key does 4 lookups a minute). Resolves the job ids, or null when cancelled.
+    async function fetchDates(filesByColl) {
+        const colls = Object.keys(filesByColl || {});
+        const tlps = {};
+        for (const c of colls) tlps[c] = await tlpOf(c);
+        const ok = colls.filter(c => tlps[c] !== 'red');
+        if (!ok.length) { blocked('any external source'); return null; }
+        let conf = {};
+        try {
+            const r = await fetch(`/api/file/${encodeURIComponent(filesByColl[ok[0]][0])}/ext?collection=${encodeURIComponent(ok[0])}`);
+            conf = r.ok ? await r.json() : {};
+        } catch (e) { /* none configured */ }
+        const configured = conf.configured || {}, mispInfo = conf.misp || {};
+        const n = ok.reduce((a, c) => a + filesByColl[c].length, 0);
+        const sites = [['mb', 'MalwareBazaar', true], ['mwdb', 'MWDB', true],
+            ...Object.entries(mispInfo).map(([s, i]) => [s, `MISP ${i.name}`, true]),
+            ['vt', 'VirusTotal', false]].filter(([s]) => configured[s]);
+        if (!sites.length) { window.showToast?.('No lookup source is configured on the server', 'error'); return null; }
+        const rank = { clear: 0, green: 1, amber: 2, 'amber-strict': 3, red: 4 };
+        const worst = ok.map(c => tlps[c]).sort((a, b) => (rank[b] || 0) - (rank[a] || 0))[0];
+        const amber = (rank[worst] || 0) >= 2;
+        const d = document.createElement('dialog');
+        d.className = 'ui-dialog';
+        d.innerHTML = `<form method="dialog">
+            <div class="ui-dialog-head">${tlpChip(worst === 'amber-strict' ? 'amber' : worst, true)}<b>Fetch dates</b></div>
+            <div class="ui-notice warn"><i class="fa-solid fa-triangle-exclamation"></i><div>Sends ${n} file hash(es) to the sites checked below. ${amber ? escapeHtml(WARN.amber) : ''}</div></div>
+            <div class="ui-field"><label>Collections</label><div class="ui-row" style="flex-wrap:wrap; gap:6px;">${colls.map(c => `<span class="ui-chip" title="${escapeAttr(tlps[c] === 'red' ? 'TLP:RED: skipped' : `${filesByColl[c].length} files`)}">${tlpChip(tlps[c] === 'amber-strict' ? 'amber' : tlps[c])} ${escapeHtml(c)} ${tlps[c] === 'red' ? 'skipped' : filesByColl[c].length}</span>`).join('')}</div></div>
+            <div class="ui-field"><label>Sites</label>${sites.map(([s, t, on]) => `<label class="ui-check" ${s === 'vt' ? `title="${escapeAttr(`About ${Math.ceil(n / 4)} min on a public key (4 lookups a minute, 500 a day)`)}"` : ''}><input type="checkbox" name="src" value="${escapeAttr(s)}" ${on ? 'checked' : ''}> ${escapeHtml(t)}${s === 'vt' ? ` <span class="ui-muted">~${Math.ceil(n / 4)} min</span>` : ''}</label>`).join('')}</div>
+            <label class="ui-check"><input type="checkbox" name="tags"> Import tags</label>
+            <div class="ui-row" style="justify-content:flex-end; gap:8px;">
+                <button type="submit" value="no" class="ui-button" autofocus>Cancel</button>
+                <button type="submit" value="yes" class="ui-button primary">Send ${n}</button>
+            </div></form>`;
+        document.body.appendChild(d);
+        const pick = await new Promise(resolve => {
+            d.onclose = () => {
+                const srcs = [...d.querySelectorAll('input[name=src]:checked')].map(i => i.value);
+                resolve(d.returnValue === 'yes' && srcs.length ? { srcs, tags: d.querySelector('input[name=tags]').checked } : null);
+                d.remove();
+            };
+            d.showModal();
+        });
+        if (!pick) return null;
+        const jobs = [];
+        for (const c of ok) {
+            const r = await fetch('/api/file/ext/lookup_bulk', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ collection: c, md5s: filesByColl[c], sources: pick.srcs, import_tags: pick.tags, confirm_tlp: true }),
+            });
+            const j = await r.json().catch(() => ({}));
+            if (r.ok) jobs.push(j.job_id); else window.showToast?.(`${c}: ${j.error || j.message || 'lookup refused'}`, 'error');
+        }
+        return jobs;
+    }
+
+    return { links, linksHtml, hashesHtml, bindCopy, renderPanel, bulkLookup, fetchDates, sha256Of };
 })();

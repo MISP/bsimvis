@@ -2074,26 +2074,47 @@ def _lineage_nodes(doc):
 LINEAGE_TIME_FIELDS = ("first_seen", "last_seen", "entry_date")
 
 
-def _lineage_times(doc, r, cols, field):
+def _lineage_times(doc, r, cols, field, tsrc="meta"):
     """`cols` with `t` (ms or None): the node's earliest `field` (latest for last_seen) over its files.
 
     Read off the live file metas, not the cached doc: propagation updates
-    first_seen after a build.
+    first_seen after a build. `tsrc=intel` also reads the cached ext cards
+    (`ext_intel_service.seen_dates`, cache only) and adds `t_src`.
     """
+    from bsimvis.app.services import access_service
+    from bsimvis.app.services import ext_intel_service as ext
+
     files = doc.get("file_columns") or doc["columns"]
+    srcs = ext.sources() if tsrc == "intel" and field != "entry_date" else ()
     pipe = r.pipeline(transaction=False)
     for c in files:
         pipe.get(f"{c['collection']}:file:{c['md5']}:meta")
+        for s in srcs:
+            pipe.get(ext.cache_key(c["collection"], c["md5"], s))
+    res, k = pipe.execute(), 1 + len(srcs)
     pick = max if field == "last_seen" else min
-    t = {}
-    for c, raw in zip(files, pipe.execute()):
-        v = normalize_timestamp((json.loads(raw) if raw else {}).get(field), pick)
-        if v:
-            t[c["id"]] = v
+    t, tlps = {}, {}
+    for i, c in enumerate(files):
+        raw, *cards = res[i * k : (i + 1) * k]
+        meta = json.loads(raw) if raw else {}
+        if srcs:
+            coll = c["collection"]
+            if coll not in tlps:
+                tlps[coll] = access_service.get_access(coll, r)["tlp"]
+            cards = {s: json.loads(v) for s, v in zip(srcs, cards) if v}
+            best = ext.seen_dates(meta, cards, tlps[coll])[field]
+        else:
+            v = normalize_timestamp(meta.get(field), pick)
+            best = (v, "meta") if v else None
+        if best:
+            t[c["id"]] = best
     out = []
     for c in cols:
         ts = [t[m] for m in (c.get("members") or [c["id"]]) if m in t]
-        out.append({**c, "t": pick(ts) if ts else None})
+        best = pick(ts, key=lambda x: x[0]) if ts else None
+        out.append({**c, "t": best[0] if best else None})
+        if srcs:
+            out[-1]["t_src"] = best[1] if best else None
     return out
 
 
@@ -2351,7 +2372,10 @@ def get_nway_lineage():
         tfield = request.args.get("tfield", "first_seen")
         if tfield not in LINEAGE_TIME_FIELDS:
             abort(400, f"tfield must be one of {', '.join(LINEAGE_TIME_FIELDS)}")
-        cols = _lineage_times(doc, r, cols, tfield)
+        tsrc = request.args.get("tsrc", "meta")
+        if tsrc not in ("meta", "intel"):
+            abort(400, "tsrc must be meta or intel")
+        cols = _lineage_times(doc, r, cols, tfield, tsrc)
         cols, tmove, moved = _move_times(cols, request.args.get("tmove", ""))
     fmeta = doc["fmeta"]
 
@@ -2379,8 +2403,17 @@ def get_nway_lineage():
     if order == "time":
         out["tfield"] = tfield
         out["tmove"] = tmove
+        out["tsrc"] = tsrc
+        src = {c["id"]: c.get("t_src") for c in cols}
         for n in out["nodes"]:
             n["t_moved"] = moved.get(n["id"])
+            if tsrc == "intel":
+                n["t_src"] = src.get(n["id"])
+        # what Fetch dates sends: every file of the set, by collection
+        files_by_coll = {}
+        for c in doc.get("file_columns") or doc["columns"]:
+            files_by_coll.setdefault(c["collection"], []).append(c["md5"])
+        out["files_by_coll"] = files_by_coll
     out["min_edge"] = doc["min_edge"]
     out["warnings"] = doc["warnings"]
     # per file metadata (the ring tooltip's distributions); a node's `members` are these ids

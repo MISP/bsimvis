@@ -9,7 +9,8 @@ Cache: `{coll}:file:{md5}:ext:{source}` = JSON {source, found, fetched_at, tags,
 family, first_seen, last_seen, names, url, error}. Imported tags are `mb:<tag>`
 / `mwdb:<tag>` / `vt:<tag>` user tags written by the "ext" writer. A sandbox
 source (`vt`, `kunai`) also keeps `analysis_id`, `status` and `pending` while a
-submitted file is being analysed; `refresh()` advances it.
+submitted file is being analysed; `refresh()` advances it. A file we uploaded
+keeps `submitted_at` (ms), so `seen_dates` never takes our own submit as a sighting.
 
 MISP: one source per `[[misp.instances]]` entry, named `misp:<name>`, key in the
 env var its `key_env` names. Its tags are already tag ids (`tag_taxonomy.misp_tag_id`:
@@ -434,7 +435,8 @@ def summarize(source, d):
             "family": fam,
             "names": names,
             "first_seen": _utc(a.get("first_submission_date")),
-            "last_seen": _utc(a.get("last_analysis_date")),
+            # last_analysis_date is a rescan, not a sighting
+            "last_seen": _utc(a.get("last_submission_date")),
             "file_type": a.get("type_description"),
             "detections": f"{st.get('malicious', 0)}/{total}" if total else None,
             "url": f"https://www.virustotal.com/gui/file/{d.get('id')}",
@@ -533,6 +535,9 @@ def lookup(r, collection, md5, source, sha256=None, retries=(5, 15), confirmed=F
     AMBER collections need `confirmed` (the user accepted the UI warning); RED never."""
     gate(r, collection, source, confirmed)
     doc = {"source": source, "fetched_at": int(time.time() * 1000)}
+    old = cached(r, collection, md5).get(source) or {}
+    if old.get("submitted_at"):
+        doc["submitted_at"] = old["submitted_at"]
     try:
         client = _client(source, retries)
         raw = (
@@ -567,7 +572,11 @@ def submit(r, collection, md5, source, data, sha256=None, confirmed=False):
                 else client.upload(md5, data)
             )
             doc.update(
-                found=source == "kunai", pending=True, status="queued", analysis_id=aid
+                found=source == "kunai",
+                pending=True,
+                status="queued",
+                analysis_id=aid,
+                submitted_at=doc["fetched_at"],
             )
             if source == "kunai":
                 doc["url"] = f"{kunai_base()}/analysis/{aid}"
@@ -628,6 +637,31 @@ def cached(r, collection, md5):
         if s.startswith("misp:") and card.get("events"):
             _relink(card, misp_instances()[s])
     return cards
+
+
+def seen_dates(meta, cards, tlp="clear"):
+    """Oldest first_seen / latest last_seen over the file meta and its cached cards.
+
+    -> {"first_seen": (ms, source) | None, "last_seen": ...}; meta wins ties.
+    Skipped: a VT date at or after our own upload (`submitted_at`), and a MISP
+    card stricter than the collection's `tlp`. Pure."""
+    from bsimvis.app.services.index_service import normalize_timestamp
+
+    rank = lambda t: TLP_RANK.get(str(t or "clear").replace("+", "-"), 0)
+    out = {}
+    for field, pick in (("first_seen", min), ("last_seen", max)):
+        t = normalize_timestamp(meta.get(field), pick)
+        best = (t, "meta") if t else None
+        for src, card in cards.items():
+            if src.startswith("misp:") and rank(card.get("tlp")) > rank(tlp):
+                continue
+            t = normalize_timestamp(card.get(field), pick)
+            if not t or t >= (card.get("submitted_at") or float("inf")):
+                continue
+            if not best or pick(t, best[0]) != best[0]:
+                best = (t, src)
+        out[field] = best
+    return out
 
 
 def event_view(inst):
@@ -768,6 +802,34 @@ def demo():
     _relink(mi, {"url": "https://misp.example/", "version": "3.0"})
     assert mi["url"] == "https://misp.example/events/view2/7", mi["url"]
     assert tag_id("misp:circl", "tlp:red") == "tlp:red" and tag_id("mb", "x") == "mb:x"
+    day = 86400000
+    sd = seen_dates(
+        {"first_seen": "1970-01-11"},
+        {
+            "mb": {"first_seen": "1970-01-06 00:00:00", "last_seen": "1970-01-20"},
+            "vt": {
+                "first_seen": "1970-01-03 00:00:00",
+                "last_seen": "1970-01-31 00:00:00",
+                "submitted_at": 3 * day,
+            },
+            "misp:x": {"first_seen": "1970-01-01", "tlp": "amber+strict"},
+            "mwdb": {"first_seen": None},
+        },
+        tlp="green",
+    )
+    # vt first (2) beats mb (5); vt last (30) is our own upload, mb (19) wins
+    assert sd == {"first_seen": (2 * day, "vt"), "last_seen": (19 * day, "mb")}, sd
+    t = 1_700_000_000_000  # meta holds ms
+    assert seen_dates({"first_seen": t}, {"mb": {"first_seen": t}})["first_seen"] == (
+        t,
+        "meta",
+    )
+    assert (
+        seen_dates({}, {"misp:x": {"first_seen": "1970-01-02", "tlp": "red"}}, "amber")[
+            "first_seen"
+        ]
+        is None
+    )
     print("ext_intel_service: ok")
 
 

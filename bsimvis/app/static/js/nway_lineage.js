@@ -43,6 +43,8 @@
     // a child continues its parent's timeline lane only when they share at least this share of the bigger file
     const LANE_KEEP = 0.5;
     const TFIELDS = { first_seen: 'First seen', last_seen: 'Last seen', entry_date: 'Uploaded' };
+    // where a Timeline date came from (tsrc=intel)
+    const T_SRC = { meta: 'file', mb: 'MalwareBazaar', mwdb: 'MWDB', vt: 'VirusTotal' };
     const isoDay = t => new Date(t).toISOString().slice(0, 10);
     const span = ms => { const d = Math.round(ms / DAY); return d < 60 ? `${d} d` : d < 730 ? `${Math.round(d / 30.4)} mo` : `${(d / 365).toFixed(1)} y`; };
     const V = { born: 'var(--lin-born)', died: 'var(--lin-died)', shared: 'var(--lin-grey)', fork: 'var(--lin-grey-d)', slate: 'var(--lin-slate)', slateHi: 'var(--lin-slate-hi)', reuse: 'var(--lin-reuse)' };
@@ -1885,7 +1887,7 @@
         }
         const partRows = p => [['Kept by', p.folded ? 'several children (folded)' : names(p.children)], ['Functions', fmt(p.count)]];
         // timeline: the node's date (and its warning), an edge's time between parent and child
-        const timeRows = n => (st.doc.order !== 'time' ? [] : [[TFIELDS[st.doc.tfield] || 'Date', n.t == null ? 'undated' : isoDay(n.t)],
+        const timeRows = n => (st.doc.order !== 'time' ? [] : [[TFIELDS[st.doc.tfield] || 'Date', n.t == null ? 'undated' : `${isoDay(n.t)}${n.t_src ? ` (${T_SRC[n.t_src] || String(n.t_src).replace(/^misp:/, 'MISP ')})` : ''}`],
             ...(n.t_moved ? [['← Moved', `before ${name(n.t_moved.before)} in this view; own date ${n.t_moved.t0 == null ? 'none' : isoDay(n.t_moved.t0)}`]] : []),
             ...(n.time_move ? [['⚠ Date', `may be late: it fits better before ${name(n.time_move.before)} (+${n.time_move.gain} parent similarity)`]] : [])]);
         // the late-date button: places the file on the earlier day it fits (view only); a moved file gets Undo
@@ -2366,7 +2368,7 @@
     // its window fit): a column id then names the same node on both pages.
     function tableQs(search) {
         const q = new URLSearchParams(search);
-        q.delete('layout'); q.delete('lview'); q.delete('tfield'); q.delete('rhold'); q.delete('rnest'); q.delete('rfocus'); q.delete('rarc'); q.delete('rmin'); q.delete('rlist'); q.delete('rtier'); q.delete('rbundle'); q.delete('tfocus'); q.delete('bgrp'); q.delete('baxis'); q.delete('bsel'); q.delete('table'); q.delete('bcol'); q.delete('tmove');
+        q.delete('layout'); q.delete('lview'); q.delete('tfield'); q.delete('rhold'); q.delete('rnest'); q.delete('rfocus'); q.delete('rarc'); q.delete('rmin'); q.delete('rlist'); q.delete('rtier'); q.delete('rbundle'); q.delete('tfocus'); q.delete('bgrp'); q.delete('baxis'); q.delete('bsel'); q.delete('table'); q.delete('bcol'); q.delete('tmove'); q.delete('tsrc');
         if (q.get('order') !== 'lineage') q.delete('order');
         if (!q.has('col_open')) q.set('col_open', '[]');
         return q;

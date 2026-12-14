@@ -297,7 +297,11 @@ allowed), scored on the N-way rows the two share (`row_similarity`, Jaccard), no
 many-to-many candidates and scored files sharing a handful of rows near 1, and a node under `TIME_FLOOR` (0.05) to every earlier one starts its own root, so the doc can be a forest
 (`buildModel` walks every root). `tfield` = `first_seen` (default), `last_seen` or `entry_date`, read off the live file
 metas in the route (`_lineage_times`, the cached doc has no dates; a node takes its earliest file, latest for
-`last_seen`); undated nodes rank last. Files of one UTC day are a tie (one build seen on several architectures):
+`last_seen`); undated nodes rank last. `tsrc=intel` (default `meta`, Meta | Intel switch) also reads the cached ext cards through
+`ext_intel_service.seen_dates` (oldest first_seen / latest last_seen over meta and every card, VT dates after our own upload
+`submitted_at` and MISP cards stricter than the collection's TLP left out; nodes get `t_src`). **Fetch dates**
+(`ExtIntel.fetchDates`) is the explicit action that fills them: a TLP dialog, then one `EXT_LOOKUP` per collection over
+every file of the set (`files_by_coll`), VT unchecked by default, RED collections skipped. Files of one UTC day are a tie (one build seen on several architectures):
 `time_order(columns, w)` places next the one most similar to what is already placed. Nodes get `t`, `rank`,
 `time_inversion` and `time_move` (`time_moves`): the date is probably late because moving the file to the start of an
 earlier day adds at least `MOVE_GAIN` (0.15) to the tree's total parent similarity (only earlier days: `first_seen` only

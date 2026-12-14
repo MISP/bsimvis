@@ -1511,7 +1511,7 @@ def ext_intel_bulk():
     sources = [
         s
         for s in dict.fromkeys(asked)
-        if s in ("mb", "mwdb") or (s in ext.sources() and s.startswith("misp:"))
+        if s in ("mb", "mwdb", "vt") or (s in ext.sources() and s.startswith("misp:"))
     ]
     md5s = [m for m in data.get("md5s") or [] if isinstance(m, str)]
     if not sources or not md5s:

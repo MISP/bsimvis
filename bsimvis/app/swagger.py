@@ -1365,7 +1365,11 @@ ext_bulk_model = api.model(
     {
         "collection": fields.String(default="main"),
         "md5s": fields.List(fields.String, required=True),
-        "sources": fields.List(fields.String, description="mb, mwdb", required=True),
+        "sources": fields.List(
+            fields.String,
+            description="mb, mwdb, vt, misp (every instance) or misp:<name>",
+            required=True,
+        ),
         "import_tags": fields.Boolean(default=False),
     },
 )
@@ -3462,6 +3466,7 @@ class BinSimNwayLineage(Resource):
             "file": "Big sets (more than 60 files): file id (or md5) whose per-file overlay (by_file) to include",
             "order": "tree (maximum spanning tree, default; `lineage` is read as tree), chain (seriation, at most 200 files), star (every file vs root) or time (each file's parent is the most similar file dated before it; a file with no earlier relative starts its own root; files of one UTC day are ordered by similarity; nodes get `t`, `rank` and `time_inversion`: the file fits better on an earlier day (moving it there adds at least 0.15 to the tree's total parent similarity), its `time_move` = {before, gain}; `root` is ignored)",
             "tmove": "order=time: `a,b;c,d` places node a just before node b's day (then c before d) in this answer only, to try a `time_move`; stored dates never change. An id is a node id, a member file id or an md5. The answer echoes the pairs as `tmove` and marks a moved node `t_moved` = {before, t0 (its own date)}",
+            "tsrc": "order=time: where first_seen / last_seen come from: meta (default, the file's own) or intel (also the cached MalwareBazaar / MWDB / VT / MISP cards: oldest first_seen, latest last_seen; nodes get `t_src`). Cache only, nothing is sent out",
             "tfield": "order=time: the date a node is placed by: first_seen (default), last_seen or entry_date (upload). The earliest over a node's files (latest for last_seen); undated nodes rank last",
             "columns": "files (default), twins (each node is a twin column) or children (each node is a child file cluster, opened with `col_open`); `nodes[i].members` are its files, `path` the groups it was opened out of",
             "tab": "With q, k, scope, tags, column, feat_min, feat_max, support_min, ...: the /nway row filter, flagged per row in `rows.match` (the tree always uses every row)",

@@ -136,7 +136,8 @@ EOF
 
 # Intel keys only in main mode: a remote attach must never send lookups from here.
 if [ "$TARGET" = --main ]; then
-    for k in MB_API_KEY MWDB_API_KEY VT_API_KEY; do
+    # MISP keys are named per instance (`key_env` in [[misp.instances]]): forward every MISP_*.
+    for k in MB_API_KEY MWDB_API_KEY VT_API_KEY $(grep -oE '^MISP_[A-Z0-9_]*' "$MAIN_ROOT/.env" | sort -u); do
         v=$(env_value "$k")
         [ -z "$v" ] || printf '%s=%s\n' "$k" "$v" >> "$ENV_FILE"
     done

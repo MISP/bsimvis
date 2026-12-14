@@ -43,9 +43,33 @@ window.ExtIntel = (() => {
         const all = links(file, collection), vt = all.find(l => l.key === 'vt');
         const rest = all.filter(l => l.key !== 'vt').map(l =>
             A(l, '', `<i class="fa-solid fa-arrow-up-right-from-square"></i> ${escapeHtml(l.title)}`)).join('');
+        // MISP instances come from the server: filled in once the caller has put this in the page.
+        queueMicrotask(() => fillMisp(file, collection));
         return `<span class="ui-splitbtn">${A(vt, 'ui-button', '<i class="fa-solid fa-arrow-up-right-from-square"></i> Open on VirusTotal')}
             <details class="more-menu"><summary class="ui-button" title="Other sites"><i class="fa-solid fa-chevron-down"></i></summary>
-                <div class="more-menu-list" onclick="this.closest('details').removeAttribute('open')"><div class="menu-label">Open on</div>${rest}</div></details></span>`;
+                <div class="more-menu-list" onclick="this.closest('details').removeAttribute('open')"><div class="menu-label">Open on</div>${rest}<span data-ext-misp-links="${escapeAttr(file.file_md5)}"></span></div></details></span>`;
+    }
+    // One "Open on MISP <name>" per instance: the newest event a cached lookup found,
+    // else that instance's search for the hash. Reads our cache only, sends nothing.
+    async function fillMisp(file, collection) {
+        const slot = [...document.querySelectorAll('[data-ext-misp-links]')].find(e => e.dataset.extMispLinks === file.file_md5);
+        if (!slot) return;
+        let st;
+        try {
+            const r = await fetch(`/api/file/${encodeURIComponent(file.file_md5)}/ext?collection=${encodeURIComponent(collection)}`);
+            if (!r.ok) return;
+            st = await r.json();
+        } catch (e) { return; }
+        misp = st.misp || {};
+        const h = sha256Of(file) || file.file_md5;
+        slot.innerHTML = Object.entries(misp).map(([s, i]) => {
+            const card = st.cards?.[s];
+            // ponytail: searchall is MISP's free-text event search; a found card skips it
+            const url = card?.found && card.url ? card.url : `${i.url}/events/index/searchall:${encodeURIComponent(h)}`;
+            const title = `MISP ${i.name}`;
+            return A({ title, url }, '', `<i class="fa-solid fa-arrow-up-right-from-square"></i> ${escapeHtml(title)}${card?.found ? ' <span class="ui-muted">event</span>' : ''}`);
+        }).join('');
+        lockLinks(slot, collection);
     }
     // TLP:AMBER / RED: a click on an outbound site link asks first (the browser sends the hash out).
     const WARN = {

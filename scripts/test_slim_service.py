@@ -48,7 +48,9 @@ class Redis:
         self.kv[(k, f)] = v
 
     def sscan(self, key, cursor=0, count=10):
-        return 0, sorted(self.sets.get(key, ()))
+        items = sorted(self.sets.get(key, ()))
+        nxt = int(cursor) + count
+        return (nxt if nxt < len(items) else 0), items[int(cursor) : nxt]
 
 
 def make_function(r, coll, name, tweak=False):
@@ -116,6 +118,7 @@ def run(r, coll, dry):
 
 
 def test_roundtrip():
+    slim_service.CHUNK.update(functions=1, features=1, bin_sim=1)  # force many chunks
     r = Redis()
     ok = make_function(r, "c", "a")
     bad = make_function(r, "c", "b", tweak=True)

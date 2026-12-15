@@ -203,7 +203,8 @@ def slim_bin_sim(r, collection, cursor, dry_run, stats):
 def slim_step(r, collection, state):
     """Runs one chunk of `state` = {phase, cursor, dry_run, bin_sim, stats}; returns
     (state, done). The caller re-enqueues the returned state until done."""
-    phase = state.get("phase", "functions")
+    phase = state.setdefault("phase", "functions")
+    state.setdefault("cursor", "0")
     dry = bool(state.get("dry_run"))
     stats = state.setdefault("stats", {})
     if phase == "functions":

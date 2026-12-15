@@ -243,7 +243,9 @@ def discover_similar():
         "total": 0,
     }
     if found.get("below_min_features"):
-        return dict(base, below_min_features=True, min_features=found["min_features"])
+        base.update(below_min_features=True, min_features=found["min_features"])
+        if not found["candidates"]:
+            return base
 
     anchor_md5 = fid.split(":")[-2]
     cross = request.args.get("cross_binary")

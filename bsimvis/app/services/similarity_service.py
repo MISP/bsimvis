@@ -540,8 +540,32 @@ class SimilarityService:
         out = {"algo": algo, "min_features": min_features, "candidates": []}
         features = self.r.zrange(f"{fid}:vec:tf", 0, -1, withscores=True)
         if not features or len(features) < min_features:
-            # Matched by FunctionID hash only, never by BSim.
+            # Matched by FunctionID hash only, never by BSim: the same mates
+            # _hash_match_small stores as 1.0 edges (cross-binary bucket members).
             out["below_min_features"] = True
+            h = self.r.get(f"{fid}:funcid")
+            if not h:
+                return out
+            h = h.decode() if isinstance(h, bytes) else h
+            my_md5 = fid.split(":")[2]
+            mates = {
+                m.decode() if isinstance(m, bytes) else m
+                for c in members
+                for m in self.r.smembers(f"{c}:funcid:{h}")
+            }
+            mates = sorted(m for m in mates if m != fid and m.split(":")[2] != my_md5)
+            if not mates:
+                return out
+            pipe = self.r.pipeline(transaction=False)
+            for m in mates:
+                pipe.zscore(f"{m.split(':')[0]}:idx:func:bsim_features_count", m)
+            totals = [float(t or 0) for t in pipe.execute()]
+            stored = self._stored_mask(ns, algo, fid, mates)
+            out["candidates"] = [
+                {"id": m, "score": 1.0, "c_total": t}
+                for m, t, st in zip(mates, totals, stored)
+                if not st
+            ]
             return out
 
         found = {}

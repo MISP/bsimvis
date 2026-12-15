@@ -1205,6 +1205,10 @@ window.FunctionView = {
             const res = await fetch(`/api/similarity/discover?${liveQs.toString()}`);
             const data = await res.json();
             if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+            if (data.below_min_features && data.pairs && data.pairs.length) {
+                if (status) status.textContent = `Under ${data.min_features} features: ${data.total} FunctionID hash match${data.total === 1 ? '' : 'es'}, not saved`;
+                return { pairs: data.pairs, total: data.total || 0 };
+            }
             if (data.below_min_features) {
                 if (status) status.textContent = `Under ${data.min_features} features: matched by FunctionID hash only, no BSim discovery.`;
                 return null;

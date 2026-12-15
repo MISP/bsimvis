@@ -1483,6 +1483,34 @@ def test_function_live_discovery():
         f"total={again.get('total')}",
     )
 
+    # Under min_features: partners are the cross-binary FunctionID bucket mates (1.0).
+    for k in ("e", "f"):
+        f = f"{coll}:func:md5{k}:00{k}"
+        r.zadd(f"{f}:vec:tf", {"h00": 1, "h01": 1})
+        r.zadd(f"{coll}:idx:func:bsim_features_count", {f: 2})
+        r.set(f"{f}:funcid", "fidhash")
+        r.sadd(f"{coll}:funcid:fidhash", f)
+        r.set(
+            f"{f}:meta",
+            json.dumps({"function_id": f, "function_name": f"fn_{k}"}),
+        )
+    small = (
+        test_endpoint(
+            "GET",
+            "/api/similarity/discover",
+            params={"collection": coll, "md5": "md5e", "address": "00e"},
+            label="GET /api/similarity/discover (under min_features)",
+        )
+        or {}
+    )
+    check(
+        "discover: a function under min_features lists its FunctionID mates",
+        small.get("below_min_features") is True
+        and [p["id2"] for p in small.get("pairs", [])] == [f"{coll}:func:md5f:00f"]
+        and small["pairs"][0]["score"] == 1.0,
+        str({k: small.get(k) for k in ("below_min_features", "total")}),
+    )
+
     # Pool scope: sweeps member collections, persists into the pool namespace.
     pool_id = f"live_disc_pool_{uuid.uuid4().hex[:6]}"
     pool_service.create_pool(

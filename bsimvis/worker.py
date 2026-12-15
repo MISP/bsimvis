@@ -1198,6 +1198,18 @@ class Worker:
         elif jtype == JobType.SLIM_COLLECTION.value:
             from bsimvis.app.services import slim_service
 
+            if "phase" in payload and "run" not in payload:
+                return True  # a chain from before the fence: stop it
+            run = payload.get("run") or job_id
+            seq = int(payload.get("seq", 0))
+            # Fence: a duplicate execution of this step (requeue race) must not fork the chain.
+            if not self.job_service.r.set(
+                f"slim:{collection}:{run}:{seq}", 1, nx=True, ex=86400
+            ):
+                logging.warning(
+                    f"[!] slim step {run}:{seq} already ran, not continuing"
+                )
+                return True
             state = {
                 k: payload[k]
                 for k in ("phase", "cursor", "dry_run", "bin_sim", "stats")
@@ -1214,7 +1226,7 @@ class Worker:
             if not done:
                 next_job_id = self.job_service.create_job(
                     JobType.SLIM_COLLECTION,
-                    {"collection": collection, **state},
+                    {"collection": collection, **state, "run": run, "seq": seq + 1},
                     enqueue=False,
                 )
                 self.job_service.enqueue_job(next_job_id, is_continuation=True)

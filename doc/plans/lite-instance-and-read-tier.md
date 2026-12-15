@@ -82,7 +82,24 @@ Ranked by gain per line of code:
 | L9 | **Jobs.** `build_sim` sharding already exists (`worker._plan_build_shards`, 97079942: `similarity.build_shards` 8 jobs by `in_shard` crc32 above `similarity.shard_min_functions` 5000 unbuilt, batch builds inside a pipeline only). Lite: lower the threshold (~1000) so daily small batches shard too, and size shards to the free workers. `build_bin_sim` has no sharding: split its pair list by crc32(pair) % n into a group of shard jobs, then one finalize step (scoreboards, clustering) after the group. With L1 + L3 the per-batch work becomes linear. | `worker.py:459`, `bin_sim_service.py:990-1261`, `job_service.splice_group` | 100 files/day end to end < 2 h on 4 workers | parallelism = free workers, not shard count; partition by `crc32 % n`, never by list position |
 | L10 | **Migration** for existing collections: a `SLIM_COLLECTION` job that applies L2/L4/L7 to stored data (prune bin_sim diff, delete `feature:*:meta`, `vec:raw`). L1/L3 apply on the next rebuild. | new job type in `JobType` | reclaims existing disk | destructive on derived data only; dry-run count first; user approval per collection |
 
-Not proposed: dropping `:source` (the function view needs it), Milvus or another store, moving discovery back to Lua.
+### Function-edge diet (decided 2026-12-15)
+
+Function similarity *search* is unused; function *clustering* (names, tags) stays; `bin_sim` docs keep their diff details. Function edges: 48.2M in collections + 59.0M in pools = 107M, each stored ~10 times (doc, `sim:score`, `sim:min_features`, `sim:is_cross_binary`, 2x `involves:func`, 2x `involves:file`, ~2.7x `idx:sim`), ~335 B/edge on disk with lz4 (mirai7 sample), ~36 GB of 92 GB.
+
+What reads what: function clustering streams `sim:score` and parses ids from the edge key, plus `{fid}:meta` for the feature floor (`sim_edges.py:70-125`); incremental clustering reads `involves:func` of the new functions (`cluster_service.py:1439,2295`); the `bin_sim` build SINTERs `involves:file` of the two files, then GETs each edge doc only for `id1`/`id2`/`score` (`bin_sim_service.py:804,1142`). N-way reads stored `bin_sim` docs, not function edges.
+
+| Step | Remove | Code change | Gain |
+|:--- |:--- |:--- |:--- |
+| E1 | `idx:sim:*`, `reg:sim:*`, `sim:min_features`, `sim:is_cross_binary:*`, function `score_axis:*`, `cache:search:sim:*` | `_persist_and_index_batch` (`similarity_service.py:1480-1572`), `similarity_axis_index.add_pair` | ~41% of edge storage |
+| E2 | `sim:involves:func` | incremental clustering reads the new files' `involves:file` instead; tag propagation to the `sim` level dropped (`tag_service.py:969`) | ~13% |
+| E3 | edge doc `sim:{algo}:a::b` | `bin_sim` build, `stored_sim_edges`, `nway_diff_service` fallback: ids from the key, score from `ZMSCORE sim:score` | ~21%; one ZMSCORE per file pair instead of one GET per edge |
+| Kept | `sim:score:{algo}` + `sim:involves:file:*` (~83 B/edge, ~9 GB) | | clustering and `bin_sim` unchanged |
+
+E1-E3 together: ~75% of edge storage, ~27 GB on today's data, writes per edge ~10 to ~3. Same layout for pools (`global:pool:{id}:sim:*`). Lost: `/api/similarity/search` and the function-list similarity filters, user tags on edges, "Save selected as edges". The function page's Similar tab and the similarity graphs move to `/api/similarity/discover` (live, read-only, exists). Existing data: a per-collection cleanup job (prefix SCAN + delete), run only on approval per collection.
+
+`shared_clusters` on `bin_sim` docs is not cluster-based (`bin_sim_tags.py:1049`: `len(diff_matched)`, the matched-function count): one integer and one pair-level index, not heavy. Kept; the UI label "Shared Clusters" should read "Matched functions".
+
+Not proposed: storing no function edges at all (clustering needs them), dropping `:source` (the function view needs it), Milvus or another store, moving discovery back to Lua.
 
 Projected footprint for lite, before L6: per function ~203 KB logical to ~110 KB (L4, L7, slimmer sim), bin_sim from O(n^2 x 45 KB) to O(n x 50 x 1 KB). For a 5,000-file collection that is ~250 MB of bin_sim instead of ~560 GB.
 

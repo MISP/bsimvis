@@ -8,7 +8,11 @@ import json
 from bsimvis.app.services.redis_client import get_redis
 from bsimvis.app.services.index_service import save_file, save_function, file_sha256
 from bsimvis.app.services import lineage_service, tag_taxonomy
-from bsimvis.app.services.collection_config import lock_signature_settings
+from bsimvis.app.services.collection_config import (
+    compact_storage_enabled,
+    lock_signature_settings,
+)
+from bsimvis.app.services import blob_store
 
 
 def lib_parent(tag):
@@ -307,6 +311,7 @@ class ProcessingService:
         # Use a single pipeline for indexing functions
         pipe = self.r.pipeline(transaction=False)
         file_lib_tags = set()
+        compact = compact_storage_enabled(collection, lock=True)
 
         for i, func_data in enumerate(functions):
             if job_service and job_id and (i % 50 == 0 or i == total - 1):
@@ -369,6 +374,8 @@ class ProcessingService:
 
             # --- Store exploded data ---
             pipe.set(f"{base_func_key}:meta", json.dumps(func_meta))
+            if compact:
+                func_source = blob_store.src_compact(func_source)
             pipe.set(f"{base_func_key}:source", json.dumps(func_source))
 
             # ponytail: exact-match bucket for small functions (below min_features
@@ -380,10 +387,16 @@ class ProcessingService:
                 pipe.set(f"{base_func_key}:funcid", fid_hash)
 
             vec_meta = func_features.get("bsim_features_meta", [])
-            pipe.set(f"{base_func_key}:vec:meta", json.dumps(vec_meta))
-
-            vec_raw = func_features.get("bsim_features_raw", [])
-            pipe.set(f"{base_func_key}:vec:raw", json.dumps(vec_raw))
+            if compact:
+                # vec:raw is the item hashes: not stored (blob_store)
+                pipe.set(
+                    f"{base_func_key}:vec:meta",
+                    json.dumps(blob_store.vec_pack(vec_meta)),
+                )
+            else:
+                pipe.set(f"{base_func_key}:vec:meta", json.dumps(vec_meta))
+                vec_raw = func_features.get("bsim_features_raw", [])
+                pipe.set(f"{base_func_key}:vec:raw", json.dumps(vec_raw))
 
             # --- Store Call Graph Sets ---
             callees_key = f"{base_func_key}:callees"

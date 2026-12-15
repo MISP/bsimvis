@@ -236,3 +236,22 @@ def demo():
 
 if __name__ == "__main__":
     demo()
+
+
+def compact_storage_enabled(collection, lock=False):
+    """True = compact per-function blobs (`blob_store`): no `feature:{h}:meta`, no `vec:raw`,
+    token maps / index fields / repeated pcode blocks rebuilt on read, no `unique_to_*` on
+    `bin_sim` docs. Nothing is lost.
+
+    Locked at the first function write (`lock=True`) from `storage.compact` (default false).
+    A collection that already holds functions locks to false, so one collection never mixes
+    layouts where it matters (the feature meta HASH). Unlocked reads say false.
+    """
+    r = get_redis()
+    key = _META.format(coll=collection)
+    if lock and not r.hexists(key, "compact_storage"):
+        on = bool(config_service.get("storage.compact", False)) and not r.scard(
+            f"{collection}:indexed:functions"
+        )
+        r.hsetnx(key, "compact_storage", "1" if on else "0")
+    return get_collection_param(collection, "compact_storage", False)

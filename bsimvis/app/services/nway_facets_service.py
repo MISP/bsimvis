@@ -27,6 +27,7 @@ from collections import Counter
 from itertools import combinations
 from statistics import median
 
+from bsimvis.app.services import blob_store
 from bsimvis.app.services.config_service import config_service
 from bsimvis.app.services.nway_diff_service import _DEFAULT_NAME, _LRU, _col_id
 from bsimvis.app.services.nway_match import edge_score
@@ -1438,13 +1439,14 @@ def compute(r, doc, fids, mode="hybrid"):
             srcs[j] = json.loads(raw) if raw else None
             if isinstance(srcs[j], list) and len(srcs[j]) == 1:
                 srcs[j] = srcs[j][0]
+            srcs[j] = blob_store.src_full(srcs[j])
             facts[j] = _source_facts(srcs[j])
             strings.append(
                 {s["id"]: s["value"] for s in function_strings(r, coll, md5, addr)}
             )
         if level == "full":
             raw = r.get(f"{f}:vec:meta")
-            feats[j] = json.loads(raw) if raw else []
+            feats[j] = blob_store.vec_unpack(raw, srcs[j]) if raw else []
             if (
                 isinstance(feats[j], list)
                 and len(feats[j]) == 1

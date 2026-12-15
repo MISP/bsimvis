@@ -1129,6 +1129,9 @@ class AnalysisOrchestrator:
         pair = json.loads(raw)
         if isinstance(pair, str):
             pair = json.loads(pair)
+        from bsimvis.app.services.bin_sim_service import fill_unique
+
+        fill_unique(self.r, sid.split(":bin_sim:")[0], pair)
 
         candidates = self.pair_candidates(
             pair,

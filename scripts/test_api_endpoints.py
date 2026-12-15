@@ -11549,6 +11549,11 @@ def test_pool_collection_equivalence():
 
         # ── 2. bin_sim doc (the cluster diff) ─────────────────────────────
         s_doc = _json.loads(r.get(single_bs_key) or "null")
+        if s_doc:
+            # a compact collection (storage.compact) derives unique_to_* on read
+            from bsimvis.app.services.bin_sim_service import fill_unique
+
+            fill_unique(r, single, s_doc)
         p_doc = _json.loads(r.get(pool_bs_key) or "null")
 
         def norm_diff(diff):

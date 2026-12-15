@@ -3,6 +3,7 @@ import json
 import logging
 from bsimvis.app.services.redis_client import get_redis
 from bsimvis.app.services import lineage_service
+from bsimvis.app.services.collection_config import compact_storage_enabled
 from bsimvis.app.services.bin_sim_tags import (
     greedy_match,
     AxisSplit,
@@ -522,6 +523,55 @@ def _decode_doc(raw):
     return json.loads(value) if isinstance(value, str) else value
 
 
+def strip_unique(doc):
+    """Compact doc (`compact_storage`): `unique_to_a/b` are the file's functions minus the
+    matched ones, so they are not stored; `fill_unique` rebuilds them on read."""
+    diff = doc.get("diff")
+    if (
+        isinstance(diff, dict)
+        and "unique_to_a" in diff
+        and not doc.get("is_container_pair")
+    ):
+        diff.pop("unique_to_a", None)
+        diff.pop("unique_to_b", None)
+        doc["unique_derived"] = True
+    return doc
+
+
+def fill_unique(r, collection, doc):
+    """Inverse of `strip_unique`: the rows `score_pair` leaves over (`sorted(all - assigned)`,
+    weight `bsim_features_count`, 1.0 when it is not above 0). Docs that still hold
+    their rows pass through unchanged."""
+    diff = doc.get("diff") if isinstance(doc, dict) else None
+    if not doc.get("unique_derived") or not isinstance(diff, dict):
+        return doc
+    if "unique_to_a" in diff:
+        return doc
+    for side, key in (("a", "func_a"), ("b", "func_b")):
+        coll = doc.get(f"coll_{side}") or collection
+        raw_ids = r.smembers(f"{coll}:idx:file:functions:{doc[f'md5_{side}']}")
+        allf = {
+            (x.decode() if isinstance(x, bytes) else str(x)).replace(":meta", "")
+            for x in raw_ids
+        }
+        rest = sorted(allf - {m[key] for m in diff.get("matched") or []})
+        pipe = r.pipeline(transaction=False)
+        for fid in rest:
+            pipe.get(f"{fid}:meta")
+        rows = []
+        for fid, res in zip(rest, pipe.execute()):
+            m = {}
+            if res:
+                m = json.loads(res.decode() if isinstance(res, bytes) else res)
+                if isinstance(m, str):
+                    m = json.loads(m)
+            w = float(m.get("bsim_features_count", 1.0)) if isinstance(m, dict) else 1.0
+            rows.append({"func_id": fid, "avg_features": w if w > 0 else 1.0})
+        diff[f"unique_to_{side}"] = rows
+    doc.pop("unique_derived", None)  # a filled doc looks like a legacy one
+    return doc
+
+
 def _matches_algo(doc, algo):
     return doc.get("algo", "unweighted_cosine") == algo
 
@@ -694,7 +744,7 @@ class BinSimService:
         pair = json.loads(raw) if not isinstance(raw, dict) else raw
         if isinstance(pair, str):
             pair = json.loads(pair)
-        return sid, pair
+        return sid, fill_unique(self.r, collection, pair)
 
     def unique_functions_for_pair(
         self,
@@ -942,6 +992,7 @@ class BinSimService:
         start_time = time.time()
         unweighted = stored_unweighted_match()
         discovery = stored_discovery()
+        compact = compact_storage_enabled(collection)
 
         if job_service and job_id:
             job_service.add_log(
@@ -1258,6 +1309,8 @@ class BinSimService:
                 **common,
             }
 
+            if compact:
+                strip_unique(doc)
             pipe.set(sid, json.dumps(doc))
             # `algo` is a provenance tag (which function similarity the clusters came
             # from), not a choice of file score. The sort score is always the
@@ -1663,6 +1716,9 @@ class BinSimService:
             # redo the overlap every time. Same predicate the read path uses, or
             # the badge it draws could never clear.
             docs = [(sid, d) for sid, d in docs if not split_is_current(d, rev)]
+            derived = {sid for sid, d in docs if d.get("unique_derived")}
+            for sid, d in docs:
+                fill_unique(r, collection, d)
 
             wanted = set()
             for _, doc in docs:
@@ -1741,6 +1797,8 @@ class BinSimService:
                 )
                 doc["score_library"] = score_library
                 doc["score_code"] = score_code
+                if sid in derived:
+                    strip_unique(doc)
                 pipe.set(sid, json.dumps(doc))
                 _zadd_score_split(pipe, f"{collection}:bin_sim", algo, sid, doc)
                 # Search sorts off the `idx:` ZSETs, not the ones above, so a

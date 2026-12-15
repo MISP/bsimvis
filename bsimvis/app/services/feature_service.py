@@ -1,10 +1,13 @@
 import math
 import os
+import random
 from collections import defaultdict
 import logging
 import json
 from bsimvis.app.services.redis_client import get_redis
 from bsimvis.app.services.milvus_service import milvus_service
+from bsimvis.app.services import blob_store
+from bsimvis.app.services.collection_config import compact_storage_enabled
 
 # Field separator for the per-feature stats hash. Chars in type/op are a small
 # enum-like set (DATA_FLOW, COPY_SIG, ...) so one byte outside the Latin-1
@@ -107,11 +110,21 @@ class FeatureService:
             pipe.zrange(f"{fid}:vec:tf", 0, -1, withscores=True)
         res = pipe.execute()
 
+        # A compact doc (blob_store) needs its source for the index fields.
+        packed = [i for i in range(len(func_ids)) if blob_store.is_packed(res[i * 2])]
+        srcs = {}
+        if packed:
+            sp = self.r.pipeline(transaction=False)
+            for i in packed:
+                sp.get(f"{func_ids[i]}:source")
+            srcs = dict(zip(packed, sp.execute()))
+
         out = {}
         for idx, fid in enumerate(func_ids):
             raw_meta = res[idx * 2]
             if raw_meta:
-                raw_meta = json.loads(raw_meta)
+                src = json.loads(srcs[idx]) if srcs.get(idx) else None
+                raw_meta = blob_store.vec_unpack(raw_meta, src)
                 if isinstance(raw_meta, list) and len(raw_meta) == 1:
                     raw_meta = raw_meta[0]
             out[fid] = (raw_meta, res[idx * 2 + 1])
@@ -122,6 +135,7 @@ class FeatureService:
         Reverse feature indexing for a list of functions.
         Extracted and adapted from bsimvis_features.py.
         """
+        compact = compact_storage_enabled(collection)
         total = len(function_ids)
         logging.info(f"[*] Indexing {total} functions for collection: {collection}")
 
@@ -184,10 +198,11 @@ class FeatureService:
                 f_hash = feat_item.get("hash")
                 if not f_hash:
                     continue
-                meta_entry = dict(feat_item)
-                meta_entry["function_id"] = func_id
-                # Convention: {coll}:feature:{hash}:meta -> HASH (field=func_id, value=JSON)
-                acc.metas[f_hash][func_id] = json.dumps(meta_entry)
+                if not compact:
+                    meta_entry = dict(feat_item)
+                    meta_entry["function_id"] = func_id
+                    # Convention: {coll}:feature:{hash}:meta -> HASH (field=func_id, value=JSON)
+                    acc.metas[f_hash][func_id] = json.dumps(meta_entry)
                 # :stats tally — one HINCRBY per (type, op) pair per window.
                 # HSETNX on the rep keeps the first occurrence (arbitrary but
                 # deterministic; the legacy sampling path was already non-
@@ -239,6 +254,7 @@ class FeatureService:
 
     def clear_features(self, collection, batch_uuid=None, file_md5=None):
         """Clears feature indexing data for a specific batch or file."""
+        compact = compact_storage_enabled(collection)
         r = self.r
 
         # 1. Resolve function IDs to clear
@@ -311,7 +327,7 @@ class FeatureService:
             pipe = r.pipeline(transaction=False)
             for fid, raw_meta in zip(fids, reader.execute()):
                 if raw_meta:
-                    raw_meta = json.loads(raw_meta)
+                    raw_meta = blob_store.vec_unpack(raw_meta)
                     if isinstance(raw_meta, list) and len(raw_meta) == 1:
                         raw_meta = raw_meta[0]
 
@@ -327,7 +343,8 @@ class FeatureService:
                     affected_features.add(f_hash)
                     pipe.zrem(f"{collection}:feature:{f_hash}:functions", fid)
                     pipe.zincrby(f"{collection}:features:by_tf", -float(tf), f_hash)
-                    pipe.hdel(f"{collection}:feature:{f_hash}:meta", fid)
+                    if not compact:
+                        pipe.hdel(f"{collection}:feature:{f_hash}:meta", fid)
                     # :stats is a derived cache; subtracting counts would drift,
                     # so invalidate it. The affected_features reindex right after
                     # falls back to sampling the surviving :meta, which is exact.
@@ -505,6 +522,7 @@ class FeatureService:
 
         from bsimvis.app.services.index_service import save_feature, delete_feature
 
+        compact = compact_storage_enabled(collection)
         logging.info(
             f"[*] Starting global indexing for {len(feature_hashes)} features in {collection}"
         )
@@ -558,7 +576,10 @@ class FeatureService:
             sp = self.r.pipeline(transaction=False)
             for fh in chunk:
                 sp.hgetall(f"{collection}:feature:{fh}:stats")
-                sp.hlen(f"{collection}:feature:{fh}:meta")
+                if compact:
+                    sp.zcard(f"{collection}:feature:{fh}:functions")
+                else:
+                    sp.hlen(f"{collection}:feature:{fh}:meta")
                 sp.zscore(f"{collection}:features:by_tf", fh)
             stats_res = sp.execute()
 
@@ -657,29 +678,55 @@ class FeatureService:
                 # Only features with no :stats reach this — legacy collections,
                 # or features cleared since their last write. Cost is bounded by
                 # the number of stats-missing features in the chunk, usually 0.
-                pipe1 = self.r.pipeline(transaction=False)
-                for fh in slow_hashes:
-                    # HRANDFIELD withvalues → 100 random entries across ALL functions
-                    # Covers every function proportionally, avoids first-N clustering bias
-                    pipe1.hrandfield(
-                        f"{collection}:feature:{fh}:meta", count=100, withvalues=True
-                    )
-                    pipe1.hlen(f"{collection}:feature:{fh}:meta")
-                    pipe1.zscore(f"{collection}:features:by_tf", fh)
+                if compact:
+                    # No meta HASH: sample the functions' own vec:meta (blob_store)
+                    res1, small_full = [], {}
+                    for fh in slow_hashes:
+                        fids = [
+                            x.decode() if isinstance(x, bytes) else x
+                            for x in self.r.zrange(
+                                f"{collection}:feature:{fh}:functions", 0, -1
+                            )
+                        ]
+                        pick = fids if len(fids) <= 100 else random.sample(fids, 100)
+                        occ = {
+                            k: json.dumps(v)
+                            for k, v in blob_store.occurrences(self.r, fh, pick).items()
+                        }
+                        flat = [x for kv in occ.items() for x in kv]
+                        res1 += [
+                            flat,
+                            len(fids),
+                            self.r.zscore(f"{collection}:features:by_tf", fh),
+                        ]
+                        if 0 < len(fids) <= 100:
+                            small_full[fh] = occ
+                else:
+                    pipe1 = self.r.pipeline(transaction=False)
+                    for fh in slow_hashes:
+                        # HRANDFIELD withvalues → 100 random entries across ALL functions
+                        # Covers every function proportionally, avoids first-N clustering bias
+                        pipe1.hrandfield(
+                            f"{collection}:feature:{fh}:meta",
+                            count=100,
+                            withvalues=True,
+                        )
+                        pipe1.hlen(f"{collection}:feature:{fh}:meta")
+                        pipe1.zscore(f"{collection}:features:by_tf", fh)
 
-                res1 = pipe1.execute()
+                    res1 = pipe1.execute()
 
-                # Features with < 100 occurrences need a full HGETALL (HRANDFIELD may
-                # dedup). That is the common case, so batch them into one round-trip.
-                small_pipe = self.r.pipeline(transaction=False)
-                small_hashes = [
-                    fh
-                    for idx, fh in enumerate(slow_hashes)
-                    if 0 < res1[idx * 3 + 1] <= 100
-                ]
-                for fh in small_hashes:
-                    small_pipe.hgetall(f"{collection}:feature:{fh}:meta")
-                small_full = dict(zip(small_hashes, small_pipe.execute()))
+                    # Features with < 100 occurrences need a full HGETALL (HRANDFIELD may
+                    # dedup). That is the common case, so batch them into one round-trip.
+                    small_pipe = self.r.pipeline(transaction=False)
+                    small_hashes = [
+                        fh
+                        for idx, fh in enumerate(slow_hashes)
+                        if 0 < res1[idx * 3 + 1] <= 100
+                    ]
+                    for fh in small_hashes:
+                        small_pipe.hgetall(f"{collection}:feature:{fh}:meta")
+                    small_full = dict(zip(small_hashes, small_pipe.execute()))
 
                 for idx, fh in enumerate(slow_hashes):
                     hr = res1[idx * 3]
@@ -826,7 +873,8 @@ class FeatureService:
                 func_vec = list(pending_funcs)
                 for func_id, ctx_entry in zip(func_vec, ctx_res2):
                     if ctx_entry:
-                        entry_decoded = json.loads(ctx_entry)
+                        # only hash / pcode_op_full are read: no source needed
+                        entry_decoded = blob_store.vec_unpack(ctx_entry)
                         # Same empty-list guard as :source above.
                         if isinstance(entry_decoded, list):
                             entry_decoded = entry_decoded[0] if entry_decoded else []

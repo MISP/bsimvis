@@ -15,6 +15,7 @@ from bsimvis.app.services.milvus_service import milvus_service
 from bsimvis.app.services.metadata_service import stage_metadata, staged_metadata
 from bsimvis.app.services.processing_service import ProcessingService
 from bsimvis.app.services.config_service import config_service
+from bsimvis.app.services import blob_store
 import logging
 import uuid
 import re
@@ -287,15 +288,25 @@ def _load_analyzed_data(r, collection, md5):
         if not function_meta_raw:
             continue
         function_meta = json.loads(function_meta_raw)
+        # Compact blobs (blob_store) go out in the full layout, so a transfer or export
+        # reads the same whatever the source collection stores.
+        full_source = blob_store.src_full(json.loads(source_raw)) if source_raw else {}
+        vec_items = (
+            blob_store.vec_unpack(vec_meta_raw, full_source or None)
+            if vec_meta_raw
+            else []
+        )
         functions.append(
             {
                 "function_metadata": function_meta,
-                "function_source": json.loads(source_raw) if source_raw else {},
+                "function_source": full_source,
                 "function_features": {
-                    "bsim_features_meta": (
-                        json.loads(vec_meta_raw) if vec_meta_raw else []
+                    "bsim_features_meta": vec_items,
+                    "bsim_features_raw": (
+                        json.loads(vec_raw_raw)
+                        if vec_raw_raw
+                        else blob_store.vec_hashes(vec_items)
                     ),
-                    "bsim_features_raw": json.loads(vec_raw_raw) if vec_raw_raw else [],
                     "bsim_features_tf": [
                         {
                             "hash": key.decode() if isinstance(key, bytes) else key,

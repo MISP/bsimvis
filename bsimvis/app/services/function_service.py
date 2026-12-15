@@ -48,7 +48,10 @@ def fetch_function_data(collection, md5, addr, meta_only=False):
         if isinstance(source, list) and len(source) == 1:
             source = source[0]
 
-        features = json.loads(features_raw) if features_raw else None
+        from bsimvis.app.services import blob_store
+
+        source = blob_store.src_full(source)
+        features = blob_store.vec_unpack(features_raw, source) if features_raw else None
         if isinstance(features, list) and len(features) == 1:
             features = features[0]
 

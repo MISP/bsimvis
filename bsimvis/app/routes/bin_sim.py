@@ -32,6 +32,7 @@ from bsimvis.app.services import container_sim_service, lineage_service
 from bsimvis.app.services.bin_sim_service import (
     BinSimService,
     bin_sim_service,
+    fill_unique,
     read_bin_sim_rev,
     stored_unweighted_match,
 )
@@ -396,6 +397,7 @@ def _hydrate_diff(r, data_raw, coll_a, md5_a, coll_b, md5_b, pool_id, algo):
     own locals to reach the stored doc, so it passes the req_* values here.
     """
     diff_data = json.loads(data_raw) if not isinstance(data_raw, dict) else data_raw
+    fill_unique(r, coll_a, diff_data)
 
     # A pair is stored once, in whatever order it was built (canonical md5 sort for
     # collection pairs, build order for pools). Re-orient the doc to the requested

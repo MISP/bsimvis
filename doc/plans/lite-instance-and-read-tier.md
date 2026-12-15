@@ -82,22 +82,44 @@ Ranked by gain per line of code:
 | L9 | **Jobs.** `build_sim` sharding already exists (`worker._plan_build_shards`, 97079942: `similarity.build_shards` 8 jobs by `in_shard` crc32 above `similarity.shard_min_functions` 5000 unbuilt, batch builds inside a pipeline only). Lite: lower the threshold (~1000) so daily small batches shard too, and size shards to the free workers. `build_bin_sim` has no sharding: split its pair list by crc32(pair) % n into a group of shard jobs, then one finalize step (scoreboards, clustering) after the group. With L1 + L3 the per-batch work becomes linear. | `worker.py:459`, `bin_sim_service.py:990-1261`, `job_service.splice_group` | 100 files/day end to end < 2 h on 4 workers | parallelism = free workers, not shard count; partition by `crc32 % n`, never by list position |
 | L10 | **Migration** for existing collections: a `SLIM_COLLECTION` job that applies L2/L4/L7 to stored data (prune bin_sim diff, delete `feature:*:meta`, `vec:raw`). L1/L3 apply on the next rebuild. | new job type in `JobType` | reclaims existing disk | destructive on derived data only; dry-run count first; user approval per collection |
 
-### Lossless storage diet (verified on mirai7, 2026-12-15)
+### Lossless storage diet (implemented 2026-12-15, `storage.compact`)
 
-Decision: only changes that drop nothing. Every row below is a duplicate or is rebuilt exactly from data that stays; each was checked on the mirai7 copy (174 files, 34,503 functions, ~7 GB logical) against the stored value.
+Decision: only changes that drop nothing. Every row is a duplicate or is rebuilt exactly from data that stays. Implemented as the per-collection flag `compact_storage` (`collection_config.compact_storage_enabled`, locked at the first function write from `storage.compact`, default false; a collection that already holds indexed functions locks to false). The helper is `services/blob_store.py`; every reader rebuilds through it and passes legacy blobs unchanged, so the flag only changes what new writes store.
 
-| # | Change | Rebuilt from | Check | mirai7 logical saved |
-|:--- |:--- |:--- |:--- |--:|
-| S1 | Drop `feature:{h}:meta` (HASH func_id -> occurrence) | the last `vec:meta` item with that hash, plus `function_id` (what `feature_service.py:183-190` writes) | 23,975 entries over 3,000 random hashes: 0 differ | 1.6 GB (of 1.54 M entries) |
-| S2 | Store each `pcode_block` once per function, features keep a block reference | the function's block table | by construction; measured 1,613 MB stored vs 588 MB distinct blocks | 1.0 GB |
-| S3 | `bin_sim` doc without `unique_to_a/b` | `sorted(file functions - matched)`, weight `bsim_features_count` or 1.0 when 0 (`bin_sim_tags.py:1009-1016`) | 600 / 600 sides; 1,445 weights | 0.41 GB (69% of the `bin_sim` docs) |
-| S4 | `:source` without `addr_to_line`, `addr_to_token`, `seq_to_token`, `line_to_token`, `line_to_addr` | `c_tokens` (token index, `line`, `addr`, `seq`; indent tokens skipped) | all 34,503 functions: 0 differ | 0.28 GB |
-| S5 | `vec:meta` items without `line_idx`, `seq_to_token_idx`, `addr_to_token_idx` | the S4 maps, by the item's `addr` / `seq` | all functions: 0 differ | 0.23 GB |
-| S6 | Drop `vec:raw` | `[item.hash for item in vec:meta]` | all functions: 0 differ | 0.03 GB |
-| S7 | Skip `bin_sim:score_code` when the collection has no library split | `bin_sim:score` (identical ZSET on mirai7) | equal | small |
-| done | E1-E3 function-edge diet (below) | | A/B | ~0.6 GB on mirai7 |
+Sizes are stored bytes measured on the whole mirai7 copy (34,503 functions, 1.54 M feature entries, 15,051 `bin_sim` pairs). Percentages are of the mirai7 database, about 8.3 GB logical (storage profile, lite function edges already applied).
 
-S1-S7: about 3.5 GB of ~7 GB (~50%), on top of E1-E3. Optional S8 (a format change, not compression): `c_tokens` as arrays instead of objects; the repeated key names are 851 MB of the 1,691 MB. Cost of S1-S6 is in the readers: every GET of `:source`, `:vec:meta`, `feature:*:meta` and `bin_sim` `diff` goes through one helper that rebuilds the fields (feature_service, search_feature, function_feature, function_diff, function_code, function_service, nway_facets, bin_sim routes, N-way). Same A/B as E1-E3: two copies, every reader endpoint compared byte for byte.
+| # | Change | Rebuilt from | Verified | Saved on mirai7 | % of mirai7 DB |
+|:--- |:--- |:--- |:--- |--:|--:|
+| S1 | no `feature:{h}:meta` HASH | last `vec:meta` item with that hash + `function_id` (`blob_store.occurrences`) | 40 feature-detail pages, 2 feature searches, enrich stats identical on rapperbot A/B | 1,540 MB | 18.6% |
+| S2 | `pcode_block` stored once per distinct block per function (`vec:meta` becomes `{v, items, blocks}`) | the function's block table | 34,862 function blobs round-trip exactly | 888 MB | 10.7% |
+| S3 | `bin_sim` doc without `unique_to_a/b` (marker `unique_derived`) | `sorted(file functions - matched)`, weight `bsim_features_count`, 1.0 when not above 0 (`bin_sim_service.fill_unique`) | 1,176 / 1,176 rapperbot pairs and 150 / 150 mirai7 pairs: rows, order and weights identical | 434 MB | 5.2% |
+| S4 | `:source` without the five token maps | `c_tokens` (`blob_store.src_full`) | all functions identical | 281 MB | 3.4% |
+| S5 | `vec:meta` items without `line_idx`, `seq_to_token_idx`, `addr_to_token_idx` | the source maps by the item's `addr` / `seq` | all functions identical | 243 MB | 2.9% |
+| S6 | no `vec:raw` | item hashes | all functions identical | 30 MB | 0.4% |
+| S7 | not done: `bin_sim:score_code` ZSET | | | 2 MB | 0.02% |
+| | **S1-S6** | | | **3,416 MB** | **41.2%** |
+
+S7 is skipped on purpose. The ZSET equals `score` only while no pair has a library split; a collection could gain library pairs later, and every `score_code` reader (the clustering axes) would then need an overlay of two ZSETs. It saves 0.02% of mirai7, so it is not worth that risk; revisit when a collection has millions of pairs.
+
+Two points where "identical" needs a qualifier. `addr_to_line` lists come back sorted; the builder wrote them in Python set order, which is arbitrary, so they are equal as sets. A feature search that lists one example occurrence per feature takes the feature's first function by posting order instead of the first function id (the HASH order); the example differs, the feature and its counts do not.
+
+**End-to-end A/B on rapperbot (49 files, 6,815 functions)** through the same ingest pipeline: `rapperbot_ctrl` (flag off) vs `rapperbot_compact` (flag on), each built with function similarity, `bin_sim` and clustering.
+
+| Check | Result |
+|:--- |:--- |
+| Logical size | 1,427 MB to 819 MB: saved 608 MB, 42.6% of the collection |
+| By item | S1 305 MB (21.4%), S2+S5 213 MB (14.9%), S4 57 MB (4.0%), S3 28 MB (1.9%), S6 6 MB (0.4%) |
+| Keys | 355,611 to 282,340 (20.6% fewer) |
+| Function edges, `bin_sim` scores | 51,408 and 1,176 identical, 0 score differences |
+| `/function/code` (300), `/function/features` (150), `/function/diff` (40), `/feature/details` (40), `/feature/search` (2), `/bin_sim/diff` with `table=unique_to_a` and `table=all` (50), file export blob (15) | all equal; list order and per-build ids ignored |
+| `/bin_sim/diff` whole doc | 22 / 25 equal; the 3 others differ only in the order of equal-weight tags and in the 13th decimal of a float sum, over all 1,176 docs the string leaves are identical and the worst numeric difference is 9e-13 |
+| File `inferred_tags` | differ for 16 of 49 files compact vs control, and 15 of 49 between two control builds: run-to-run noise, not this change |
+
+The API suite passes with the flag off (401 / 401 on `--only bin_sim`) and, with `storage.compact = true`, passes every assertion except one that also fails with the flag on or off ("the successor lists the retired cluster as a predecessor", a cluster-history check). One test read a raw `bin_sim` doc and now reads it through `fill_unique`.
+
+Instance level: 92 GB on disk is compressed (lz4), and the removed text (repeated blocks, key names) compresses well, so the on-disk saving will be smaller than the logical percentage. It is not measured; measure it on a compacted copy before quoting it.
+
+Existing collections are not migrated by the flag. Optional S8 (a format change, not compression): `c_tokens` as arrays instead of objects; the repeated key names are 851 MB of 1,691 MB (10.3% of mirai7).
 
 ### Function-edge diet (decided 2026-12-15)
 

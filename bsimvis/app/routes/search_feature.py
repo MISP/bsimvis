@@ -4,6 +4,8 @@ import logging
 from flask import request
 from bsimvis.app.services.redis_client import get_redis
 from bsimvis.app.services.index_service import parse_timestamp
+from bsimvis.app.services import blob_store
+from bsimvis.app.services.collection_config import compact_storage_enabled
 from bsimvis.app.services.query_syntax import resolve_targets
 
 
@@ -89,17 +91,25 @@ def _enrich_feature_context(r, collection, feature_list):
         return feature_list
 
     try:
-        pipe = r.pipeline(transaction=False)
-        for f in feature_list:
-            pipe.execute_command("HVALS", f"{collection}:feature:{f['hash']}:meta")
-        first_metas_raw = pipe.execute()
-
         first_metas = []
-        for res in first_metas_raw:
-            if res and isinstance(res, list) and len(res) > 0:
-                first_metas.append([json.loads(res[0])])
-            else:
-                first_metas.append([])
+        if compact_storage_enabled(collection):
+            # No meta HASH: derive one occurrence from the feature's first function
+            pipe = r.pipeline(transaction=False)
+            for f in feature_list:
+                pipe.zrange(f"{collection}:feature:{f['hash']}:functions", 0, 0)
+            for f, fids in zip(feature_list, pipe.execute()):
+                fids = [x.decode() if isinstance(x, bytes) else x for x in fids]
+                occ = blob_store.occurrences(r, f["hash"], fids) if fids else {}
+                first_metas.append([next(iter(occ.values()))] if occ else [])
+        else:
+            pipe = r.pipeline(transaction=False)
+            for f in feature_list:
+                pipe.execute_command("HVALS", f"{collection}:feature:{f['hash']}:meta")
+            for res in pipe.execute():
+                if res and isinstance(res, list) and len(res) > 0:
+                    first_metas.append([json.loads(res[0])])
+                else:
+                    first_metas.append([])
 
         pipe = r.pipeline(transaction=False)
         for i, meta_pkg in enumerate(first_metas):
@@ -166,9 +176,7 @@ def _enrich_feature_context(r, collection, feature_list):
 
             vec_meta = second_results[i * 2 + 1]
             if vec_meta:
-                vec_meta = (
-                    json.loads(vec_meta) if not isinstance(vec_meta, list) else vec_meta
-                )
+                vec_meta = blob_store.vec_unpack(vec_meta)
             if isinstance(vec_meta, list) and vec_meta:
                 vec_meta = vec_meta[0]
 
@@ -548,17 +556,25 @@ def get_feature_details(f_hash):
             return {"error": "offset and limit must be integers"}, 400
 
         func_ids = r.zrange(f"{collection}:feature:{f_hash}:functions", 0, -1)
-        raw_meta_vals = r.hvals(f"{collection}:feature:{f_hash}:meta")
-        meta_data = []
-        if raw_meta_vals:
-            for v in raw_meta_vals:
-                m = json.loads(v)
-                if "entry_date" in m:
-                    m["entry_date"] = parse_timestamp(m["entry_date"])
-                meta_data.append(m)
+        if compact_storage_enabled(collection):
+            # No meta HASH: one occurrence per function, derived for the page only
+            # (the HASH listed them in function id order)
+            ids = sorted(x.decode() if isinstance(x, bytes) else x for x in func_ids)
+            total_occurrences = len(ids)
+            occs = blob_store.occurrences(r, f_hash, ids[offset : offset + limit])
+            paginated_meta = list(occs.values())
+        else:
+            raw_meta_vals = r.hvals(f"{collection}:feature:{f_hash}:meta")
+            meta_data = []
+            if raw_meta_vals:
+                for v in raw_meta_vals:
+                    m = json.loads(v)
+                    if "entry_date" in m:
+                        m["entry_date"] = parse_timestamp(m["entry_date"])
+                    meta_data.append(m)
 
-        total_occurrences = len(meta_data)
-        paginated_meta = meta_data[offset : offset + limit]
+            total_occurrences = len(meta_data)
+            paginated_meta = meta_data[offset : offset + limit]
 
         # Augment missing fields
         pipe = r.pipeline(transaction=False)
@@ -583,11 +599,7 @@ def get_feature_details(f_hash):
                     occ = paginated_meta[idx]
                     vec_meta = extra_results[i * 2]
                     if vec_meta:
-                        vec_meta = (
-                            json.loads(vec_meta)
-                            if not isinstance(vec_meta, list)
-                            else vec_meta
-                        )
+                        vec_meta = blob_store.vec_unpack(vec_meta)
                         if isinstance(vec_meta, list) and len(vec_meta) == 1:
                             vec_meta = vec_meta[0]
                     tf_score = extra_results[i * 2 + 1]

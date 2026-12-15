@@ -563,6 +563,10 @@ A bare `q` word only searches the identity fields in `index_config.BARE_Q_FIELDS
 `query_syntax.split_q`. In the unified search a group that cannot honour a term
 (`_GROUP_TERMS` in `home.py`) is skipped, never searched for the literal text.
 
+## Compact storage
+
+`collection_config.compact_storage_enabled` (config `storage.compact`, default false, locked per collection at its first function write): a compact collection stores no `feature:{h}:meta` HASH and no `:vec:raw`, `:source` has no token maps, `:vec:meta` is `{v, items, blocks}` with no index fields and one copy of each distinct `pcode_block`, and a `bin_sim` doc has no `unique_to_a/b` (`unique_derived`). Everything is rebuilt on read by `services/blob_store.py` (`src_full`, `vec_unpack(raw, src)`, `occurrences`) and `bin_sim_service.fill_unique`. A new reader of these blobs must go through them; they pass legacy blobs unchanged. `_load_analyzed_data` always exports the full layout. Self-check: `uv run python -I bsimvis/app/services/blob_store.py`. Numbers and A/B: `doc/plans/lite-instance-and-read-tier.md`.
+
 ## Workers and Ghidra memory
 
 Each worker holds its own JVM, so heap limits multiply by worker count.

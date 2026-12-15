@@ -1036,7 +1036,8 @@ class BinSimService:
             raw = r.get(pairs_key)
             if not raw:
                 return True
-            pairs = json.loads(raw)
+            # JSON turns the (md5_a, md5_b) tuples into lists; pairs are dict keys below
+            pairs = [tuple(p) for p in json.loads(raw)]
 
         total_pairs = len(pairs)
         if offset >= total_pairs:

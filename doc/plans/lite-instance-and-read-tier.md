@@ -38,7 +38,7 @@ Date: 2026-12-15. Measured on the local `dev` stack (Kvrocks :6667, Redis :6380,
 | Stage | Measured | 100 files/day |
 |:--- |:--- |:--- |
 | `ghidra_analyze` | p50 41 s, p95 151 s | ~20 min on 4 workers: fine |
-| `build_sim` | one job 2-2.5 fn/s; 8 crc32 shards with hiredis ~24 fn/s (2026-11-17) | 20-50k functions: 2-7 h unsharded, ~30 min sharded |
+| `build_sim` | one job 2-2.5 fn/s; 8 crc32 shards with hiredis ~24 fn/s (2026-11-17); auto-sharded above 5000 unbuilt per batch | 20-50k functions: 2-7 h unsharded, ~30 min sharded |
 | `build_bin_sim` | ~1.8 pairs/s, single-threaded | 100 x N pairs: see 0.2 item 2 |
 
 ### 0.4 Serving and reads
@@ -79,7 +79,7 @@ Ranked by gain per line of code:
 | L6 | **Slim the per-function blobs** (only if L5 is not enough). One codec helper (`blob_get` / `blob_set`) for `:source` and `:vec:meta`: drop the derivable index maps (`addr_to_line`, `addr_to_token`, `seq_to_token`, `line_to_token`, `line_to_addr`, and `line_idx` / `*_to_token_idx` in vec:meta), rebuild them on read, zlib the rest. | `processing_service.py:372,381` + readers listed in 0.1 | another ~2-4x on 55% of the data | every reader must go through the helper: grep all `:source` / `:vec:meta` GETs (function_service, feature_service, search_feature, yara_edit_service, nway_facets/indicator, file export) |
 | L7 | **Drop `vec:raw`** (equals the hashes in vec:meta; only file export reads it). | `processing_service.py:386`, `routes/file.py:278` | small | none |
 | L8 | **One algo, no score axes, `index_depth=minimal`** in lite. `similarity.score_axes = false` skips `score_axis:*` and `bin_sim:score_code/library`. Refuse a second `algo` build unless asked explicitly. | `similarity_axis_index.py:38`, `bin_sim_service.py:494`, `routes/similarity.py:144` | ~3-4 fewer writes per edge | UI score-axis filters hidden in lite |
-| L9 | **Jobs.** Make `build_sim` fan out its own crc32(fid)-sharded chunks (the manual 8-shard recipe, ~10x) and chunk `build_bin_sim` the same way. With L1 + L3 the per-batch work becomes linear. | `similarity_service.py`, `bin_sim_service.py`, `job_service.py` | 100 files/day end to end < 2 h on 4 workers | partition by `crc32 % n`, never by list position |
+| L9 | **Jobs.** `build_sim` sharding already exists (`worker._plan_build_shards`, 97079942: `similarity.build_shards` 8 jobs by `in_shard` crc32 above `similarity.shard_min_functions` 5000 unbuilt, batch builds inside a pipeline only). Lite: lower the threshold (~1000) so daily small batches shard too, and size shards to the free workers. `build_bin_sim` has no sharding: split its pair list by crc32(pair) % n into a group of shard jobs, then one finalize step (scoreboards, clustering) after the group. With L1 + L3 the per-batch work becomes linear. | `worker.py:459`, `bin_sim_service.py:990-1261`, `job_service.splice_group` | 100 files/day end to end < 2 h on 4 workers | parallelism = free workers, not shard count; partition by `crc32 % n`, never by list position |
 | L10 | **Migration** for existing collections: a `SLIM_COLLECTION` job that applies L2/L4/L7 to stored data (prune bin_sim diff, delete `feature:*:meta`, `vec:raw`). L1/L3 apply on the next rebuild. | new job type in `JobType` | reclaims existing disk | destructive on derived data only; dry-run count first; user approval per collection |
 
 Not proposed: dropping `:source` (the function view needs it), Milvus or another store, moving discovery back to Lua.

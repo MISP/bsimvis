@@ -527,7 +527,7 @@ class SimilarityService:
         sids = [self._canonicalize_sid(ns, fid, p, algo) for p in partner_ids]
         return [s is not None for s in self.r.zmscore(score_key, sids)]
 
-    def discover_live(self, fid, min_score, top_k, pool_id=None):
+    def discover_live(self, fid, min_score, top_k, pool_id=None, same_file=False):
         """Partners of one stored function at `min_score`, minus the pairs
         already stored. Read-only.
 
@@ -535,6 +535,8 @@ class SimilarityService:
         the build's own discovery (`build_discovery_args` + `_discover`) over
         the function's stored vector. A pool sweeps each member collection the
         way build_pool does.
+        `same_file` also lists FunctionID mates in the function's own file, which
+        the build never stores as edges.
         """
         algo, min_features, members, ns = self._live_scope(fid, pool_id)
         out = {"algo": algo, "min_features": min_features, "candidates": []}
@@ -553,7 +555,11 @@ class SimilarityService:
                 for c in members
                 for m in self.r.smembers(f"{c}:funcid:{h}")
             }
-            mates = sorted(m for m in mates if m != fid and m.split(":")[2] != my_md5)
+            mates = sorted(
+                m
+                for m in mates
+                if m != fid and (same_file or m.split(":")[2] != my_md5)
+            )
             if not mates:
                 return out
             pipe = self.r.pipeline(transaction=False)

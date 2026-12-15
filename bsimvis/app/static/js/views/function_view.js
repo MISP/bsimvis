@@ -1198,6 +1198,7 @@ window.FunctionView = {
         const status = document.getElementById('fn-nbr-live-status');
         const liveQs = new URLSearchParams(qs);
         liveQs.set('collection', collection);
+        liveQs.set('same_file', '1');
         if (poolId) liveQs.set('pool', poolId); else liveQs.delete('pool');
         const buildMin = parseFloat(window.defaultMinScore ? window.defaultMinScore() : '0.9');
         if (!keepMin && !(parseFloat(liveQs.get('min_score')) < buildMin)) liveQs.delete('min_score');

@@ -68,9 +68,13 @@ class WeightTable:
         idf = [float(e.text) for e in factory.findall("idf")]
         tf = [float(e.text) for e in factory.findall("tf")]
         if len(idf) < IDF_SIZE:
-            raise ValueError(f"{path}: expected >= {IDF_SIZE} <idf> entries, got {len(idf)}")
+            raise ValueError(
+                f"{path}: expected >= {IDF_SIZE} <idf> entries, got {len(idf)}"
+            )
         if len(tf) < TF_SIZE:
-            raise ValueError(f"{path}: expected >= {TF_SIZE} <tf> entries, got {len(tf)}")
+            raise ValueError(
+                f"{path}: expected >= {TF_SIZE} <tf> entries, got {len(tf)}"
+            )
 
         def scalar(tag):
             el = factory.find(tag)

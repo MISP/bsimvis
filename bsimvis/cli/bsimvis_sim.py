@@ -126,7 +126,11 @@ def run_sim(host, port, args):
                     print(f"  {algo:24s} ERROR: {errors[algo]}")
                     continue
                 score = scores.get(algo)
-                line = f"  {algo:24s} {score:.6f}" if score is not None else f"  {algo:24s} n/a"
+                line = (
+                    f"  {algo:24s} {score:.6f}"
+                    if score is not None
+                    else f"  {algo:24s} n/a"
+                )
                 if algo in sigs:
                     # Significance is unbounded: it scales with the total weight
                     # matched, so a high score on trivial features stays low here.

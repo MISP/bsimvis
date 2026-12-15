@@ -150,6 +150,7 @@ _PAIR_ARGS = {
     "address",
     "min_score",
     "max_score",
+    "same_file",
     "limit",
     "offset",
     "cross_binary",
@@ -232,7 +233,13 @@ def discover_similar():
 
     service = SimilarityService()
     try:
-        found = service.discover_live(fid, min_score, top_k, pool_id=pool_id)
+        found = service.discover_live(
+            fid,
+            min_score,
+            top_k,
+            pool_id=pool_id,
+            same_file=request.args.get("same_file") in ("1", "true"),
+        )
     except LookupError as e:
         return {"error": str(e)}, 404
     base = {

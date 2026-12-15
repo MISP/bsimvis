@@ -108,7 +108,9 @@ def _ghidra_data_dir():
     if configured:
         return Path(configured)
 
-    root = config_service.get("ghidra.install_dir") or os.environ.get("GHIDRA_INSTALL_DIR")
+    root = config_service.get("ghidra.install_dir") or os.environ.get(
+        "GHIDRA_INSTALL_DIR"
+    )
     if root:
         return Path(root) / "Ghidra" / "Features" / "BSim" / "data"
 

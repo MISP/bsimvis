@@ -1511,6 +1511,35 @@ def test_function_live_discovery():
         str({k: small.get(k) for k in ("below_min_features", "total")}),
     )
 
+    # Same-file FunctionID mate: listed only with same_file=1 (the build stores none).
+    g = f"{coll}:func:md5e:00g"
+    r.zadd(f"{g}:vec:tf", {"h00": 1, "h01": 1})
+    r.zadd(f"{coll}:idx:func:bsim_features_count", {g: 2})
+    r.set(f"{g}:funcid", "fidhash")
+    r.sadd(f"{coll}:funcid:fidhash", g)
+    r.set(f"{g}:meta", json.dumps({"function_id": g, "function_name": "fn_g"}))
+    same = (
+        test_endpoint(
+            "GET",
+            "/api/similarity/discover",
+            params={
+                "collection": coll,
+                "md5": "md5e",
+                "address": "00e",
+                "same_file": "1",
+            },
+            label="GET /api/similarity/discover (same_file)",
+        )
+        or {}
+    )
+    check(
+        "discover: same_file adds the same-file FunctionID mate, default leaves it out",
+        sorted(p["id2"] for p in same.get("pairs", []))
+        == sorted([f"{coll}:func:md5f:00f", g])
+        and [p["id2"] for p in small.get("pairs", [])] == [f"{coll}:func:md5f:00f"],
+        str(sorted(p["id2"] for p in same.get("pairs", []))),
+    )
+
     # Pool scope: sweeps member collections, persists into the pool namespace.
     pool_id = f"live_disc_pool_{uuid.uuid4().hex[:6]}"
     pool_service.create_pool(

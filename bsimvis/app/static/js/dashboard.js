@@ -350,8 +350,8 @@ window.openCreateCollection = openCreateCollection;
 async function renderCollectionCreationForm() {
     const body = listDialogBody();
     if (!body) return;
-    let sim = {};
-    try { sim = (await (await fetch('/api/index/config')).json()).similarity || {}; } catch (e) { /* defaults */ }
+    let sim = {}, stor = {};
+    try { const cfg = await (await fetch('/api/index/config')).json(); sim = cfg.similarity || {}; stor = cfg.storage || {}; } catch (e) { /* defaults */ }
     await SimAlgos.load();
     const algo = sim.algo || SimAlgos.default;
     body.innerHTML = `
@@ -362,6 +362,10 @@ async function renderCollectionCreationForm() {
         <div class="ui-row">
             <div class="ui-field"><label>Min features</label><input id="cc-minf" type="number" min="0" max="10000" value="${sim.min_features ?? 0}"></div>
             <div class="ui-field"><label>Min score</label><input id="cc-mins" type="number" min="0" max="1" step="0.05" value="${sim.min_score ?? 0.9}"></div>
+        </div>
+        <div class="ui-row">
+            <label class="ui-check" title="Compact per-function blobs: smaller on disk, same data. Fixed once the collection holds data."><input id="cc-compact" type="checkbox" ${stor.compact ? 'checked' : ''}> Compact storage</label>
+            <label class="ui-check" title="Store function edge docs and search indexes (off = lite edges, Similar tab uses live discovery). Fixed once the collection holds data."><input id="cc-fsearch" type="checkbox" ${sim.function_search !== false ? 'checked' : ''}> Function search</label>
         </div>
         <div id="cc-err" class="ui-notice error" hidden></div>
         <div class="ui-row"><button type="button" class="ui-button primary" id="cc-go">Create</button></div>`;
@@ -378,6 +382,8 @@ async function renderCollectionCreationForm() {
                 algo: document.getElementById('cc-algo').value,
                 min_features: document.getElementById('cc-minf').value,
                 min_score: document.getElementById('cc-mins').value,
+                compact_storage: document.getElementById('cc-compact').checked,
+                function_search: document.getElementById('cc-fsearch').checked,
             }),
         });
         const d = await res.json().catch(() => ({}));

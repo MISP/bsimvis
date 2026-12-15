@@ -4639,6 +4639,23 @@ def run_all_tests():
             and mp.get("min_features", {}).get("locked") is True,
             f"status={made.status_code} body={made.text[:200]}",
         )
+        lay = mp.get("compact_storage") or {}
+        check(
+            "new collection exposes layout flags, editable while empty",
+            lay.get("editable") is True and "function_search" in mp,
+            f"compact_storage={lay}",
+        )
+        flip = requests.post(
+            f"{BASE_URL}/api/collection/params",
+            json={"collection": cname, "compact_storage": True},
+            timeout=30,
+        )
+        got = (flip.json().get("params") or {}).get("compact_storage", {})
+        check(
+            "layout flag editable on an empty collection",
+            flip.status_code == 200 and got.get("value") is True,
+            f"status={flip.status_code} body={flip.text[:200]}",
+        )
         again = requests.post(
             f"{BASE_URL}/api/collection/create", json={"name": cname}, timeout=30
         )

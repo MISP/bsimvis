@@ -49,7 +49,11 @@ def get_config():
             "min_features": config_service.get("clustering.min_features", 0),
             "min_cohesion": config_service.get("clustering.min_cohesion", 0.5),
         },
+        "storage": {"compact": bool(config_service.get("storage.compact", False))},
         "similarity": {
+            "function_search": bool(
+                config_service.get("similarity.function_search", True)
+            ),
             "top_k": config_service.get("similarity.top_k", 1000),
             "min_score": config_service.get("similarity.min_score", 0.9),
             # Function edges and file pairs are built with different gates, so

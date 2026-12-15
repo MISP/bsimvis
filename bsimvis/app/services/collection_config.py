@@ -51,6 +51,31 @@ def resolve_and_lock(collection, name, requested):
 LOCKED_PARAMS = ("min_features", "min_score", "algo")
 
 
+# Storage layout flags: bool, config default, and only settable while the collection
+# holds no data (changing them later would mix two layouts in one collection).
+LAYOUT_PARAMS = {
+    "compact_storage": ("storage.compact", False),
+    "function_search": ("similarity.function_search", True),
+}
+
+
+def layout_editable(collection):
+    r = get_redis()
+    return not r.scard(f"{collection}:indexed:functions") and not _built_algo(
+        collection, r
+    )
+
+
+def set_layout_param(collection, name, value):
+    if name not in LAYOUT_PARAMS:
+        raise ValueError(f"unknown layout param: {name}")
+    if not layout_editable(collection):
+        raise ValueError(f"{name} is locked: the collection already holds data")
+    on = str(value).lower() in ("1", "true")
+    get_redis().hset(_META.format(coll=collection), name, "1" if on else "0")
+    return on
+
+
 def get_collection_params(collection):
     """`{name: {value, default, locked}}` for every sticky similarity param."""
     meta = get_redis().hgetall(_META.format(coll=collection)) or {}
@@ -75,6 +100,16 @@ def get_collection_params(collection):
             "value": value,
             "default": default,
             "locked": raw is not None,
+        }
+    editable = layout_editable(collection)
+    for name, (key, fallback) in LAYOUT_PARAMS.items():
+        default = bool(config_service.get(key, fallback))
+        raw = meta.get(name)
+        out[name] = {
+            "value": _coerce(raw, default) if raw is not None else default,
+            "default": default,
+            "locked": raw is not None,
+            "editable": editable,
         }
     return out
 

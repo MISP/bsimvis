@@ -565,6 +565,11 @@ window.CollectionDetailView = {
         </div>`;
     },
 
+    _layoutRow(key, label, hint, p) {
+        const q = p || {};
+        return `<label class="ui-check" title="${escapeAttr(hint + (q.editable ? '' : ' Fixed: the collection already holds data.'))}" style="display:flex; padding:8px 0;"><input id="coll-param-${key}" type="checkbox" ${q.value ? 'checked' : ''} ${q.editable ? '' : 'disabled'}> ${label}</label>`;
+    },
+
     _renderParamsCard(name, params) {
         return `
         <div>
@@ -575,6 +580,8 @@ window.CollectionDetailView = {
                 ${this._paramRow('min_features', 'Min Features', 'Functions below this many features skip the BSim vector and match by exact FunctionID hash only.', params.min_features, '1')}
                 ${this._paramRow('min_score', 'Min Score', 'Similarity floor — pairs scoring below this are not stored.', params.min_score, '0.01')}
                 ${this._algoRow(params.algo || {})}
+                ${this._layoutRow('compact_storage', 'Compact storage', 'Compact per-function blobs: smaller on disk, same data.', params.compact_storage)}
+                ${this._layoutRow('function_search', 'Function search', 'Store function edge docs and search indexes (off = lite edges).', params.function_search)}
                 <div style="display:flex; align-items:center; gap:8px; margin-top:14px; padding:10px 12px; background:rgba(245,158,11,0.1); border:1px solid rgba(245,158,11,0.3); border-radius:6px; font-size:0.75rem; color:#f59e0b;">
                     <i class="fa-solid fa-triangle-exclamation"></i>
                     <span>These are locked on the first similarity build. Changing them does not rescore existing edges — rebuild the collection to apply.</span>
@@ -817,6 +824,10 @@ window.collectionDetailSaveParams = async function(collName, btn) {
     if (minFeatures && minFeatures.value !== '') body.min_features = Number(minFeatures.value);
     if (minScore && minScore.value !== '') body.min_score = Number(minScore.value);
     if (algo && algo.value !== '') body.algo = algo.value;
+    for (const k of ['compact_storage', 'function_search']) {
+        const cb = document.getElementById(`coll-param-${k}`);
+        if (cb && !cb.disabled) body[k] = cb.checked;
+    }
 
     if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>'; }
     try {

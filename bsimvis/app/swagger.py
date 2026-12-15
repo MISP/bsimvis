@@ -766,6 +766,12 @@ class CollectionParams(Resource):
                 ),
                 "min_score": fields.Float(description="Edge score floor (0.0-1.0)"),
                 "algo": fields.String(description="Function similarity algorithm"),
+                "compact_storage": fields.Boolean(
+                    description="Compact blobs (only while the collection is empty)"
+                ),
+                "function_search": fields.Boolean(
+                    description="Store function edge docs (only while the collection is empty)"
+                ),
             },
         )
     )

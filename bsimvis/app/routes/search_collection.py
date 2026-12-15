@@ -296,9 +296,11 @@ _COLL_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 def create_collection():
     """Registers an empty collection with its locked params, TLP and owner."""
     from bsimvis.app.services.collection_config import (
+        LAYOUT_PARAMS,
         LOCKED_PARAMS,
         get_collection_params,
         set_collection_param,
+        set_layout_param,
     )
 
     data = request.json or {}
@@ -322,6 +324,9 @@ def create_collection():
         for p in LOCKED_PARAMS:
             if data.get(p) not in (None, ""):
                 set_collection_param(name, p, data[p])
+        for p in LAYOUT_PARAMS:
+            if data.get(p) not in (None, ""):
+                set_layout_param(name, p, data[p])
         if data.get("tlp"):
             access_service.set_access(name, tlp=data["tlp"], r=r)
     except ValueError as e:
@@ -396,9 +401,11 @@ _PARAM_RANGES = {"min_features": (0, 10000), "min_score": (0.0, 1.0)}
 def set_collection_config():
     """Overwrites sticky similarity params. Does not recompute existing edges."""
     from bsimvis.app.services.collection_config import (
+        LAYOUT_PARAMS,
         LOCKED_PARAMS,
         get_collection_params,
         set_collection_param,
+        set_layout_param,
     )
 
     data = request.json or {}
@@ -424,6 +431,14 @@ def set_collection_config():
         if not (lo <= num <= hi):
             return {"error": f"{name} must be between {lo} and {hi}"}, 400
         updated[name] = set_collection_param(collection, name, num)
+
+    for name in LAYOUT_PARAMS:
+        if data.get(name) is None:
+            continue
+        try:
+            updated[name] = set_layout_param(collection, name, data[name])
+        except ValueError as e:
+            return {"error": str(e)}, 409
 
     if not updated:
         return {"error": f"no param given (expected one of {list(LOCKED_PARAMS)})"}, 400

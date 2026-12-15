@@ -71,7 +71,7 @@ Ranked by gain per line of code:
 
 | # | Change | Where | Gain | Cost / risk |
 |:--- |:--- |:--- |:--- |:--- |
-| L1 | **bin_sim on candidate pairs only, top-k per file.** Candidates = files sharing at least one stored function edge (partner md5 is in the sim id; `sim:involves:file` already exists). Keep the `bin_sim.max_partners` (default 50) best by shared edges, plus every pair above `bin_sim.keep_score`. | `bin_sim_service.py:990-1017` | pairs O(n^2) to O(n*k); ~92% of mirai7 pairs gone; 100 files/day = 5k pairs = ~45 min at any N | bin clustering sees a kNN graph (`hierarchical_snn` is kNN-based anyway: verify cluster agreement on mirai7 / more_mirai_yara); N-way already reads k-nearest pairs |
+| L1 | **bin_sim on candidate pairs only, top-k per file.** Candidates must come from per-file discovery, not stored edges (measured: stored edges miss pairs that score up to 0.95, see "Precision of the cheaper options"). Keep the `bin_sim.max_partners` (default 50) best by shared edges, plus every pair above `bin_sim.keep_score`. | `bin_sim_service.py:990-1017` | pairs O(n^2) to O(n*k); ~92% of mirai7 pairs gone; 100 files/day = 5k pairs = ~45 min at any N | bin clustering sees a kNN graph (`hierarchical_snn` is kNN-based anyway: verify cluster agreement on mirai7 / more_mirai_yara); N-way already reads k-nearest pairs |
 | L2 | **bin_sim doc = summary only.** Store score, coverage and cluster counts; build the diff on read. `get_bin_sim` already falls back to `cached_pair_from_stored_sims` (`routes/bin_sim.py:710`) and `_DIFF_CACHE`. Intermediate option: keep `matched`, drop `unique_to_*` (derivable). | `bin_sim_tags.py:986`, `bin_sim_service.py:1261` | 45 KB to <1 KB per pair; list endpoints shrink with it | diff page pays hydration once per pair view (cached) |
 | L3 | **Cap FunctionID buckets.** `similarity.funcid_max_bucket` (default 32): above it, edge each member to the bucket's first K members only (a star, not a clique). The bucket SET already is the clone group for any reader that wants all of it. | `similarity_service.py:1258` | removes the N^2 edges from stub buckets (up to 1.9M of 7.1M on mirai_unpacked_and_renamed3) | small-function matches that bin_sim counts by SINTER drop for the biggest buckets: compare file scores before/after |
 | L4 | **Drop `feature:{h}:meta`.** Readers (`search_feature.py:94` uses only `res[0]`; `:551` occurrences page; `feature_service.py:561` HLEN) move to `feature:{h}:functions` (ZCARD / ZRANGE page) + GET `vec:meta` filtered by hash. | `feature_service.py:78,189` + 3 readers | -22% logical | occurrences page does N GETs per page instead of one HVALS |
@@ -130,6 +130,33 @@ Copy of mirai7 (174 files, 34,503 functions) rebuilt in a worktree stack, one `n
 | every pair (`pair_k=0`) | 8 s | 325 MB | 1.9 s / 0.04 s | 0.2 s, 3.7 MB | 326-330 MB |
 
 Stored builds in queue Redis: 3.1-6.7 MB zlib pickles per set. The app keeps about 85-100 MB per opened 174-file set and never gives it back: `_DOC_CACHE` (8) and `_MATCH_CACHE` (4) alone hold about 0.8 GB at this size, and the caches are counted in entries, not bytes. So the job side is cheap at this size; the cost is app memory per distinct set, which R2 and R1 address. The lineage answer (3.8 MB JSON per call) is the biggest payload. Found on the way: a full `bin_sim` rebuild stopped after its first 10,000 pairs (JSON tuple -> list), fixed in `2d3a3793`.
+
+### Precision of the cheaper options (mirai7, measured 2026-12-15)
+
+**N-way depth.** Rows of each depth against the every-pair build (`pair_k=0`), B-cubed precision / recall over the 34,503 functions (share of a function's row-mates that are also its row-mates in the reference, and the reverse), plus reference rows of 2+ files reproduced exactly.
+
+| Depth | Rows | B-cubed P / R | Multi-file rows exact |
+|:--- |--:|:--- |--:|
+| every pair (reference) | 3,167 | 1 / 1 | 1,717 / 1,717 |
+| `pair_k=64` | 3,178 | 0.978 / 0.976 | 1,529 |
+| `pair_k=16` (config default above `sample_above` = 100 files) | 3,457 | 0.875 / 0.854 | 1,056 |
+
+The default depth splits about 9% more rows and gets 38% of the multi-file rows wrong at 174 files; 64 nearest pairs is within about 2%. A set without `pair_k` reads the depth it was last built at (`nway:depth:{set}`), so "default" is whatever someone asked for last.
+
+**L1: keep fewer `bin_sim` pairs.** Simulated on the test copy: drop pairs from the `bin_sim:score*` ZSETs, re-run binary clustering (overall + code), compare with the full build (173 nested clusters over 174 files). Restored afterwards, back to 173/173 exact.
+
+| Pairs kept | Pairs | Clusters exactly reproduced | Mean best Jaccard | Leaf B-cubed P / R | Files clustered |
+|:--- |--:|--:|--:|:--- |--:|
+| all (reference) | 15,051 | 173 | 1 | 1 / 1 | 174 |
+| score > 0 | 13,698 | 173 | 1 | 1 / 1 | 174 |
+| 50 best per file, by score | 5,857 | 173 | 1 | 1 / 1 | 174 |
+| 20 best per file, by score | 2,302 | 163 | 0.971 | 0.973 / 0.983 | 174 |
+| 10 best per file, by score | 1,150 | 158 | 0.958 | 0.959 / 0.966 | 174 |
+| score >= 0.1 | 6,676 | 169 | 0.998 | 1 / 0.989 | 172 |
+| pairs sharing a stored function edge (the plan's candidate rule) | 6,142 | 146 | 0.952 | 0.966 / 0.970 | 172 |
+| same, 10 best per file | 1,041 | 134 | 0.914 | 0.931 / 0.940 | 172 |
+
+Storing only the 50 best pairs per file loses nothing on mirai7 (-61% pairs); 20 best is still close. The loss is in the candidate rule: `bin_sim` runs its own discovery per pair (`discovery: True` on the doc) and finds matches that never became stored edges, because the edge build keeps each function's nearest partners only. 1,088 pairs with no shared stored edge score >= 0.1, up to 0.948 (20 functions matched at 0.89 in one). Candidates from stored edges drop the top of the tree (the all-files root: top-level B-cubed recall 0.59) and leave 2 files unclustered. So L1 must find candidates from the same discovery `bin_sim` runs (per file, not per pair), not from stored edges; keeping the top 50 per file is safe for storage either way.
 
 ## Part 2. Read tier for many users
 

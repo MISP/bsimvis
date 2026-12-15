@@ -1195,6 +1195,31 @@ class Worker:
                 self.job_service.enqueue_job(next_job_id, is_continuation=True)
             return True
 
+        elif jtype == JobType.SLIM_COLLECTION.value:
+            from bsimvis.app.services import slim_service
+
+            state = {
+                k: payload[k]
+                for k in ("phase", "cursor", "dry_run", "bin_sim", "stats")
+                if k in payload
+            }
+            state, done = slim_service.slim_step(self.r_data, collection, state)
+            msg = (
+                f"{state['phase']} (cursor {state['cursor']}): "
+                + slim_service.summary(state)
+            )
+            if job_id:
+                self.job_service.update_progress(job_id, 100 if done else 0, msg)
+                self.job_service.add_log(job_id, msg)
+            if not done:
+                next_job_id = self.job_service.create_job(
+                    JobType.SLIM_COLLECTION,
+                    {"collection": collection, **state},
+                    enqueue=False,
+                )
+                self.job_service.enqueue_job(next_job_id, is_continuation=True)
+            return True
+
         elif jtype == JobType.BACKFILL_ENTRYPOINTS.value:
             from bsimvis.app.services.entrypoint_service import backfill_entrypoints
 

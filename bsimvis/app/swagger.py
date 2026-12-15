@@ -782,6 +782,29 @@ class CollectionParams(Resource):
         return set_collection_config()
 
 
+@ns_collection.route("/slim")
+class CollectionSlim(Resource):
+    @ns_collection.expect(
+        api.model(
+            "CollectionSlim",
+            {
+                "collection": fields.String(required=True, description="Collection"),
+                "dry_run": fields.Boolean(
+                    description="Default true: count and measure, write nothing"
+                ),
+                "bin_sim": fields.Boolean(
+                    description="Also strip unique_to_* from bin_sim docs"
+                ),
+            },
+        )
+    )
+    def post(self):
+        """Converts an existing collection to compact storage in place (chunked job; idle collection only)."""
+        from bsimvis.app.routes.search_collection import slim_collection
+
+        return slim_collection()
+
+
 @ns_collection.route("/access")
 class CollectionAccess(Resource):
     @ns_collection.doc(params={"collection": "Collection or pool namespace"})

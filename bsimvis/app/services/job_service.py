@@ -44,6 +44,7 @@ class JobType(Enum):
     BACKFILL_IMPORT_TAGS = "backfill_import_tags"
     BACKFILL_ENTRYPOINTS = "backfill_entrypoints"
     BACKFILL_SHA256 = "backfill_sha256"
+    SLIM_COLLECTION = "slim_collection"
     EXT_LOOKUP = "ext_lookup"
     EXT_SUBMIT = "ext_submit"
     BACKFILL_CLUSTER_TIMELINE = "backfill_cluster_timeline"

@@ -4656,6 +4656,20 @@ def run_all_tests():
             flip.status_code == 200 and got.get("value") is True,
             f"status={flip.status_code} body={flip.text[:200]}",
         )
+        nos = requests.post(
+            f"{BASE_URL}/api/collection/slim",
+            json={"collection": "no_such_collection_x"},
+            timeout=30,
+        )
+        check("slim of an unknown collection is a 404", nos.status_code == 404)
+        dry = requests.post(
+            f"{BASE_URL}/api/collection/slim", json={"collection": cname}, timeout=30
+        )
+        check(
+            "slim defaults to a dry run",
+            dry.status_code == 200 and dry.json().get("dry_run") is True,
+            f"status={dry.status_code} body={dry.text[:200]}",
+        )
         again = requests.post(
             f"{BASE_URL}/api/collection/create", json={"name": cname}, timeout=30
         )

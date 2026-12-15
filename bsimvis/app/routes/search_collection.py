@@ -449,3 +449,30 @@ def set_collection_config():
         "params": get_collection_params(collection),
         "note": "existing similarity edges keep their old scores until rebuilt",
     }
+
+
+def slim_collection():
+    """Enqueues the in-place conversion to compact storage (SLIM_COLLECTION)."""
+    from bsimvis.app.services import slim_service
+    from bsimvis.app.services.job_service import JobService, JobType
+
+    data = request.json or {}
+    collection = data.get("collection")
+    if not collection:
+        return {"error": "collection parameter is required"}, 400
+    r = get_redis()
+    if not r.sismember("global:collections", collection):
+        return {"error": f"unknown collection '{collection}'"}, 404
+    busy = slim_service.busy_jobs(r, collection)
+    if busy:
+        return {"error": "collection has pending or running jobs", "jobs": busy}, 409
+    dry = data.get("dry_run", True) is not False  # a real run must be asked for
+    job_id = JobService().create_job(
+        JobType.SLIM_COLLECTION,
+        {
+            "collection": collection,
+            "dry_run": dry,
+            "bin_sim": bool(data.get("bin_sim")),
+        },
+    )
+    return {"job_id": job_id, "dry_run": dry}

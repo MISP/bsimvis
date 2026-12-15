@@ -137,6 +137,11 @@
     # min_features: BSim floor. Functions below it match by exact FunctionID hash
     # instead (BSim is false-positive-prone on tiny funcs). 10 = canonical default.
     min_features = 10
+    # false (default here) = lite function edges: only sim:score and sim:involves:file are
+    # stored per edge (no edge doc, no search indexes; about -77% edge storage). Clustering and
+    # bin_sim are unchanged; /api/similarity/search and the function-list similarity filters
+    # are off and the Similar tab uses live discovery. Locked per collection at its first edge.
+    function_search = false
     # weighted_cosine weights features by rarity (BSim IDF); it separated families best in
     # the bench and on Mirai. A collection keeps the algo of its first build.
     algo = "weighted_cosine"
@@ -257,6 +262,10 @@ drop = ["tlp:*", "pap:*"]
 max_filter_buckets = 200000
 
 [storage]
+    # true = new collections store compact per-function blobs (no feature meta HASH, no vec:raw,
+    # token maps / index fields / repeated pcode blocks rebuilt on read, no unique_to_* on
+    # bin_sim docs). Locked per collection at its first function write. Nothing is lost.
+    compact = true
 # Where an uploaded binary is written to disk for analysis (Ghidra import,
 # capa, upx unpacking). Relative paths resolve against the process CWD, same as
 # this config file. Empty string = system temp (/tmp), which is a small tmpfs

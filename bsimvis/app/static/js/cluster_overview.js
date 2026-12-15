@@ -117,12 +117,15 @@
 .cov-fp .r { display:grid; grid-template-columns:210px minmax(0,1fr) 48px; gap:10px; align-items:center; font-size:0.78rem; }
 .cov-fp .r > span:first-child { overflow:hidden; white-space:nowrap; display:flex; gap:5px; align-items:center; }
 .cov-fp .hdr { color:var(--dim); font-size:0.62rem; text-transform:uppercase; letter-spacing:1px; }
-.cov-track { display:flex; gap:2px; height:18px; }
-.cov-track > span { height:100%; border-radius:3px; min-width:4px; cursor:pointer; }
+.cov-track, .cov-lanehdr { display:grid; grid-template-columns:var(--cols); gap:2px; }
+.cov-track { height:18px; }
+.cov-track > span { height:100%; border-radius:3px; min-width:0; cursor:pointer; }
 .cov-track > span:hover { filter:brightness(1.2); outline:1px solid var(--text); }
 .cov-track > span.miss { background:repeating-linear-gradient(135deg, transparent 0 3px, color-mix(in srgb, var(--dim) 35%, transparent) 3px 4px); border:1px dashed color-mix(in srgb, var(--dim) 60%, transparent); }
-.cov-lanehdr { display:flex; gap:2px; }
-.cov-lanehdr .nm { display:flex; flex-direction:column; overflow:hidden; min-width:4px; }
+.cov-track > span.ln, .cov-track > span.rg { display:flex; overflow:hidden; }
+.cov-track > span.ln > i, .cov-track > span.rg > i { height:100%; }
+.cov-track > span.ln > i + i, .cov-track > span.rg > i + i { box-shadow:inset 1px 0 0 var(--card-bg); }
+.cov-lanehdr .nm { display:flex; flex-direction:column; overflow:hidden; min-width:0; }
 .cov-lanehdr .nm[data-cov-lname] { cursor:pointer; }
 .cov-lanehdr .nm b { font-size:0.7rem; font-weight:400; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding:0 3px 2px; }
 .cov-lanehdr .nm i { display:block; height:3px; border-radius:2px; margin-top:auto; }
@@ -335,7 +338,7 @@
         }
     }
 
-    const laneName = (names, g) => (names[g.id] && !/^unnamed/i.test(names[g.id])) ? names[g.id] : g.hint ? `${g.hint}…` : `${ones(g.mask)}-file lane`;
+    const laneName = (names, g) => (names[g.id] && !/^unnamed/i.test(names[g.id])) ? names[g.id] : g.kind === 'region' && g.label ? g.label : g.hint ? `${g.hint}…` : g.mask ? `${ones(g.mask)}-file lane` : 'Region';
     const laneTip = (g, n) => `${g.rows} functions in ${ones(g.mask)} of ${n} files. Click to open them.`;
     const laneGo = g => go(`ClusterOverview.openLane(${jsString(g.id)})`);
 
@@ -385,21 +388,119 @@
         </div>`;
     }
 
-    function codeMap(m, medoid) {
+    // Code map slots: lanes (default), lanes split by call-graph region, or regions only. Per-viewer pick.
+    const MAP_MODES = [['lanes', 'Lanes', 'One slot per lane'], ['split', '+ Regions', 'Lanes split by call-graph region; one colour per region'], ['regions', 'Regions', 'One slot per call-graph region; the fill is the share of its functions a file holds'], ['rsplit', '+ Lanes', 'Regions split by lane: which files hold each part of a region']];
+    let mapMode = 'lanes';
+    try { mapMode = localStorage.getItem('cov.mapmode') || 'lanes'; } catch (e) { /* private mode */ }
+    let mapCtx = null; // { el, qs, medoid, stale } of the drawn map
+    const SPECIAL_REGIONS = ['small', 'none', 'runtime', 'library'];
+    // One colour per region key, the same in both region modes.
+    function regionColor(k) {
+        const s = SPECIAL_REGIONS.indexOf(k);
+        if (s >= 0) return `color-mix(in srgb, var(--dim) ${30 + s * 12}%, var(--card-bg))`;
+        let h = 0;
+        for (const ch of String(k)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+        return `hsl(${Math.round((h * 137.508) % 360)} 55% 55%)`;
+    }
+    const regName = g => (cur && cur.names[`region:${g.region}`]) || g.label || `Region ${g.region}`;
+    const regGo = g => go(`event.stopPropagation(); ClusterOverview.openRegion(${jsString(g.region)})`);
+    const mapSeg = () => `<span class="ui-seg sm">${MAP_MODES.map(([k, l, t]) => `<button type="button" aria-pressed="${mapMode === k}" title="${escapeAttr(t)}" ${go(`ClusterOverview.mapMode('${k}')`)}>${l}</button>`).join('')}</span>`;
+
+    // `rg`: the region answer for the split / regions modes (null while it loads, {error} when it failed).
+    function codeMap(m, medoid, rg) {
         const { cols, lanes, uniq, names } = m;
-        const total = lanes.reduce((s, g) => s + g.rows, 0) + Math.max(0, ...uniq);
-        const head = `<div class="r hdr"><span class="dim">File</span><div class="cov-lanehdr">${lanes.map(g => `<span class="nm" style="width:${share(g.rows, total)}" title="${escapeAttr(laneName(names, g))}" data-cov-lname="${escapeAttr(g.id)}" ${laneGo(g)}><b>${escapeHtml(laneName(names, g))}</b><i style="background:${TIER[g.tier]}"></i></span>`).join('')}<span class="nm" style="flex:1" title="Functions only that file has"><b class="dim">Only this file</b><i style="background:${LOOK.unique[1]}"></i></span></div><span class="dim" style="text-align:right">fn</span></div>`;
-        const rows = cols.map((col, i) => `<div class="r">
-            <span>${col.id === medoid ? '<span style="color:var(--accent)">★</span>' : ''}${EntityRenderer.renderFileName(col.label, col.md5, col.coll)}</span>
+        const panel = (legendHtml, body) => `<div class="ui-panel">
+            ${title('fa-solid fa-barcode', LOOK.partial[1], 'Code map', "Each file's lanes in fixed slots, Core, Common, Rare, related lanes side by side; files in lineage order. A hatched slot is a lane the file lacks; red is code only that file has. Click a slot to open its functions. + Regions splits each lane by call-graph region; Regions shows the regions alone.", '', `${mapSeg()} ${tableLink()}`)}
+            ${legendHtml}${body}</div>`;
+        if (mapMode !== 'lanes' && !rg) return panel('', spin('Grouping by call-graph region…'));
+        if (mapMode !== 'lanes' && rg.error) return panel('', `<div class="ui-notice error">${escapeHtml(rg.error)}</div>`);
+        const fileCell = (col, i) => `<span>${col.id === medoid ? '<span style="color:var(--accent)">★</span>' : ''}${EntityRenderer.renderFileName(col.label, col.md5, col.coll)}</span>`;
+        const nameHdr = (g, color) => `<span class="nm" title="${escapeAttr(laneName(names, g))}" data-cov-lname="${escapeAttr(g.id)}" ${g.kind === 'region' ? regGo(g) : laneGo(g)}><b>${escapeHtml(laneName(names, g))}</b><i style="background:${color}"></i></span>`;
+        const fnHdr = '<span class="dim" style="text-align:right">fn</span>';
+        const fnCell = i => `<span class="dim" style="text-align:right">${num(m.totals[i])}</span>`;
+        // every slot is a grid column, `fr` = its functions, so the header and all rows line up
+        const tpl = sizes => sizes.map(v => `minmax(4px, ${Math.max(1, v)}fr)`).join(' ');
+        const grid = (sizes, head, rows) => `<div class="cov-scroll"><div class="cov-fp" style="--cols:${tpl(sizes)}">${head}${rows}</div></div>`;
+        if (mapMode === 'regions' || mapMode === 'rsplit') {
+            const regs = rg.regions;
+            const head = `<div class="r hdr"><span class="dim">File</span><div class="cov-lanehdr">${regs.map(g => nameHdr(g, regionColor(g.region))).join('')}</div>${fnHdr}</div>`;
+            const parts = (g, i) => {
+                const ks = rg.kids[g.id] || [], rest = g.rows - ks.reduce((s, k) => s + k.rows, 0);
+                return ks.map(k => {
+                    const nm = laneName(names, m.byId[`lane:${k.mask}`] || k);
+                    return k.mask[i] === '1'
+                        ? `<i style="width:${share(k.rows, g.rows)}; background:${ones(k.mask) === 1 ? LOOK.unique[1] : TIER[tierOf(ones(k.mask), m.n)]}" title="${escapeAttr(`${laneName(names, g)} › ${nm} · ${num(k.rows)}`)}" ${go(`event.stopPropagation(); ClusterOverview.openLane(${jsString(k.id)})`)}></i>`
+                        : `<i style="width:${share(k.rows, g.rows)}" title="${escapeAttr(`${laneName(names, g)} › missing: ${nm}`)}"></i>`;
+                }).join('') + (rest > 0 ? `<i style="width:${share(rest, g.rows)}"></i>` : '');
+            };
+            const rows = cols.map((col, i) => `<div class="r">${fileCell(col, i)}<div class="cov-track">${regs.map(g => {
+                if (rg.kids) return `<span class="rg miss" title="${escapeAttr(laneName(names, g))}" ${regGo(g)}>${parts(g, i)}</span>`;
+                const h = (g.heat || [])[i] || 0, top = Math.max(1, ...(g.heat || [0]));
+                const tip = h ? `${laneName(names, g)} · ${num(h)} of ${num(g.rows)}` : `Missing: ${laneName(names, g)}`;
+                return `<span class="rg miss" title="${escapeAttr(tip)}" ${regGo(g)}>${h ? `<i style="width:${(h / top * 100).toFixed(2)}%; background:${regionColor(g.region)}"></i>` : ''}</span>`;
+            }).join('')}</div>${fnCell(i)}</div>`).join('');
+            const more = rg.hidden ? `<div class="dim" style="font-size:0.72rem">The ${regs.length} biggest of ${regs.length + rg.hidden} regions are shown.</div>` : '';
+            return panel(more, grid(regs.map(g => g.rows), head, rows));
+        }
+        const maxU = Math.max(0, ...uniq);
+        const kids = (rg && rg.kids) || {};
+        const held = g => {
+            const ks = kids[g.id] || [];
+            if (!ks.length) return `<span style="background:${TIER[g.tier]}" data-cov-lane="${escapeAttr(g.id)}" data-cov-tip="rows" title="${escapeAttr(`${laneName(names, g)} · ${num(g.rows)}`)}" ${laneGo(g)}></span>`;
+            const rest = g.rows - ks.reduce((s, k) => s + k.rows, 0);
+            return `<span class="ln" ${laneGo(g)}>${ks.map(k => `<i style="width:${share(k.rows, g.rows)}; background:${regionColor(k.region)}" title="${escapeAttr(`${laneName(names, g)} › ${regName(k)} · ${num(k.rows)}`)}" ${regGo(k)}></i>`).join('')}${rest > 0 ? `<i style="width:${share(rest, g.rows)}; background:${TIER[g.tier]}" title="${escapeAttr(`${laneName(names, g)} · ${num(rest)} in no region`)}"></i>` : ''}</span>`;
+        };
+        const head = `<div class="r hdr"><span class="dim">File</span><div class="cov-lanehdr">${lanes.map(g => nameHdr(g, TIER[g.tier])).join('')}<span class="nm" title="Functions only that file has"><b class="dim">Only this file</b><i style="background:${LOOK.unique[1]}"></i></span></div>${fnHdr}</div>`;
+        const rows = cols.map((col, i) => `<div class="r">${fileCell(col, i)}
             <div class="cov-track">${lanes.map(g => g.mask[i] === '1'
-                ? `<span style="width:${share(g.rows, total)}; background:${TIER[g.tier]}" data-cov-lane="${escapeAttr(g.id)}" data-cov-tip="rows" title="${escapeAttr(`${laneName(names, g)} · ${num(g.rows)}`)}" ${laneGo(g)}></span>`
-                : `<span class="miss" style="width:${share(g.rows, total)}" data-cov-lane="${escapeAttr(g.id)}" data-cov-tip="miss" title="${escapeAttr(`Missing: ${laneName(names, g)}`)}" ${laneGo(g)}></span>`).join('')}<span style="width:${share(uniq[i], total)}; background:${LOOK.unique[1]}" title="${escapeAttr(`Only in this file: ${uniq[i]}`)}" ${go(`ClusterOverview.openFile(${i})`)}></span></div>
-            <span class="dim" style="text-align:right">${num(m.totals[i])}</span></div>`).join('');
-        return `<div class="ui-panel">
-            ${title('fa-solid fa-barcode', LOOK.partial[1], 'Code map', "Each file's lanes in fixed slots, Core, Common, Rare, related lanes side by side; files in lineage order. A hatched slot is a lane the file lacks; red is code only that file has. Click a slot to open its functions.", '', tableLink())}
-            ${legend(true)}
-            <div class="cov-scroll"><div class="cov-fp">${head}${rows}</div></div>
-        </div>`;
+                ? held(g)
+                : `<span class="miss" data-cov-lane="${escapeAttr(g.id)}" data-cov-tip="miss" title="${escapeAttr(`Missing: ${laneName(names, g)}`)}" ${laneGo(g)}></span>`).join('')}<span style="width:${share(uniq[i], maxU)}; background:${LOOK.unique[1]}" title="${escapeAttr(`Only in this file: ${uniq[i]}`)}" ${go(`ClusterOverview.openFile(${i})`)}></span></div>
+            ${fnCell(i)}</div>`).join('');
+        return panel(legend(true), grid([...lanes.map(g => g.rows), maxU], head, rows));
+    }
+
+    // Draw the Code map in the current mode; a region mode first asks /nway grouped by region.
+    async function drawMap() {
+        if (!mapCtx || !cur) return;
+        const { el, qs, medoid, stale } = mapCtx, m = cur, mode = mapMode;
+        const host = el.querySelector('#cov-map');
+        if (!host) return;
+        if (!m.lanes.length) { host.innerHTML = ''; return; }
+        if (mode === 'lanes') { host.innerHTML = codeMap(m, medoid); return; }
+        host.innerHTML = codeMap(m, medoid, null);
+        const q = new URLSearchParams(qs);
+        q.set('group', { split: 'lane,region', regions: 'region', rsplit: 'region,lane' }[mode]);
+        if (mode !== 'regions') q.set('group_headers', '1'); // the sub-groups too, not only the top level
+        const { ok, d } = await lanesCall(q).promise;
+        if (stale() || mapMode !== mode || cur !== m) return;
+        let rg;
+        if (!ok) rg = { error: d.message || 'Region grouping failed.' };
+        else if (mode === 'split') {
+            const kids = {};
+            Object.values(d.groups || {}).forEach(g => {
+                const at = g.kind === 'region' ? g.id.lastIndexOf('/region:') : -1;
+                if (at > 0) (kids[g.id.slice(0, at)] = kids[g.id.slice(0, at)] || []).push(g);
+            });
+            Object.values(kids).forEach(ks => ks.sort((a, b) => b.rows - a.rows));
+            rg = { kids };
+        } else {
+            const all = Object.values(d.groups || {}).filter(g => g.kind === 'region' && !g.id.includes('/'));
+            rg = { regions: all.slice(0, MAX_LANES), hidden: Math.max(0, all.length - MAX_LANES) };
+            if (mode === 'rsplit') {
+                // each region's lanes, Core first, biggest first; kept in byId so a click opens the lane
+                rg.kids = {};
+                const rank = { core: 0, common: 1, rare: 2 };
+                Object.values(d.groups || {}).filter(g => g.kind === 'lane' && g.mask && g.id.includes('/')).forEach(g => {
+                    const p = g.id.slice(0, g.id.indexOf('/'));
+                    (rg.kids[p] = rg.kids[p] || []).push(g);
+                    m.byId[g.id] = g;
+                });
+                Object.values(rg.kids).forEach(ks => ks.sort((a, b) => (ones(b.mask) > 1) - (ones(a.mask) > 1) || rank[tierOf(ones(a.mask), m.n)] - rank[tierOf(ones(b.mask), m.n)] || b.rows - a.rows));
+            }
+            rg.regions.forEach(g => { m.byId[g.id] = g; });
+        }
+        host.innerHTML = codeMap(m, medoid, rg);
+        if (rg.regions) nameLanes(el, { n: m.n, names: m.names, byId: m.byId, lanes: rg.regions.filter(g => !SPECIAL_REGIONS.includes(g.region)) }, stale);
     }
 
     // Core, Common, Rare; inside a tier a greedy chain from its biggest lane, each next lane the one
@@ -450,18 +551,20 @@
 
     // The last lanes call, shared while it runs and kept once it answered, so leaving and
     // re-entering the tab never sends it twice. A failed call is dropped, the next render retries.
-    let flight = null;
+    const flights = new Map();
     function lanesCall(qs) {
         const key = qs.toString();
-        if (flight && flight.key === key) return flight;
+        if (flights.has(key)) return flights.get(key);
         const pid = NwayPanel.progressId(), stop = new AbortController(), t0 = Date.now();
-        const f = flight = { key, pid, stop, answer: null };
+        const f = { key, pid, stop, answer: null };
+        flights.set(key, f);
+        if (flights.size > 6) flights.delete(flights.keys().next().value); // ponytail: oldest out, a few clusters' worth
         f.promise = fetch(`/api/bin_sim/nway?${key}&progress_id=${pid}`, { signal: AbortSignal.any([stop.signal, AbortSignal.timeout(NwayPanel.TIMEOUT_MS)]) })
             .then(async res => ({ ok: res.ok, d: await res.json().catch(() => ({})) }))
             .catch(e => ({ ok: false, d: { message: stop.signal.aborted ? 'Cancelled.' : e.name === 'TimeoutError' ? `Timed out after ${NwayPanel.TIMEOUT_MS / 1000}s matching functions.` : String(e) } }))
             .then(r => {
                 if (r.ok) { f.answer = r; NwayPanel._lastMs = Date.now() - t0; }
-                else if (flight === f) flight = null;
+                else if (flights.get(key) === f) flights.delete(key);
                 return r;
             });
         return f;
@@ -505,14 +608,15 @@
         el.querySelector('#cov-fn-total').innerHTML = `${num(m.counts.core + m.counts.partial + m.counts.unique)}<small>code fn</small>`;
         el.querySelector('#cov-fn-body').innerHTML = fnCardBody(m);
         el.querySelector('#cov-lanes').innerHTML = m.lanes.length ? matrix(m, medoid) : `<div class="ui-panel ui-muted">These files share no lane of functions.</div>`;
-        el.querySelector('#cov-map').innerHTML = m.lanes.length ? codeMap(m, medoid) : '';
+        mapCtx = { el, qs, medoid, stale };
+        drawMap();
         nameLanes(el, m, stale);
     }
 
     // LLM lane names, as the Functions tab asks for them; the server caches them, the fallback label stays meanwhile.
     async function nameLanes(el, m, stale) {
         const lanes = m.lanes.filter(g => (g.sample || []).length || g.hint || (g.tags || []).length || (g.fids || []).length)
-            .map(g => ({ id: g.id, files: ones(g.mask), total: g.mask.length, rows: g.rows, sample: g.sample || [], hint: g.hint || '', tags: g.tags || [], fids: g.fids || [] }));
+            .map(g => ({ id: g.id, files: g.mask ? ones(g.mask) : g.files, total: g.mask ? g.mask.length : m.n, rows: g.rows, sample: g.sample || [], hint: g.hint || '', tags: g.tags || [], fids: g.fids || [] }));
         if (!lanes.length) return;
         for (let i = 0; i < 60 && !stale(); i++) {
             let body = null;
@@ -532,7 +636,7 @@
             });
             el.querySelectorAll('[data-cov-lane]').forEach(x => {
                 const g = m.byId[x.dataset.covLane];
-                if (!g) return;
+                if (!g || !g.mask) return;
                 const nm = laneName(m.names, g);
                 x.title = x.dataset.covTip === 'miss' ? `Missing: ${nm}` : `${nm} · ${num(g.rows)}`;
             });
@@ -542,7 +646,7 @@
     }
 
     // A lane pivot: the table tracks the lane's rows (Focus stays the user's, in More options).
-    const PIVOT_KEYS = ['track', 'tfocus', 'columns'];
+    const PIVOT_KEYS = ['track', 'tfocus', 'columns', 'group'];
     // The table's track key of a file mask over this card's columns (lineage order, `base` = default index).
     // The table opens on file columns too: over twin columns the same lane has another mask.
     const laneTrack = mask => window.NwayGroups.trackKey(null, `lane:${mask}`, i => (cur.cols[i].base != null ? cur.cols[i].base : i));
@@ -593,6 +697,18 @@
             const g = cur && cur.byId[id];
             if (!g) return this.openFunctions({ tab: 'all' });
             this.openFunctions({ tab: 'all', columns: 'files', track: laneTrack(g.mask), tfocus: '1' });
+        },
+
+        /** Code map slots: 'lanes', 'split' (lanes by region) or 'regions'. */
+        mapMode(mode) {
+            mapMode = mode;
+            try { localStorage.setItem('cov.mapmode', mode); } catch (e) { /* private mode */ }
+            drawMap();
+        },
+
+        /** A call-graph region's functions: the table grouped by region, that region tracked. */
+        openRegion(k) {
+            this.openFunctions({ tab: 'all', columns: 'files', group: 'region', track: `modules:${k}`, tfocus: '1' });
         },
 
         /** The functions only one file has: its one-file lane, tracked. */

@@ -580,11 +580,13 @@ def _sort_rows(rows, args, ctx):
 
 def _page(doc, args, r=None, pool_id=None):
     """Tab counts, then filter + sort + slice one tab of the rows."""
-    # lean=1: the cluster Overview draws neither roles nor row clusters
+    # lean=1: the cluster Overview draws neither roles nor row clusters,
+    # unless it groups by role or region (regions are built on the roles pass)
     lean = args.get("lean") == "1"
-    if not lean or "role" in (args.get("group") or "").split(","):
+    levels = (args.get("group") or "").split(",")
+    if not lean or "role" in levels or "region" in levels:
         nway_role_service.attach(r, doc, nway_group_service._fids)
-    if "region" in (args.get("group") or "").split(","):
+    if "region" in levels:
         nway_region_service.attach(doc, nway_group_service._fids)
     if args.get("order") == "lineage":
         doc = _lineage_order(doc, args)
@@ -608,12 +610,17 @@ def _page(doc, args, r=None, pool_id=None):
     if args.get("group") or args.get("group_merge"):
         # Rows come back in group order; a tag row can repeat under several groups.
         # A closed group is one `{"g", "header": true}` item with no row.
+        # group_headers=1: every group's header, sub-groups included, and no row
+        heads = args.get("group_headers") == "1"
+        gargs = {**args, "group_open": "all", "group_flip": "[]"} if heads else args
         try:
             entries, groups, note = nway_group_service.group_rows(
-                filtered, doc, r, args.get("group", ""), args
+                filtered, doc, r, args.get("group", ""), gargs
             )
         except nway_diff_service.BadParams as e:
             abort(400, str(e))
+        if heads:
+            entries = [e for e in entries if e[1] is None]
         part = entries[offset : offset + limit] if limit > 0 else entries[offset:]
         page = [
             {**row, "g": gid, **extra} if row else {"g": gid, "header": True}

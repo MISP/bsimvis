@@ -97,6 +97,22 @@ What reads what: function clustering streams `sim:score` and parses ids from the
 
 E1-E3 together: ~75% of edge storage, ~27 GB on today's data, writes per edge ~10 to ~3. Same layout for pools (`global:pool:{id}:sim:*`). Lost: `/api/similarity/search` and the function-list similarity filters, user tags on edges, "Save selected as edges". The function page's Similar tab and the similarity graphs move to `/api/similarity/discover` (live, read-only, exists). Existing data: a per-collection cleanup job (prefix SCAN + delete), run only on approval per collection.
 
+**A/B on rapperbot (2026-12-15), implemented as `function_search` locked per collection (`collection_config.function_search_enabled`):** two copies of main's rapperbot (51 files, 7,134 functions) without derived data (`bsimvis transfer --skip-sim`), rebuilt in parallel in a worktree stack, `rapperbot_full` (flag on) vs `rapperbot_lite` (off).
+
+| Check | Result |
+|:--- |:--- |
+| Function edges | 55,417 vs 55,417, same set, 0 score differences |
+| Function clusters | 3,732 vs 3,732, same membership, same names |
+| Binary clusters (overall / code / library, + containers) | 43 vs 43 each, same membership, same names |
+| bin_sim pairs | 1,207 vs 1,207, same scores; all docs identical after list order / float rounding (tag summary children come out in a different order) |
+| Edge storage (logical, set/ZSET members counted as entries) | 171.9 MB / 812,066 entries vs 39.5 MB / 212,052: -77% |
+| Keys in the collection | 444,276 vs 383,923 |
+| Job time (parallel runs, small set) | build_sim 162 s vs 111 s, index_sim 19 s vs 0, bin_sim 32 s vs 30 s, function clustering 17 s vs 19 s |
+| Clear one file / remove one file / incremental rebuild of a batch + incremental clustering | same edges, clusters and bin_sim afterwards, no stray `sim:score` or `involves:file` refs |
+| Similar tab | lite search answers `function_search: false`; live discovery returns the same partners and scores as the stored search on full |
+
+Known gaps in lite: functions under `min_features` (FunctionID-hash matches only) show no partners in the Similar tab; user tags on edges and "Save selected as edges" do nothing useful. Found on the way, not caused by this: `idx:file:inferred_tags` (FID library tag chosen per file from binary clusters) changes between two plain reruns of `rebuild_all` on the same data (12 buckets), so it is a nondeterministic tie-break.
+
 `shared_clusters` on `bin_sim` docs is not cluster-based (`bin_sim_tags.py:1049`: `len(diff_matched)`, the matched-function count): one integer and one pair-level index, not heavy. Kept; the UI label "Shared Clusters" should read "Matched functions".
 
 Not proposed: storing no function edges at all (clustering needs them), dropping `:source` (the function view needs it), Milvus or another store, moving discovery back to Lua.

@@ -1154,12 +1154,16 @@ window.FunctionView = {
         tagList('fn-nbr-exclude-func-tag').forEach(t => qs.append('exclude_func_tag', t));
 
         try {
-            const [res, live] = await Promise.all([
+            let [res, live] = await Promise.all([
                 fetch(`/api/similarity/search?${qs.toString()}`),
                 this.nbrLive ? this.fetchLiveNeighbors(qs, collection, scope === 'pool' ? poolId : null) : null,
             ]);
             if (!res.ok) throw new Error("Neighbors search failed");
             const data = await res.json();
+            // Lite collection: no stored edge search, live discovery lists them.
+            if (data.function_search === false && !live) {
+                live = await this.fetchLiveNeighbors(qs, collection, scope === 'pool' ? poolId : null, true);
+            }
             let items = data.pairs || data.items || data.results || [];
             let total = data.total ?? items.length;
             if (live && live.pairs.length) {
@@ -1190,13 +1194,13 @@ window.FunctionView = {
      * the build threshold (the server clamps it to the discovery floor).
      * Returns {pairs, total} or null, and writes the outcome to the status line.
      */
-    async fetchLiveNeighbors(qs, collection, poolId) {
+    async fetchLiveNeighbors(qs, collection, poolId, keepMin = false) {
         const status = document.getElementById('fn-nbr-live-status');
         const liveQs = new URLSearchParams(qs);
         liveQs.set('collection', collection);
         if (poolId) liveQs.set('pool', poolId); else liveQs.delete('pool');
         const buildMin = parseFloat(window.defaultMinScore ? window.defaultMinScore() : '0.9');
-        if (!(parseFloat(liveQs.get('min_score')) < buildMin)) liveQs.delete('min_score');
+        if (!keepMin && !(parseFloat(liveQs.get('min_score')) < buildMin)) liveQs.delete('min_score');
         try {
             const res = await fetch(`/api/similarity/discover?${liveQs.toString()}`);
             const data = await res.json();

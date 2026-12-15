@@ -1433,10 +1433,13 @@ class ClusterService:
 
         # 1. Only the new batch's own edges, via the reverse index -- never
         # the full ZSET.
+        from bsimvis.app.services.sim_edges import func_edge_sids
+
+        edge_sids = func_edge_sids(r, collection, new_fids)
         pairs = []
         for fid in new_fids:
             clean = clean_id(fid)
-            sids = r.smembers(f"{collection}:sim:involves:func:{clean}")
+            sids = edge_sids.get(clean)
             for sid_raw in sids or ():
                 sid = sid_raw.decode() if isinstance(sid_raw, bytes) else sid_raw
                 if not sid.startswith(prefix):
@@ -2289,10 +2292,13 @@ class ClusterService:
         if job_service and job_id:
             job_service.add_log(job_id, msg)
 
+        from bsimvis.app.services.sim_edges import func_edge_sids
+
+        edge_sids = func_edge_sids(r, collection, new_fids)
         touched_roots = set()
         for fid in new_fids:
             clean = clean_id(fid)
-            sids = r.smembers(f"{collection}:sim:involves:func:{clean}")
+            sids = edge_sids.get(clean)
             for sid_raw in sids or ():
                 sid = sid_raw.decode() if isinstance(sid_raw, bytes) else sid_raw
                 if not sid.startswith(sim_prefix):

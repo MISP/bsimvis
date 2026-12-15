@@ -36,12 +36,13 @@ class MaintenanceService:
         return True
 
     def clear(self, collection, md5=None, batch_uuid=None, address=None, algo=None):
+        from bsimvis.app.services.sim_edges import edge_doc, func_edge_sids
+
         function_ids = self._functions(collection, md5, batch_uuid, address)
         prefix = f"{collection}:func:"
         sids = set()
-        for fid in function_ids:
-            clean = fid[len(prefix) :] if fid.startswith(prefix) else fid
-            sids.update(self.r.smembers(f"{collection}:sim:involves:func:{clean}"))
+        for found in func_edge_sids(self.r, collection, function_ids).values():
+            sids.update(found)
         reader = self.r.pipeline(transaction=False)
         sids = [sid.decode() if isinstance(sid, bytes) else sid for sid in sids]
         for sid in sids:
@@ -49,7 +50,7 @@ class MaintenanceService:
         pipe = self.r.pipeline(transaction=False)
         for sid, raw in zip(sids, reader.execute()):
             try:
-                doc = json.loads(raw) if raw else None
+                doc = json.loads(raw) if raw else edge_doc(collection, sid)
             except (TypeError, ValueError):
                 doc = None
             if not doc or (algo and doc.get("algo", "unweighted_cosine") != algo):
@@ -187,19 +188,15 @@ class MaintenanceService:
                 self.r.set(marker_key, json.dumps(marker))
             batch_uuid = marker.get("batch_uuid") or payload.get("batch_uuid")
             # Remove every persisted function pair by its reverse index and stored algorithm.
+            from bsimvis.app.services.sim_edges import edge_doc, func_edge_sids
+
             sim_ids = set()
-            for fid in function_ids:
-                clean = fid.removeprefix(f"{collection}:func:")
-                sim_ids.update(
-                    txt(sid)
-                    for sid in self.r.smembers(
-                        f"{collection}:sim:involves:func:{clean}"
-                    )
-                )
+            for found in func_edge_sids(self.r, collection, function_ids).values():
+                sim_ids.update(found)
             for sid in sim_ids:
                 raw = self.r.get(sid)
                 try:
-                    doc = json.loads(raw) if raw else {}
+                    doc = json.loads(raw) if raw else (edge_doc(collection, sid) or {})
                 except (ValueError, TypeError):
                     doc = {}
                 if not doc:

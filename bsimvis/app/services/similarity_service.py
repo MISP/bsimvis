@@ -517,6 +517,12 @@ class SimilarityService:
         if not partner_ids:
             return []
         pool = ns.startswith("global:pool:")
+        if not pool:
+            from bsimvis.app.services.collection_config import function_search_enabled
+
+            if not function_search_enabled(ns):
+                # Lite: search lists no stored edges, so live shows them all.
+                return [False] * len(partner_ids)
         score_key = f"{ns}:sim:score" if pool else f"{ns}:sim:score:{algo}"
         sids = [self._canonicalize_sid(ns, fid, p, algo) for p in partner_ids]
         return [s is not None for s in self.r.zmscore(score_key, sids)]
@@ -1355,6 +1361,17 @@ class SimilarityService:
         needs_func_meta = False
         needs_file_meta = False
         target_coll = f"global:pool:{pool_id}" if pool_id else collection
+        # Lite collections keep only the score and the file reverse index: no
+        # edge doc, no involves:func, no search indexes (function_search_enabled).
+        from bsimvis.app.services.collection_config import function_search_enabled
+
+        lite = (
+            not pool_id
+            and not skip_write
+            and not function_search_enabled(collection, lock=True)
+        )
+        if lite:
+            index_depth = "none"
 
         if index_depth != "none":
             propagated = get_propagated_fields("sim")
@@ -1526,8 +1543,18 @@ class SimilarityService:
                     sim_doc["coll_1"] = coll_a
                     sim_doc["coll_2"] = coll_b
 
-                persist_pipe.set(sid, json.dumps(sim_doc))
                 persist_pipe.zadd(score_key, {sid: score_rounded})
+                if lite:
+                    persist_pipe.sadd(f"{involves_file_prefix}{md5_a}", sid)
+                    persist_pipe.sadd(f"{involves_file_prefix}{md5_b}", sid)
+                    sim_count += 1
+                    total_written += 1
+                    if sim_count >= batch_size:
+                        persist_pipe.execute()
+                        persist_pipe = r.pipeline(transaction=False)
+                        sim_count = 0
+                    continue
+                persist_pipe.set(sid, json.dumps(sim_doc))
                 axis = pair_axis(
                     self._func_meta_cache.get(id_a), self._func_meta_cache.get(id_b)
                 )
@@ -1589,7 +1616,7 @@ class SimilarityService:
         if sim_count > 0:
             persist_pipe.execute()
 
-        if total_written and not pool_id:
+        if total_written and not pool_id and not lite:
             axis_total = sum(
                 r.zcard(f"{collection}:sim:score_axis:{axis}:{algo}")
                 for axis in ("code", "library")
@@ -1719,12 +1746,51 @@ class SimilarityService:
         Targeted similarity deletion.
         field: 'batch_uuid' or 'md5'
         """
-        result = self._clear_script(args=[collection, field, value, algo or ""])
+        from bsimvis.app.services.collection_config import function_search_enabled
+
+        if function_search_enabled(collection):
+            result = self._clear_script(args=[collection, field, value, algo or ""])
+        else:
+            result = self._clear_lite(collection, field, value, algo)
         from bsimvis.app.services.cluster_common import clear_hier_state
 
         for name in ([algo] if algo else list(BUILDABLE_ALGOS)):
             clear_hier_state(self.r, f"{collection}:cluster:hier:{name}")
         return result
+
+    def _clear_lite(self, collection, field, value, algo=None):
+        """clear_filtered for a lite collection: no edge docs or involves:func
+        to walk, so the files' involves:file sets name the edges."""
+        from bsimvis.app.services.sim_edges import edge_doc
+
+        r = self.r
+        prefix = f"{collection}:func:"
+        if field == "md5":
+            fids = r.smembers(f"{collection}:idx:file:functions:{value}")
+        else:
+            fids = r.smembers(f"{collection}:batch:{value}:functions")
+        fids = {
+            (f.decode() if isinstance(f, bytes) else f).removesuffix(":meta")
+            for f in fids
+        }
+        md5s = {f.removeprefix(prefix).split(":")[0] for f in fids}
+        if field == "md5":
+            md5s.add(value)
+        pipe = r.pipeline(transaction=False)
+        for md5 in md5s:
+            for sid in r.smembers(f"{collection}:sim:involves:file:{md5}"):
+                doc = edge_doc(collection, sid)
+                if not doc or (algo and doc["algo"] != algo):
+                    continue
+                pipe.zrem(f"{collection}:sim:score:{doc['algo']}", sid)
+                pipe.srem(f"{collection}:sim:involves:file:{doc['md5_1']}", sid)
+                pipe.srem(f"{collection}:sim:involves:file:{doc['md5_2']}", sid)
+        algos = [algo] if algo else list(BUILDABLE_ALGOS)
+        for fid in fids:
+            for a in algos:
+                pipe.srem(f"{collection}:built:functions:{a}", fid)
+        pipe.execute()
+        return True
 
     def clear_all(self, collection, algo=None):
         """Clears ALL similarities in the collection safely using SCAN."""
@@ -3129,6 +3195,10 @@ class SimilarityService:
         Can run incrementally for a specific file md5 or batch_uuid.
         """
         r = self.r
+        from bsimvis.app.services.collection_config import function_search_enabled
+
+        if not pool_id and not function_search_enabled(collection):
+            return True  # lite: no edge docs and no sim search indexes
         if pool_id:
             # score zset holds every sid; :sim:all removed as redundant
             all_key = f"global:pool:{pool_id}:sim:score"

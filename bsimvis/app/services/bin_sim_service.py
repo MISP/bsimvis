@@ -801,11 +801,16 @@ class BinSimService:
         involves_b = (
             f"{sim_prefix}{coll_b}:{md5_b}" if pool_id else f"{sim_prefix}{md5_b}"
         )
-        sim_keys = self.r.sinter(involves_a, involves_b)
-        pipe = self.r.pipeline(transaction=False)
-        for key in sim_keys:
-            pipe.get(key)
-        sim_docs = (_decode_doc(raw) for raw in pipe.execute())
+        sim_keys = list(self.r.sinter(involves_a, involves_b))
+        if pool_id:
+            pipe = self.r.pipeline(transaction=False)
+            for key in sim_keys:
+                pipe.get(key)
+            sim_docs = (_decode_doc(raw) for raw in pipe.execute())
+        else:
+            from bsimvis.app.services.sim_edges import edge_docs
+
+            sim_docs = (d or {} for d in edge_docs(self.r, collection, sim_keys))
 
         edges = []
         seen_pairs = set()
@@ -1155,18 +1160,12 @@ class BinSimService:
                 for k in r.sinter(involves_a, involves_b)
             ]
 
-            # Fetch similarity documents in parallel
-            sim_docs = []
-            if sim_keys:
-                pipe_sim = r.pipeline(transaction=False)
-                for k in sim_keys:
-                    pipe_sim.get(k)
-                sim_res = pipe_sim.execute()
-                for res in sim_res:
-                    if res:
-                        sim_docs.append(
-                            json.loads(res.decode() if isinstance(res, bytes) else res)
-                        )
+            # Fetch similarity documents in parallel (lite: rebuilt from the sid)
+            from bsimvis.app.services.sim_edges import edge_docs
+
+            sim_docs = (
+                [d for d in edge_docs(r, collection, sim_keys) if d] if sim_keys else []
+            )
 
             # Filter/extract edges
             edges = []

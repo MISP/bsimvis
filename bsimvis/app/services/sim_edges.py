@@ -44,6 +44,108 @@ def _iter_pairs(r, sim_score_key, count=1000):
             break
 
 
+def _lite(collection):
+    if collection.startswith("global:pool:"):
+        return False
+    from bsimvis.app.services.collection_config import function_search_enabled
+
+    return not function_search_enabled(collection)
+
+
+def edge_doc(collection, sid):
+    """The edge-doc fields a collection sid carries itself:
+    `{coll}:sim:{algo}:{md5}:{addr}::{md5}:{addr}` -> algo, id1/2, md5_1/2.
+    Lite collections keep no doc; this is what readers use instead."""
+    sid = sid.decode() if isinstance(sid, bytes) else sid
+    head = f"{collection}:sim:"
+    if not sid.startswith(head):
+        return None
+    algo, _, ids = sid[len(head) :].partition(":")
+    a, sep, b = ids.partition("::")
+    if not (sep and a and b):
+        return None
+    return {
+        "algo": algo,
+        "id1": f"{collection}:func:{a}",
+        "id2": f"{collection}:func:{b}",
+        "md5_1": a.split(":")[0],
+        "md5_2": b.split(":")[0],
+    }
+
+
+def edge_docs(r, collection, sids):
+    """Docs for `sids` (None where missing). Lite: fields from the sid, score
+    from `sim:score:{algo}` -- the same rounded value the doc would hold."""
+    if not _lite(collection):
+        pipe = r.pipeline(transaction=False)
+        for sid in sids:
+            pipe.get(sid)
+        docs = []
+        for raw in pipe.execute():
+            doc = json.loads(raw) if raw else None
+            docs.append(json.loads(doc) if isinstance(doc, str) else doc)
+        return docs
+    docs = [edge_doc(collection, sid) for sid in sids]
+    by_algo = {}
+    for i, doc in enumerate(docs):
+        if doc:
+            by_algo.setdefault(doc["algo"], []).append(i)
+    for algo, idx in by_algo.items():
+        for start in range(0, len(idx), 5000):
+            part = idx[start : start + 5000]
+            scores = r.zmscore(
+                f"{collection}:sim:score:{algo}", [sids[i] for i in part]
+            )
+            for i, score in zip(part, scores):
+                if score is None:
+                    docs[i] = None
+                else:
+                    docs[i]["score"] = float(score)
+    return docs
+
+
+def func_edge_sids(r, collection, fids, chunk=1000):
+    """clean fid -> set of sids of its stored edges (`fids` full or clean).
+
+    Full collections and pools read `sim:involves:func`; a lite collection has
+    none, so its files' `sim:involves:file` sets (the same edges) are split by
+    endpoint instead."""
+    prefix = f"{collection}:func:"
+    clean = [
+        (f.decode() if isinstance(f, bytes) else f).removeprefix(prefix) for f in fids
+    ]
+    out = {c: set() for c in clean}
+
+    def smembers(keys):
+        for start in range(0, len(keys), chunk):
+            pipe = r.pipeline(transaction=False)
+            for k in keys[start : start + chunk]:
+                pipe.smembers(k)
+            yield from pipe.execute()
+
+    def txt(s):
+        return s.decode() if isinstance(s, bytes) else s
+
+    if not _lite(collection):
+        keys = [f"{collection}:sim:involves:func:{c}" for c in clean]
+        for c, res in zip(clean, smembers(keys)):
+            out[c] = {txt(s) for s in res or ()}
+        return out
+    md5s = sorted({c.split(":")[0] for c in clean})
+    keys = [f"{collection}:sim:involves:file:{m}" for m in md5s]
+    for res in smembers(keys):
+        for sid in res or ():
+            sid = txt(sid)
+            doc = edge_doc(collection, sid)
+            if not doc:
+                continue
+            for fid in (doc["id1"], doc["id2"]):
+                c = fid.removeprefix(prefix)
+                if c in out:
+                    out[c].add(sid)
+    return out
+
+
 def _split_ids(sid, prefix, is_pool, collection, node_kind, id_fn=None):
     """Member -> (fid1, fid2), or None if it does not belong to this key.
 
@@ -396,3 +498,63 @@ def build_adjacency(edges, num_nodes):
     cols = np.concatenate([d, s])
     data = np.ones(rows.size, dtype=np.int8)
     return sp.csr_matrix((data, (rows, cols)), shape=(num_nodes, num_nodes))
+
+
+def demo():
+    """`uv run python -I bsimvis/app/services/sim_edges.py`"""
+    import sys
+
+    c, m1, m2 = "c", "a" * 32, "b" * 32
+    sid = f"c:sim:unweighted_cosine:{m2}:0x20::{m1}:0x10"
+    d = edge_doc(c, sid)
+    assert d == {
+        "algo": "unweighted_cosine",
+        "id1": f"c:func:{m2}:0x20",
+        "id2": f"c:func:{m1}:0x10",
+        "md5_1": m2,
+        "md5_2": m1,
+    }, d
+    assert edge_doc(c, "other:sim:x:a::b") is None and edge_doc(c, "c:sim:x:ab") is None
+
+    class Fake:
+        sets = {f"c:sim:involves:file:{m1}": {sid}, f"c:sim:involves:file:{m2}": {sid}}
+        zs = {"c:sim:score:unweighted_cosine": {sid: 0.9312}}
+
+        def pipeline(self, transaction=False):
+            fake, out = self, []
+
+            class P:
+                def smembers(self, k):
+                    out.append(fake.sets.get(k, set()))
+
+                def execute(self):
+                    return list(out)
+
+            return P()
+
+        def zmscore(self, k, ms):
+            return [self.zs.get(k, {}).get(m) for m in ms]
+
+    mod = sys.modules[__name__]
+    real = mod._lite
+    mod._lite = lambda coll: True
+    try:
+        got = func_edge_sids(
+            Fake(), c, [f"c:func:{m1}:0x10", f"{m2}:0x20", f"{m1}:0x99"]
+        )
+        assert got == {
+            f"{m1}:0x10": {sid},
+            f"{m2}:0x20": {sid},
+            f"{m1}:0x99": set(),
+        }, got
+        docs = edge_docs(
+            Fake(), c, [sid, f"c:sim:unweighted_cosine:{m1}:0x1::{m2}:0x2"]
+        )
+        assert docs[0]["score"] == 0.9312 and docs[1] is None, docs
+    finally:
+        mod._lite = real
+    print("sim_edges ok")
+
+
+if __name__ == "__main__":
+    demo()

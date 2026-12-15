@@ -295,6 +295,19 @@ def similarity_search():
         if not col and not pool_id:
             return {"error": "Missing collection or pool"}, 400
 
+        from bsimvis.app.services.collection_config import function_search_enabled
+
+        if not pool_id and not function_search_enabled(col):
+            # Lite collection: no edge docs or sim indexes to search.
+            return {
+                "total": 0,
+                "pairs": [],
+                "algo": algo,
+                "collection": col,
+                "pool_truncated": False,
+                "function_search": False,
+            }
+
         r = get_redis()
 
         is_pool = pool_id is not None

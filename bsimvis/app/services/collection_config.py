@@ -132,6 +132,24 @@ def lock_collection_algo(collection, requested=None):
     return get_collection_param(collection, "algo", algo)
 
 
+def function_search_enabled(collection, lock=False):
+    """False = lite edges: only `sim:score:{algo}` and `sim:involves:file:*`
+    are written (no edge doc, no `involves:func`, no sim search indexes).
+
+    Locked at the first edge write (`lock=True`) from `similarity.function_search`
+    (default true). A collection that already has edges locks to true, so one
+    collection never mixes the two layouts. Unlocked reads say true.
+    """
+    r = get_redis()
+    key = _META.format(coll=collection)
+    if lock and not r.hexists(key, "function_search"):
+        on = bool(_built_algo(collection, r)) or bool(
+            config_service.get("similarity.function_search", True)
+        )
+        r.hsetnx(key, "function_search", "1" if on else "0")
+    return get_collection_param(collection, "function_search", True)
+
+
 SIGNATURE_SETTINGS_FIELD = "signature_settings"
 
 

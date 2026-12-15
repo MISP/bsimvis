@@ -119,6 +119,18 @@ Not proposed: storing no function edges at all (clustering needs them), dropping
 
 Projected footprint for lite, before L6: per function ~203 KB logical to ~110 KB (L4, L7, slimmer sim), bin_sim from O(n^2 x 45 KB) to O(n x 50 x 1 KB). For a 5,000-file collection that is ~250 MB of bin_sim instead of ~560 GB.
 
+### N-way on mirai7 (measured 2026-12-15)
+
+Copy of mirai7 (174 files, 34,503 functions) rebuilt in a worktree stack, one `nway_build` job per depth, then the table, page 2 and lineage. Same numbers on `dev` and on `worktree-fn-emerging` (its only N-way change persists sets of 50 files or fewer for 1 h).
+
+| Depth | Build job | Worker peak | Table (first / page 2) | Lineage | App RSS after |
+|:--- |--:|--:|:--- |:--- |--:|
+| default | 4 s | 297 MB | 1.3-1.5 s / 0.05 s, 83 KB | 0.2 s, 3.8 MB | 51-57 to 143-148 MB |
+| `pair_k=64` | 7 s | 342 MB | 1.6-1.8 s / 0.04 s | 0.2-0.4 s, 3.7 MB | 227-230 MB |
+| every pair (`pair_k=0`) | 8 s | 325 MB | 1.9 s / 0.04 s | 0.2 s, 3.7 MB | 326-330 MB |
+
+Stored builds in queue Redis: 3.1-6.7 MB zlib pickles per set. The app keeps about 85-100 MB per opened 174-file set and never gives it back: `_DOC_CACHE` (8) and `_MATCH_CACHE` (4) alone hold about 0.8 GB at this size, and the caches are counted in entries, not bytes. So the job side is cheap at this size; the cost is app memory per distinct set, which R2 and R1 address. The lineage answer (3.8 MB JSON per call) is the biggest payload. Found on the way: a full `bin_sim` rebuild stopped after its first 10,000 pairs (JSON tuple -> list), fixed in `2d3a3793`.
+
 ## Part 2. Read tier for many users
 
 | # | Change | Gain | Note |

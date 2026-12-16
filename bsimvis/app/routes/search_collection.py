@@ -473,6 +473,10 @@ def slim_collection():
             "collection": collection,
             "dry_run": dry,
             "bin_sim": bool(data.get("bin_sim")),
+            "edges": bool(data.get("edges")),
+            "start": (
+                data.get("start") if data.get("start") in slim_service.PHASES else None
+            ),
         },
     )
     return {"job_id": job_id, "dry_run": dry}

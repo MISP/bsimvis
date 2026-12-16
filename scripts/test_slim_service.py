@@ -40,12 +40,27 @@ class Redis:
     def delete(self, *ks):
         for k in ks:
             self.kv.pop(k, None)
+            self.sets.pop(k, None)
 
     def exists(self, k):
-        return int(k in self.kv)
+        return int(k in self.kv or k in self.sets)
 
     def hset(self, k, f, v):
         self.kv[(k, f)] = v
+
+    def hget(self, k, f):
+        return self.kv.get((k, f))
+
+    def zscan(self, key, cursor=0, count=10):
+        items = sorted(self.sets.get(key, {}).items())
+        nxt = int(cursor) + count
+        return (nxt if nxt < len(items) else 0), items[int(cursor) : nxt]
+
+    def scan(self, cursor=0, match="*", count=10):
+        import fnmatch
+
+        keys = [k for k in list(self.kv) + list(self.sets) if isinstance(k, str)]
+        return 0, [k for k in keys if fnmatch.fnmatch(k, match)]
 
     def sscan(self, key, cursor=0, count=10):
         items = sorted(self.sets.get(key, ()))
@@ -155,6 +170,54 @@ def test_roundtrip():
     assert again.get("converted", 0) == 0 and again["already"] == 1, again  # idempotent
 
 
+def test_edges():
+    slim_service.CHUNK["edges"] = 1
+    r, c = Redis(), "c"
+    zs = r.sets.setdefault(f"{c}:sim:score:unweighted_cosine", {})
+    for name, tweak in (("good", None), ("tagged", "user_tags"), ("score", "score")):
+        sid = f"{c}:sim:unweighted_cosine:m1:a1::m2:b2{name}"
+        doc = {
+            "algo": "unweighted_cosine",
+            "id1": f"{c}:func:m1:a1",
+            "id2": f"{c}:func:m2:b2{name}",
+            "md5_1": "m1",
+            "md5_2": "m2",
+            "score": 0.9,
+        }
+        if tweak == "user_tags":
+            doc["user_tags"] = ["discovered"]
+        zs[sid] = 0.5 if tweak == "score" else 0.9
+        r.set(sid, json.dumps(doc))
+    r.sets[f"{c}:sim:involves:func:m1:a1"] = {"x"}
+    r.sets[f"{c}:idx:sim:file_md5:m1"] = {"x"}
+    r.sets[f"{c}:sim:involves:file:m1"] = {"x"}
+    r.kv[f"{c}:sim:min_features"] = "z"
+    state = {"edges": True, "start": "edges", "dry_run": True}
+    for _ in range(30):
+        state, done = slim_service.slim_step(r, c, state)
+        if done:
+            break
+    st = state["stats"]
+    assert st["edge_docs_deleted"] == 1 and st["edge_docs_kept"] == 2, st
+    assert r.get(f"{c}:sim:unweighted_cosine:m1:a1::m2:b2good") and not r.hget(
+        f"global:collection:{c}:meta", "function_search"
+    ), "dry run writes nothing"
+    state = {"edges": True, "start": "edges"}
+    for _ in range(30):
+        state, done = slim_service.slim_step(r, c, state)
+        if done:
+            break
+    assert r.get(f"{c}:sim:unweighted_cosine:m1:a1::m2:b2good") is None
+    assert r.get(f"{c}:sim:unweighted_cosine:m1:a1::m2:b2score") is not None
+    assert r.hget(f"global:collection:{c}:meta", "function_search") == "0"
+    assert (
+        f"{c}:sim:involves:func:m1:a1" not in r.sets
+        and f"{c}:idx:sim:file_md5:m1" not in r.sets
+    )
+    assert f"{c}:sim:involves:file:m1" in r.sets and f"{c}:sim:min_features" not in r.kv
+
+
 if __name__ == "__main__":
     test_roundtrip()
+    test_edges()
     print("slim_service self-check: OK")

@@ -1212,7 +1212,16 @@ class Worker:
                 return True
             state = {
                 k: payload[k]
-                for k in ("phase", "cursor", "dry_run", "bin_sim", "stats")
+                for k in (
+                    "phase",
+                    "cursor",
+                    "dry_run",
+                    "bin_sim",
+                    "edges",
+                    "edges_off",
+                    "start",
+                    "stats",
+                )
                 if k in payload
             }
             state, done = slim_service.slim_step(self.r_data, collection, state)

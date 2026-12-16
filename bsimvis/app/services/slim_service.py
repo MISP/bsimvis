@@ -9,6 +9,9 @@ Phases (each chunked, idempotent, resumable by cursor):
   flip       `compact_storage=1` on the collection, so readers derive occurrences
   features   `feature:{h}:meta` HASHes are deleted (derived from `vec:meta`)
   bin_sim    optional: `unique_to_a/b` stripped from pair docs (`fill_unique` rebuilds them)
+  edges      optional: `function_search` goes off, function edge docs are deleted (the sid
+             and `sim:score` give them back, `sim_edges.edge_doc`), then `edges_tail`
+             deletes the edge search indexes (`involves:func`, `idx:sim`, `min_features`...)
 
 `dry_run` counts and measures without writing. Run it on an idle collection: a build
 that rewrites a blob between the read and the write is detected and that function is skipped.
@@ -18,15 +21,16 @@ import copy
 import json
 import logging
 
-from bsimvis.app.services import blob_store
+from bsimvis.app.services import blob_store, sim_edges
 from bsimvis.app.services.bin_sim_service import (
     _decode_doc,
     fill_unique,
     strip_unique,
 )
 
-PHASES = ("functions", "flip", "features", "bin_sim", "done")
-CHUNK = {"functions": 100, "features": 500, "bin_sim": 20}
+PHASES = ("functions", "flip", "features", "bin_sim", "edges", "edges_tail", "done")
+OPTIONAL = {"bin_sim": "bin_sim", "edges": "edges", "edges_tail": "edges"}
+CHUNK = {"functions": 100, "features": 500, "bin_sim": 20, "edges": 1000}
 STAT_KEYS = (
     "converted",
     "already",
@@ -37,6 +41,9 @@ STAT_KEYS = (
     "bytes_after",
     "vec_raw_deleted",
     "feature_meta_deleted",
+    "edge_docs_deleted",
+    "edge_docs_kept",
+    "edge_aux_keys",
     "bin_sim_stripped",
     "bin_sim_kept",
 )
@@ -200,10 +207,73 @@ def slim_bin_sim(r, collection, cursor, dry_run, stats):
     return str(cursor), len(sids)
 
 
+def slim_edges(r, collection, cursor, dry_run, stats):
+    algo = r.hget(f"global:collection:{collection}:meta", "algo") or "unweighted_cosine"
+    algo = algo.decode() if isinstance(algo, bytes) else algo
+    cursor, items = r.zscan(
+        f"{collection}:sim:score:{algo}", cursor=int(cursor), count=CHUNK["edges"]
+    )
+    sids = [(i.decode() if isinstance(i, bytes) else i, sc) for i, sc in items]
+    pipe = r.pipeline(transaction=False)
+    for sid, _ in sids:
+        pipe.get(sid)
+    gone = []
+    for (sid, score), raw in zip(sids, pipe.execute()):
+        if raw is None:
+            continue
+        doc, exp = _decode_doc(raw), sim_edges.edge_doc(collection, sid)
+        same = (
+            isinstance(doc, dict)
+            and exp
+            and all(
+                doc.get(k) == exp[k] for k in ("algo", "id1", "id2", "md5_1", "md5_2")
+            )
+            and not doc.get("user_tags")
+            and round(doc.get("score", -1), 4) == round(float(score), 4)
+        )
+        if same:
+            gone.append(sid)
+        else:
+            _add(stats, "edge_docs_kept")
+    _add(stats, "edge_docs_deleted", len(gone))
+    if gone and not dry_run:
+        r.delete(*gone)
+    return str(cursor), len(sids)
+
+
+def slim_edges_tail(r, collection, dry_run, stats):
+    """The edge search indexes a lite collection never writes."""
+    fixed = [
+        f"{collection}:sim:min_features",
+        f"{collection}:sim:is_cross_binary:true",
+        f"{collection}:sim:is_cross_binary:false",
+        f"{collection}:sim:all",
+    ]
+    for pat in (
+        f"{collection}:sim:score_axis*",
+        f"{collection}:sim:score_axes_ready*",
+        f"{collection}:sim:involves:func:*",
+        f"{collection}:idx:sim:*",
+        f"{collection}:reg:sim:*",
+        f"{collection}:cache:search:sim*",
+    ):
+        cursor = 0
+        while True:
+            cursor, keys = r.scan(cursor=cursor, match=pat, count=1000)
+            fixed += [k.decode() if isinstance(k, bytes) else k for k in keys]
+            if cursor == 0:
+                break
+    fixed = [k for k in dict.fromkeys(fixed) if r.exists(k)]
+    _add(stats, "edge_aux_keys", len(fixed))
+    if not dry_run:
+        for i in range(0, len(fixed), 500):
+            r.delete(*fixed[i : i + 500])
+
+
 def slim_step(r, collection, state):
     """Runs one chunk of `state` = {phase, cursor, dry_run, bin_sim, stats}; returns
     (state, done). The caller re-enqueues the returned state until done."""
-    phase = state.setdefault("phase", "functions")
+    phase = state.setdefault("phase", state.get("start") or "functions")
     state.setdefault("cursor", "0")
     dry = bool(state.get("dry_run"))
     stats = state.setdefault("stats", {})
@@ -219,14 +289,24 @@ def slim_step(r, collection, state):
         state["cursor"], _ = slim_bin_sim(
             r, collection, state.get("cursor", "0"), dry, stats
         )
+    elif phase == "edges":
+        if not dry and not state.get("edges_off"):
+            r.hset(f"global:collection:{collection}:meta", "function_search", "0")
+        state["edges_off"] = True
+        state["cursor"], _ = slim_edges(
+            r, collection, state.get("cursor", "0"), dry, stats
+        )
+    elif phase == "edges_tail":
+        slim_edges_tail(r, collection, dry, stats)
+        state["cursor"] = "0"
     elif phase == "flip":
         if not dry:
             r.hset(f"global:collection:{collection}:meta", "compact_storage", "1")
         state["cursor"] = "0"
     if phase != "done" and state.get("cursor", "0") == "0":
         nxt = PHASES[PHASES.index(phase) + 1]
-        if nxt == "bin_sim" and not state.get("bin_sim"):
-            nxt = "done"
+        while nxt in OPTIONAL and not state.get(OPTIONAL[nxt]):
+            nxt = PHASES[PHASES.index(nxt) + 1]
         state["phase"], state["cursor"] = nxt, "0"
     return state, state["phase"] == "done"
 
@@ -240,7 +320,9 @@ def summary(state):
         f"{s.get('mismatch', 0)}, odd {s.get('odd', 0)}, changed {s.get('changed', 0)}; "
         f"blobs {saved / 1e6:.1f} MB smaller; vec:raw {s.get('vec_raw_deleted', 0)}; "
         f"feature meta {s.get('feature_meta_deleted', 0)}; bin_sim stripped "
-        f"{s.get('bin_sim_stripped', 0)} kept {s.get('bin_sim_kept', 0)}"
+        f"{s.get('bin_sim_stripped', 0)} kept {s.get('bin_sim_kept', 0)}; edge docs "
+        f"{s.get('edge_docs_deleted', 0)} kept {s.get('edge_docs_kept', 0)}; "
+        f"edge index keys {s.get('edge_aux_keys', 0)}"
     )
 
 

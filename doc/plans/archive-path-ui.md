@@ -72,7 +72,7 @@ This step alone answers the reference question.
 
 ## Checks
 
-- `test_api_endpoints.py`: upload a zip holding `a/x`, `a/b/y` and `c/z`. `dir=a` gives 2 files, `dir=a/b` gives 1, `path=b/` gives 1, `dir=b` gives 0. Same through `q=dir:a`. Function search with `dir=a/b` returns only functions of `y`. Sort by path is ordered. Deleting a file empties its folder buckets.
+- `scripts/test_api_endpoints.py`, next to `test_lineage`: upload a zip holding `a/x`, `a/b/y` and `c/z`. `dir=a` gives 2 files, `dir=a/b` gives 1, `path=b/` gives 1, `dir=b` gives 0. Same through `q=dir:a`. Function search with `dir=a/b` returns only functions of `y`. Sort by path is ordered. Deleting a file empties its folder buckets.
 - A nested zip and a CSV-renamed member both keep their folder.
 - Backfill: remove the field from one document, run it, and the filter finds the file again.
 - UI: `node --check`, `test_xss_escaping.js` (an archive path is attacker-controlled text) and `test_ui_components.js`, then the reference cluster in a browser through `wt-attach.sh`.

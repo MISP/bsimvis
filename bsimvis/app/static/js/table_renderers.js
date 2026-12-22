@@ -406,7 +406,7 @@ window.TableRenderers = {
             // uploaded has no name of its own to link to.
             const nameHtml = (f['exists'] === false)
                 ? Lineage.nodeName(f, targetCol, { max: 40 })
-                : `<b style="color:var(--accent); cursor:pointer;" onclick="openFileDetails(${escapeAttr(jsString(targetCol))}, ${escapeAttr(jsString(f['file_md5']))}, ${escapeAttr(jsString(f['file_name'] || ''))}, event)">${escapeHtml(f['file_name'])}</b>`;
+                : EntityRenderer.renderFileName(f['file_name'], f['file_md5'], targetCol, { folder: depth === 0 });
 
             // The row above already names the container, so all that is left to
             // say is where inside it the file sat. Only lineage rows carry that.
@@ -527,7 +527,7 @@ window.TableRenderers = {
                     ${EntityRenderer.renderNoteButton(funcId, f.note_owners, { isTable: true, raw_data: f })}
                 </td>
 
-                <td class="sim-cell"><div style="max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; opacity:0.8;" title="${escapeAttr(fileName)}"><b style="color:var(--accent); cursor:pointer;" onclick="openFileDetails(${escapeAttr(jsString(targetCol))}, ${escapeAttr(jsString(file_md5))}, ${escapeAttr(jsString(fileName))}, event)">${escapeHtml(fileName)}</b></div></td>
+                <td class="sim-cell"><div style="max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; opacity:0.8;" title="${escapeAttr(fileName)}">${EntityRenderer.renderFileName(fileName, file_md5, targetCol)}</div></td>
 
                 <td class="sim-cell">${EntityRenderer.renderMd5(file_md5)}</td>
                 <td>${EntityRenderer.renderTag('file', `${fColl}:file:${file_md5}`, f.file_tags || [], f.file_user_tags || [], { maxTags: 1 })}</td>

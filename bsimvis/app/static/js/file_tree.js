@@ -62,6 +62,8 @@ window.FileTree = {
         { param: 'language_id', label: 'Arch', alias: ['arch', 'lang'], group: 'File', ac: 'language_id' },
         { param: 'status', label: 'Status', alias: ['status'], group: 'File', options: ['pending', 'analyzing', 'failed', 'analyzed'] },
         { param: 'inferred_tags', label: 'Inferred tag', alias: ['inferred', 'inf'], group: 'File' },
+        { param: 'dir', label: 'Folder', alias: ['dir', 'folder'], group: 'File', ac: 'archive_paths' },
+        { param: 'path', label: 'Path', alias: ['path'], group: 'File' },
         { param: 'strings', label: 'Has string', alias: ['string', 'str'], group: 'File' },
         { param: 'file_md5', label: 'MD5', alias: ['md5'], group: 'File', ac: 'file_md5' },
         { param: 'batch_uuid', label: 'Batch', alias: ['batch'], group: 'File', ac: 'batch_uuid' },

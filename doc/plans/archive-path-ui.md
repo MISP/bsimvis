@@ -1,6 +1,13 @@
 # Plan: show, search and filter the archive folder of a file
 
-Branch `worktree-archive-path-ui`, from `dev` (b194597c). Status: plan, nothing built yet. Line numbers are those of that commit.
+Branch `worktree-archive-path-ui`, from `dev` (b194597c). Status: built. Line numbers are those of that commit.
+
+Built differently from the text below:
+
+- The indexed field is `archive_paths`, a list of every path of the file, not the scalar `path_in_parent`. The open point is settled: a file in two folders is found under both, and its row shows the first with `+1`.
+- No list payload carries the path. `GET /api/file/locations` returns it and `renderFileName` looks it up itself, in batches.
+- A folder link sends `dir` only: `root_md5` would hide a file shared by two archives.
+- The job is `BACKFILL_ARCHIVE_PATHS`, the command `bsimvis metadata backfill-archive-paths`, the sort `sort_by=path`.
 
 ## Goal
 

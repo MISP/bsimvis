@@ -1027,6 +1027,15 @@ class FileSearch(Resource):
                 "description": "Collection name",
                 "example": "main",
             },
+            "dir": {
+                "description": "Files in this archive folder or below it (full path from the "
+                "archive root); older data needs the archive path backfill",
+                "example": "samples/lockbit5",
+            },
+            "path": {
+                "description": "Files whose path in the archive contains this text (`*` allowed)",
+                "example": "lockbit",
+            },
             "string_id": {
                 "description": "Files holding exactly this string (its id from /api/strings/*; "
                 "`strings=` matches lowercased bucket text instead)",
@@ -1370,6 +1379,21 @@ class FileTransfer(Resource):
         return transfer_analyzed_files()
 
 
+@ns_file.route("/locations")
+class FileLocations(Resource):
+    @ns_file.doc(
+        params={
+            "collection": "Collection name",
+            "md5s": "Comma-separated file MD5s (1000 at most)",
+        }
+    )
+    def get(self):
+        """Archive and path of each file, one entry per place it was found in."""
+        from bsimvis.app.routes.function_context import get_file_locations
+
+        return get_file_locations()
+
+
 @ns_file.route("/<string:file_md5>/lineage")
 class FileLineage(Resource):
     @ns_file.doc(
@@ -1622,6 +1646,23 @@ class BackfillSha256(Resource):
         return backfill_sha256()
 
 
+@ns_file.route("/metadata/backfill_archive_paths")
+class BackfillArchivePaths(Resource):
+    @ns_file.doc(
+        description=(
+            "Stores and indexes `archive_paths` (the `dir` and `path` filters) on files "
+            "unpacked before it was a field. Chunked self-continuing job "
+            "(BACKFILL_ARCHIVE_PATHS)."
+        )
+    )
+    @ns_file.expect(backfill_import_tags_model)
+    def post(self):
+        """Enqueues the archive path backfill job for a collection."""
+        from bsimvis.app.routes.file import backfill_archive_paths
+
+        return backfill_archive_paths()
+
+
 @ns_file.route("/metadata/backfill_import_tags")
 class BackfillImportTags(Resource):
     @ns_file.doc(
@@ -1666,6 +1707,15 @@ class FunctionSearch(Resource):
             "collection": {
                 "description": "Collection name",
                 "example": "main",
+            },
+            "dir": {
+                "description": "Functions of files in this archive folder or below it (full path from the "
+                "archive root); older data needs the archive path backfill",
+                "example": "samples/lockbit5",
+            },
+            "path": {
+                "description": "Functions of files whose path in the archive contains this text (`*` allowed)",
+                "example": "lockbit",
             },
             "string_id": {
                 "description": "Functions that reference exactly this string (its id from "
@@ -2081,6 +2131,15 @@ class SimilaritySearch(Resource):
             "collection": {
                 "description": "Collection name",
                 "example": "main",
+            },
+            "dir": {
+                "description": "Pairs with a file in this archive folder or below it (full path from the "
+                "archive root); older data needs the archive path backfill",
+                "example": "samples/lockbit5",
+            },
+            "path": {
+                "description": "Pairs with a file whose path in the archive contains this text (`*` allowed)",
+                "example": "lockbit",
             },
             "pool": {
                 "description": "Pool ID (targets a cross-collection pool)",
@@ -3727,6 +3786,19 @@ class BinSimSearch(Resource):
             "max_coverage_b": {"description": "Maximum coverage for binary B"},
             "min_shared": {"description": "Minimum shared clusters", "example": 5},
             "max_shared": {"description": "Maximum shared clusters"},
+            "dir": {
+                "description": "Pairs with a file in this archive folder or below it (full path from the "
+                "archive root); older data needs the archive path backfill",
+                "example": "samples/lockbit5",
+            },
+            "path": {
+                "description": "Pairs with a file whose path in the archive contains this text (`*` allowed)",
+                "example": "lockbit",
+            },
+            "same_dir": {
+                "description": "true: both files sit in one archive folder; "
+                "false: both came out of an archive, in different folders",
+            },
             "bin_cluster_uuid": {
                 "description": (
                     "Keep pairs where either binary belongs to this binary "

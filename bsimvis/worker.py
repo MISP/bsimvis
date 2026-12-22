@@ -1202,6 +1202,26 @@ class Worker:
                 self.job_service.enqueue_job(next_job_id, is_continuation=True)
             return True
 
+        elif jtype == JobType.BACKFILL_ARCHIVE_PATHS.value:
+            cursor = str(payload.get("cursor", "0"))
+            next_cursor, seen, changed = self.metadata_service.backfill_archive_paths(
+                collection, cursor=cursor
+            )
+            if job_id:
+                self.job_service.update_progress(
+                    job_id,
+                    0 if next_cursor != "0" else 100,
+                    f"Stored archive paths on {changed}/{seen} files (cursor {cursor} -> {next_cursor})",
+                )
+            if next_cursor != "0":
+                next_job_id = self.job_service.create_job(
+                    JobType.BACKFILL_ARCHIVE_PATHS,
+                    {"collection": collection, "cursor": next_cursor},
+                    enqueue=False,
+                )
+                self.job_service.enqueue_job(next_job_id, is_continuation=True)
+            return True
+
         elif jtype == JobType.SLIM_COLLECTION.value:
             from bsimvis.app.services import slim_service
 

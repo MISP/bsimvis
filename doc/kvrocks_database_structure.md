@@ -60,6 +60,7 @@ Written once per analysis (new analyses only; there is no backfill), on the orig
 | `{coll}:idx:string:value:{id}` | **Set** | Function IDs referencing the string. Registry: `{coll}:reg:string:value`. |
 | `{coll}:idx:string:file:{id}` | **Set** | File IDs holding the string. Registry: `{coll}:reg:string:file`. |
 | `{coll}:idx:func:strings:{lowercased value[:128]}` | **Set** | Function IDs, searched by `strings=` on function search. Registry: `{coll}:reg:func:strings`. |
+| `{coll}:idx:file:archive_paths:{path or folder}` | **Set** | File IDs at that path in an archive, or anywhere below that folder. Searched by `dir=` (exact) and `path=` (substring). Source: the `archive_paths` list on the file meta. Registry: `{coll}:reg:file:archive_paths`. |
 | `{coll}:idx:file:strings:{lowercased value[:128]}` | **Set** | File IDs, searched by `strings=` on file search. Registry: `{coll}:reg:file:strings`. |
 | `{coll}:idx:string:meta` | **Hash** | id -> JSON `{value, length, encodings, sections, tags, rules}` for the collection-wide listing. The sets only grow while any file still holds the string. |
 | `{coll}:idx:string:kind:{kind}` | **Set** | String ids of one kind (`ip`, `url`, `path`, `domain`, `cmd`, ...). A string holds several (its shape, then an address / URL / path found inside it). Registry: `{coll}:reg:string:kind`. The meta doc also carries `kinds` and `kv` (`KIND_VERSION`). Filled at index time; `BACKFILL_STRING_KIND` fills older data. |

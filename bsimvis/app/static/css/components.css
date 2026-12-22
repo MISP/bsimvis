@@ -472,6 +472,13 @@ a:where(:not([class])):hover, .ui-link:hover { text-decoration: underline; text-
 a:where(:not([class])):focus-visible, .ui-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: var(--radius-sm); }
 .ui-link { font-weight: 600; }
 
+/* Folder of a file in its archive, before the file name (FilePaths in entity_renderer.js). */
+.ui-path { color: var(--dim); font-size: 0.9em; white-space: nowrap; }
+.ui-path a { color: inherit; font-weight: 400; }
+.ui-path a:hover { color: var(--accent); }
+.ui-path > span { margin: 0 3px; }
+.nway-colhead .ui-path, .nway-vname .ui-path { display: none; }
+
 /* ── Table box: the outline around a table that is not inside a .ui-panel ── */
 .ui-tablebox { border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: auto; min-width: 0; }
 .ui-tablebox > .ui-table { border-radius: var(--radius-lg); }

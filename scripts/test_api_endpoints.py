@@ -3007,6 +3007,213 @@ def test_unpack_upload():
     )
 
 
+def test_archive_paths():
+    """Folder and path of a file inside its archive: search, sort, pairs, backfill."""
+    import hashlib
+    import io
+    import zipfile
+
+    from bsimvis.app.services.redis_client import get_redis
+
+    if not os.path.isfile(TEST_BINARY):
+        print(_color("\n[SKIP] archive paths need the test binary.", YELLOW))
+        return
+
+    coll = f"{COLLECTION}_paths"
+    with open(TEST_BINARY, "rb") as fh:
+        elf = fh.read()
+
+    # Trailing bytes keep the code and change the md5.
+    x, y, z, deep = elf + b"x", elf + b"y", elf + b"z", elf + b"deep"
+    md5 = {
+        k: hashlib.md5(v).hexdigest()
+        for k, v in (("x", x), ("y", y), ("z", z), ("deep", deep))
+    }
+    inner = io.BytesIO()
+    with zipfile.ZipFile(inner, "w") as zf:
+        zf.writestr("in/deep.elf", deep)
+    outer = io.BytesIO()
+    with zipfile.ZipFile(outer, "w") as zf:
+        zf.writestr("a/x.elf", x)
+        zf.writestr("a/b c/y.elf", y)
+        zf.writestr("c/z.elf", z)
+        zf.writestr("d/x_copy.elf", x)
+        zf.writestr("nested/inner.zip", inner.getvalue())
+    # Function edges are off by default (similarity.function_search).
+    test_endpoint(
+        "POST",
+        "/api/collection/create",
+        data={"name": coll, "function_search": True},
+    )
+    body = test_endpoint(
+        "POST",
+        "/api/file/upload",
+        params={"collection": coll, "file_name": "paths.zip", "profile": "fast"},
+        raw_body=outer.getvalue(),
+        label="POST /api/file/upload (zip with folders)",
+    )
+    body = body or {}
+    for pid in body.get("pipeline_ids") or [body.get("pipeline_id")]:
+        if not wait_for_pipeline(pid, banner=" Wait for archive members"):
+            check("archive members analysed", False, "pipeline did not complete")
+            return
+
+    name_of = {v: k for k, v in md5.items()}
+
+    def files(**params):
+        got = _search_file_md5s({"collection": coll, "limit": 100, **params})
+        return sorted(name_of[m] for m in got if m in name_of)
+
+    def expect(label, got, want):
+        check(label, got == want, f"{got} != {want}")
+
+    expect("dir= holds the folder and all below it", files(dir="a"), ["x", "y"])
+    expect("dir= takes a trailing slash", files(dir="/a/"), ["x", "y"])
+    expect("dir= is exact, not a prefix of a name", files(dir="a/b"), [])
+    expect("dir= takes a space in the folder", files(dir="a/b c"), ["y"])
+    expect("dir= finds a file under its first folder", files(dir="a", path="x"), ["x"])
+    expect("dir= finds the same file under its second", files(dir="d"), ["x"])
+    expect("path= matches any text of the path", files(path="b c"), ["y"])
+    expect("q=dir: works", files(q="dir:c"), ["z"])
+    expect("q=path: works", files(q="path:x_copy"), ["x"])
+
+    loc = test_endpoint(
+        "GET",
+        "/api/file/locations",
+        params={"collection": coll, "md5s": ",".join([*md5.values(), "0" * 32])},
+    )
+    loc = (loc or {}).get("locations", {})
+    expect(
+        "locations: both places of a twice held file",
+        sorted((e["archive"], e["path"]) for e in loc.get(md5["x"], [])),
+        [("paths.zip", "a/x.elf"), ("paths.zip", "d/x_copy.elf")],
+    )
+    expect(
+        "locations: a nested archive member names the inner archive",
+        [e["path"] for e in loc.get(md5["deep"], [])],
+        ["in/deep.elf"],
+    )
+    check("locations: unknown md5 left out", "0" * 32 not in loc)
+
+    res = test_endpoint(
+        "GET",
+        "/api/file/search",
+        params={"collection": coll, "sort_by": "path", "sort_order": "asc"},
+        label="GET /api/file/search (sort_by=path)",
+    )
+    order = [name_of.get(f.get("file_md5")) for f in (res or {}).get("files", [])]
+    expect("sort_by=path", [n for n in order if n], ["y", "x", "z", "deep"])
+
+    def func_files(**params):
+        got = test_endpoint(
+            "GET",
+            "/api/function/search",
+            params={"collection": coll, "limit": 500, **params},
+            label=f"GET /api/function/search {params}",
+        )
+        return sorted(
+            {name_of.get(f.get("file_md5")) for f in (got or {}).get("functions", [])}
+        )
+
+    expect("function dir=", func_files(dir="a"), ["x", "y"])
+    expect("function path=", func_files(path="x_copy"), ["x"])
+    expect("function q=dir:", func_files(q="dir:c"), ["z"])
+
+    def pairs(url, rows_key, sides, **params):
+        got = test_endpoint(
+            "GET",
+            url,
+            params={"collection": coll, "limit": 500, "min_score": 0, **params},
+            label=f"GET {url} {params}",
+        )
+        return {
+            tuple(sorted(name_of.get(m, m) for m in sides(p)))
+            for p in (got or {}).get(rows_key, [])
+        }
+
+    def sim(**params):
+        return pairs(
+            "/api/similarity/search",
+            "pairs",
+            lambda p: [
+                str(p[k]).replace("idx:", "").split(":")[2] for k in ("id1", "id2")
+            ],
+            **params,
+        )
+
+    got = sim(dir="c")
+    check(
+        "similarity dir= keeps pairs with z",
+        got and all("z" in p for p in got),
+        str(got),
+    )
+    got = sim(path="b c")
+    check(
+        "similarity path= keeps pairs with y",
+        got and all("y" in p for p in got),
+        str(got),
+    )
+
+    def bins(**params):
+        return pairs(
+            "/api/bin_sim/search",
+            "results",
+            lambda p: [p["md5_a"], p["md5_b"]],
+            containers="none",
+            **params,
+        )
+
+    every = bins()
+    check("bin_sim has pairs to filter", ("x", "y") in every, str(every))
+    got = bins(dir="c")
+    check(
+        "bin_sim dir= keeps pairs with z",
+        got == {p for p in every if "z" in p},
+        str(got),
+    )
+    got = bins(path="x_copy")
+    check(
+        "bin_sim path= keeps pairs with x",
+        got == {p for p in every if "x" in p},
+        str(got),
+    )
+    same, other = bins(same_dir="true"), bins(same_dir="false")
+    check("same_dir=true: no two files share a folder", same == set(), str(same))
+    check("same_dir=false: every pair", other == every, str(other))
+
+    # Drop the field as an older file has it, backfill, expect it back.
+    r = get_redis()
+    key = f"{coll}:file:{md5['x']}"
+    meta = json.loads(r.get(f"{key}:meta"))
+    check(
+        "the document lists every path",
+        meta.pop("archive_paths", None) == ["a/x.elf", "d/x_copy.elf"],
+    )
+    r.set(f"{key}:meta", json.dumps(meta))
+    for b in ("a", "a/x.elf", "d", "d/x_copy.elf"):
+        r.srem(f"{coll}:idx:file:archive_paths:{b}", key)
+    expect("unindexed path no longer matches", files(dir="d"), [])
+    res = test_endpoint(
+        "POST",
+        "/api/file/metadata/backfill_archive_paths",
+        data={"collection": coll},
+    )
+    wait_for_pipeline((res or {}).get("job_id"), banner=" Wait for path backfill")
+    expect("backfill restores the folders", files(dir="d"), ["x"])
+
+    res = test_endpoint(
+        "POST",
+        "/api/maintenance/remove",
+        data={"collection": coll, "md5s": [md5["z"]]},
+        label="POST /api/maintenance/remove (archive member)",
+    )
+    wait_for_pipeline((res or {}).get("job_id"), banner=" Wait for file removal")
+    expect("a deleted file leaves its folder", files(dir="c"), [])
+    requests.post(
+        f"{BASE_URL}/api/collection/delete", json={"collection": coll}, timeout=60
+    )
+
+
 def test_lineage():
     """Checks containment lineage: container docs, edges, multi-parent, dangling."""
     import hashlib
@@ -13538,6 +13745,7 @@ if __name__ == "__main__":
         test_file_download,
         test_unpack_upload,
         test_lineage,
+        test_archive_paths,
         test_container_similarity,
         test_lib_tag_rollup,
         test_boilerplate_backfill,

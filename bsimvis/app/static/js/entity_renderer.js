@@ -335,10 +335,89 @@ window.EntityRenderer = {
         const fileData = { md5: actualMd5, fileId: fileId, name: display, file_name: display };
         // ponytail: generic component for filename with both click and contextmenu support
         return `
-            <b class="entity-filename" style="color:var(--accent); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; cursor:pointer;"
+            ${options.folder === false || !actualMd5 ? '' : FilePaths.html(col, actualMd5)}<b class="entity-filename" style="color:var(--accent); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; cursor:pointer;"
                data-entity-data='${escapeAttr(JSON.stringify(fileData))}'
                onclick="openFileDetails(${escapeAttr(jsString(col))}, ${escapeAttr(jsString(actualMd5))}, ${escapeAttr(jsString(display))}, event)"
                oncontextmenu='event.stopPropagation(); typeof EntityRenderer !== "undefined" && EntityRenderer.handleContextMenu(event, "file", this)'>${escapeHtml(display)}</b>
         `;
     }
+};
+
+/**
+ * Where a file sat in its archive. renderFileName leaves an empty slot; the lookups of one paint
+ * go out together and are cached, so no list payload has to carry the path.
+ */
+window.FilePaths = {
+    _known: new Map(),   // "coll:md5" -> [{ archive_md5, archive, path }]
+    _asked: new Map(),   // "coll:md5" -> promise
+    _timer: null,
+
+    key(col, md5) { return `${typeof stripPoolPrefix === 'function' ? stripPoolPrefix(col) : col}:${md5}`; },
+    folder(path) { return path.split('/').slice(0, -1).join('/'); },
+
+    /** Locations of the files [[collection, md5]], as a map keyed like key(). */
+    async load(files) {
+        const byCol = new Map();
+        files.forEach(([col, md5]) => {
+            const k = this.key(col, md5);
+            if (this._known.has(k) || this._asked.has(k)) return;
+            const c = k.slice(0, k.lastIndexOf(':'));
+            if (!byCol.has(c)) byCol.set(c, new Set());
+            byCol.get(c).add(md5);
+        });
+        byCol.forEach((set, col) => {
+            const md5s = [...set];
+            for (let i = 0; i < md5s.length; i += 100) {
+                const part = md5s.slice(i, i + 100); // keeps the URL short
+                const job = fetch(`/api/file/locations?collection=${encodeURIComponent(col)}&md5s=${part.map(encodeURIComponent).join(',')}`)
+                    .then(r => r.ok ? r.json() : Promise.reject(new Error(r.statusText)))
+                    .then(d => part.forEach(m => this._known.set(`${col}:${m}`, (d.locations || {})[m] || [])))
+                    .catch(e => console.warn('File paths not loaded:', e))
+                    .finally(() => part.forEach(m => this._asked.delete(`${col}:${m}`)));
+                part.forEach(m => this._asked.set(`${col}:${m}`, job));
+            }
+        });
+        await Promise.all(files.map(([col, md5]) => this._asked.get(this.key(col, md5))));
+        return this._known;
+    },
+
+    html(col, md5) {
+        const k = this.key(col, md5);
+        if (this._known.has(k)) return this._slot(k, this._inner(k));
+        clearTimeout(this._timer);
+        this._timer = setTimeout(() => this.fill(), 30);
+        return this._slot(k, '', true);
+    },
+    _slot(k, inner, wait) { return `<span class="ui-path"${wait ? ' data-wait' : ''} data-file="${escapeAttr(k)}">${inner}</span>`; },
+
+    tip(rows) { return rows.map(x => `${x.archive} › ${x.path}`).join('\n'); },
+
+    _inner(k) {
+        const rows = this._known.get(k) || [];
+        const dirs = [...new Set(rows.map(x => this.folder(x.path)))].filter(Boolean);
+        if (!dirs.length) return '';
+        const col = k.slice(0, k.lastIndexOf(':'));
+        return `<a href="${escapeAttr(this.url(col, dirs[0]))}" title="${escapeAttr(this.tip(rows))}" onclick="Nav.openPath(this.getAttribute('href'), event)">${escapeHtml(dirs[0].split('/').pop())}/</a>${dirs.length > 1 ? `<span title="${escapeAttr(this.tip(rows))}">+${dirs.length - 1}</span>` : ''}`;
+    },
+
+    /** The Files list of one folder; a `*` in its name is quoted so it is not a wildcard. */
+    url(col, dir) {
+        return `/collections/${encodeURIComponent(col)}/files?dir=${encodeURIComponent(dir.includes('*') ? quoteFilterValue(dir) : dir)}`;
+    },
+
+    async fill() {
+        const slots = [...document.querySelectorAll('.ui-path[data-wait]')];
+        await this.load(slots.map(el => {
+            const k = el.dataset.file, i = k.lastIndexOf(':');
+            return [k.slice(0, i), k.slice(i + 1)];
+        }));
+        slots.forEach(el => {
+            const k = el.dataset.file, rows = this._known.get(k);
+            if (!rows) return;
+            el.removeAttribute('data-wait');
+            el.innerHTML = this._inner(k);
+            const name = el.nextElementSibling;
+            if (rows.length && name && !name.title) name.title = this.tip(rows);
+        });
+    },
 };

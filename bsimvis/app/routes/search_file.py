@@ -14,7 +14,11 @@ from bsimvis.app.services.cluster_utils import (
     resolve_cluster_id_by_uuid,
 )
 from bsimvis.app.services.config_service import config_service
-from bsimvis.app.services.index_config import RETIRED_FILTER_PARAMS
+from bsimvis.app.services.index_config import (
+    HIERARCHY_SEPARATORS,
+    RETIRED_FILTER_PARAMS,
+    tag_ancestors,
+)
 from bsimvis.app.services.index_service import (
     query_ids,
     parse_timestamp,
@@ -179,6 +183,9 @@ def filters_from_args():
         ("string_id", "string_id"),
         ("string_kind", "string_kind"),
         ("func_cluster_uuid", "func_cluster_uuid"),
+        # Where the file sat in its archive: a folder, or any text of the path.
+        ("dir", "archive_dir"),
+        ("path", "archive_path"),
     ]:
         val = request.args.get(arg)
         if val:
@@ -412,6 +419,7 @@ SORTABLE_TAG_FIELDS = {
     "language_id",
     "filetype",
     "avtype",
+    "archive_paths",
 }
 
 
@@ -435,6 +443,10 @@ def _sort_by_tag_index(r, collection, doc_ids, sort_by, desc, slice_end=None):
         return list(doc_ids)
     if not buckets:
         return list(doc_ids)
+    # A folder's bucket holds every file below it, so it orders nothing.
+    if sort_by in HIERARCHY_SEPARATORS:
+        above = {a for v, _ in buckets for a in tag_ancestors(sort_by, v)}
+        buckets = [b for b in buckets if b[0] not in above]
 
     buckets.sort(key=lambda x: x[0], reverse=desc)
 
@@ -473,6 +485,8 @@ def sort_doc_ids(r, collection, doc_ids, sort_by, sort_order, slice_end=None):
     most of the index; switch to per-id pipelined ZSCORE if that gets slow.
     """
     desc = sort_order == "desc"
+    if sort_by == "path":
+        sort_by = "archive_paths"
 
     if sort_by in SORTABLE_TAG_FIELDS:
         return _sort_by_tag_index(r, collection, doc_ids, sort_by, desc, slice_end)
@@ -639,6 +653,12 @@ def query_files_advanced(r, collection, filters):
                 candidates &= get_field_matches(field, val)
         elif field == "strings":
             candidates &= get_field_matches(field, val, default_kind="substring")
+        elif field == "archive_dir":
+            candidates &= get_field_matches("archive_paths", val)
+        elif field == "archive_path":
+            candidates &= get_field_matches(
+                "archive_paths", val, default_kind="substring"
+            )
         elif field == "string_id":
             candidates &= {
                 d.decode() if isinstance(d, bytes) else str(d)

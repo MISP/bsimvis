@@ -1955,6 +1955,7 @@ function updateUI(viewKey, collection, params, route, force = false) {
                     headHtml += `
                         <th><div class="ft-flt-stack">
                             <input type="text" id="flt-file-name" placeholder="Name..." value="${escapeAttr(p.get('file_name') || '')}" onfocus="attachAutocomplete(this, 'file', 'file_name', (val) => { this.value = val; applyAdvancedFileSearch(); })" onchange="debouncedSearch(applyAdvancedFileSearch)" onkeydown="handleFilterKey(event, applyAdvancedFileSearch)" style="font-size:0.65rem; width: 100%; box-sizing: border-box;">
+                            ${archivePathInputs('flt-file', p, 'applyAdvancedFileSearch')}
                             <div class="ft-flt-pair"><input type="text" id="flt-file-language" placeholder="Lang..." value="${escapeAttr(p.get('language_id') || '')}" onfocus="attachAutocomplete(this, 'file', 'language_id', (val) => { this.value = val; applyAdvancedFileSearch(); })" onchange="debouncedSearch(applyAdvancedFileSearch)" onkeydown="handleFilterKey(event, applyAdvancedFileSearch)" style="font-size:0.6rem; width: 100%; box-sizing: border-box;"><select id="flt-file-status" onchange="applyAdvancedFileSearch()" style="background:var(--window-tray); border:1px solid var(--border); color:var(--text); padding:2px; font-size:0.65rem; border-radius:2px; width:100%; box-sizing:border-box;">
                                 ${['', 'pending', 'analyzing', 'failed', 'analyzed'].map(s => `<option value="${escapeAttr(s)}" ${(p.get('status') || '') === s ? 'selected' : ''}>${s ? s.toUpperCase() : 'All Statuses'}</option>`).join('')}
                             </select></div>
@@ -2028,7 +2029,7 @@ ${showExtraFileCols() ? `                        <th><input type="text" id="flt-
                         })}
                         <div class="tag-filter-container" id="tag-container-sim"><input type="text" class="tag-filter-add" placeholder="+ Tag" onkeydown="handleTagAdd(event, 'sim')" onfocus="attachTagAutocomplete(this, (val) => { createTagCard('sim', 'sim_tag', val); this.value=''; triggerTagSearch(); })"></div>` }] : [];
                     const extraCells = [
-                        { html: input('flt-func-file_name', p.get('file_name') || '', 'Name...', 'file_name') },
+                        { html: `<div class="ft-flt-stack">${input('flt-func-file_name', p.get('file_name') || '', 'Name...', 'file_name')}${archivePathInputs('flt-func', p, applyFn)}</div>` },
                         { html: input('flt-func-md5', p.get('file_md5') || p.get('md5') || '', 'MD5...', 'file_md5') },
                         { html: `<div class="tag-filter-container" id="tag-container-file"><input type="text" class="tag-filter-add" placeholder="+ Tag" onkeydown="handleTagAdd(event, 'file')" onfocus="attachTagAutocomplete(this, (val) => { createTagCard('file', 'file_tag', val); this.value=''; triggerTagSearch(); })"></div>`},
                         { html: input('flt-func-language', p.get('language_id') || p.get('language') || '', 'Lang...', 'language_id') },
@@ -2105,6 +2106,8 @@ ${showExtraFileCols() ? `                        <th><input type="text" id="flt-
                     </th>
                     <th>
                         <input type="text" id="bsim-file-name" placeholder="File Name..." value="${escapeAttr(p.get('file_name') || '')}" onfocus="attachAutocomplete(this, 'file', 'file_name', (val) => { this.value = val; applyBinSimSearch(); })" onchange="debouncedSearch(applyBinSimSearch)" onkeydown="handleFilterKey(event, applyBinSimSearch)" style="font-size:0.65rem; width:100%; box-sizing:border-box;">
+                        ${archivePathInputs('bsim', p, 'applyBinSimSearch')}
+                        <select id="bsim-same-dir" title="Folder of the two files in their archive" onchange="applyBinSimSearch()">${[['', 'Any folders'], ['true', 'Same folder'], ['false', 'Different folders']].map(([v, t]) => `<option value="${v}" ${(p.get('same_dir') || '') === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
                     </th>
                     <th><div style="display:flex; flex-direction:column; gap:2px;"><input type="text" id="bsim-md5" placeholder="MD5..." value="${escapeAttr(p.get('md5') || '')}" onfocus="attachAutocomplete(this, 'file', 'file_md5', (val) => { this.value = val; applyBinSimSearch(); })" onchange="debouncedSearch(applyBinSimSearch)" onkeydown="handleFilterKey(event, applyBinSimSearch)" style="font-size:0.6rem; width:100%; box-sizing:border-box; font-family:monospace;"><input type="text" id="bsim-cluster" placeholder="Cluster UUID..." value="${escapeAttr(p.get('bin_cluster_uuid') || '')}" onchange="debouncedSearch(applyBinSimSearch)" onkeydown="handleFilterKey(event, applyBinSimSearch)" style="font-size:0.6rem; width:100%; box-sizing:border-box; font-family:monospace;"></div></th>
                     <th><input type="text" id="bsim-arch" placeholder="Arch..." value="${escapeAttr(p.get('arch') || '')}" onfocus="attachAutocomplete(this, 'file', 'language_id', (val) => { this.value = val; applyBinSimSearch(); })" onchange="debouncedSearch(applyBinSimSearch)" onkeydown="handleFilterKey(event, applyBinSimSearch)" style="font-size:0.6rem; width:100%; box-sizing:border-box;"></th>
@@ -2208,7 +2211,7 @@ ${showExtraFileCols() ? `                        <th><input type="text" id="flt-
  
         // Sync filter inputs
         if (path === 'files') {
-            syncInput('flt-file-name', 'file_name'); syncInput('flt-file-md5', 'file_md5'); syncInput('flt-file-language', 'language_id');
+            syncInput('flt-file-name', 'file_name'); syncInput('flt-file-dir', 'dir'); syncInput('flt-file-path', 'path'); syncInput('flt-file-md5', 'file_md5'); syncInput('flt-file-language', 'language_id');
             syncInput('flt-file-inf-tags', 'inferred_tags');
             syncInput('flt-file-batch', 'batch_uuid'); syncInput('flt-file-min-funcs', 'min_function_count'); syncInput('flt-file-max-funcs', 'max_function_count');
             syncInput('flt-file-note-owner', 'note_owner'); syncInput('flt-file-strings', 'strings'); syncInput('flt-file-cluster', 'bin_cluster_uuid'); syncInput('flt-file-cluster-name', 'bin_cluster_name'); syncInput('flt-file-min-cohesion', 'min_cohesion'); syncInput('flt-file-max-cohesion', 'max_cohesion');
@@ -2224,7 +2227,7 @@ ${showExtraFileCols() ? `                        <th><input type="text" id="flt-
             }
             syncInput('flt-func-name', nameParam); syncInput('flt-func-namespace', 'namespace'); syncInput('flt-func-ret_type', 'return_type'); syncInput('flt-func-address', addrParam);
             syncInput('flt-func-cluster', 'cluster_uuid'); syncInput('flt-func-cluster-name', 'cluster_name'); syncInput('flt-func-min-cohesion', 'min_cohesion');
-            syncInput('flt-func-min-features', 'min_features'); syncInput('flt-func-min-callers', 'min_callers'); syncInput('flt-func-min-callees', 'min_callees'); syncInput('flt-func-note-owner', 'note_owner'); syncInput('flt-func-strings', 'strings'); syncInput('flt-func-file_name', 'file_name');
+            syncInput('flt-func-min-features', 'min_features'); syncInput('flt-func-min-callers', 'min_callers'); syncInput('flt-func-min-callees', 'min_callees'); syncInput('flt-func-note-owner', 'note_owner'); syncInput('flt-func-strings', 'strings'); syncInput('flt-func-file_name', 'file_name'); syncInput('flt-func-dir', 'dir'); syncInput('flt-func-path', 'path');
             const md5Val = p.get('md5') || p.get('file_md5');
             const md5El = document.getElementById('flt-func-md5'); if (md5El) md5El.value = md5Val || '';
         } else if (path === 'strings' || path === 'file-strings') {
@@ -2252,7 +2255,7 @@ ${showExtraFileCols() ? `                        <th><input type="text" id="flt-
             syncInput('flt-pool-id', 'id'); syncInput('flt-pool-name', 'name'); syncSelect('flt-pool-status', 'sync_status', '');
             syncDate('flt-pool-min-date', 'min_created_at'); syncDate('flt-pool-max-date', 'max_created_at');
         } else if (path === 'binary-similarity') {
-            syncBinSimTags(p); syncInput('bsim-min-score', 'min_score'); syncInput('bsim-max-score', 'max_score'); syncInput('bsim-file-name', 'file_name'); syncInput('bsim-md5', 'md5'); syncInput('bsim-arch', 'arch');
+            syncBinSimTags(p); syncInput('bsim-min-score', 'min_score'); syncInput('bsim-max-score', 'max_score'); syncInput('bsim-file-name', 'file_name'); syncInput('bsim-dir', 'dir'); syncInput('bsim-path', 'path'); syncSelect('bsim-same-dir', 'same_dir'); syncInput('bsim-md5', 'md5'); syncInput('bsim-arch', 'arch');
             syncInput('bsim-min-funcs', 'min_funcs'); syncInput('bsim-max-funcs', 'max_funcs'); syncInput('bsim-min-cov', 'min_coverage'); syncInput('bsim-max-cov', 'max_coverage'); syncInput('bsim-min-shared', 'min_shared'); syncInput('bsim-cluster', 'bin_cluster_uuid');
         } else if (path === 'jobs') {
             syncSelect('job-type-filter', 'type'); syncSelect('job-collection-filter', 'collection'); syncSelect('job-status-filter', 'status');
@@ -2444,6 +2447,19 @@ function toggleSort(key) {
     navigate(viewKey, params);
 }
 
+/** Folder (exact, with everything below it) and free path text of a file inside its archive. */
+function archivePathInputs(prefix, p, fn) {
+    const cell = (key, param, placeholder, title, ac) => `<input type="text" id="${prefix}-${key}" placeholder="${placeholder}" title="${title}" value="${escapeAttr(p.get(param) || '')}"${ac ? ` onfocus="attachAutocomplete(this, 'file', 'archive_paths', (val) => { this.value = val; ${fn}(); })"` : ''} onchange="debouncedSearch(${fn})" onkeydown="handleFilterKey(event, ${fn})">`;
+    return `<div class="ft-flt-pair">${cell('dir', 'dir', 'Folder...', 'Archive folder, full path', true)}${cell('path', 'path', 'Path...', 'Any text of the path in the archive')}</div>`;
+}
+function readArchivePath(prefix, params) {
+    ['dir', 'path'].forEach(k => {
+        const el = document.getElementById(`${prefix}-${k}`);
+        if (!el) return;
+        if (el.value.trim()) params.set(k, el.value.trim()); else params.delete(k);
+    });
+}
+
 function applyAdvancedFuncSearch() {
     if (filterDebounceTimer) clearTimeout(filterDebounceTimer);
     const { viewKey, params } = getRoutingState();
@@ -2468,6 +2484,7 @@ function applyAdvancedFuncSearch() {
     const stringsFlt = document.getElementById('flt-func-strings')?.value;
 
     if (stringsFlt) params.set('strings', stringsFlt); else params.delete('strings');
+    readArchivePath('flt-func', params);
     if (clusterFlt) params.set('cluster_uuid', clusterFlt); else params.delete('cluster_uuid');
     if (clusterNameFlt) params.set('cluster_name', clusterNameFlt); else params.delete('cluster_name');
     params.set('min_cohesion', minCohesionFlt || '0.5');
@@ -2589,6 +2606,7 @@ function applySimSearch() {
     if (nsFlt) params.set('namespace', nsFlt); else params.delete('namespace');
     if (retTypeFlt) params.set('ret_type', retTypeFlt); else params.delete('ret_type');
     if (fileNameFlt) params.set('file_name', fileNameFlt); else params.delete('file_name');
+    readArchivePath('flt-func', params);
 
     const tagCols = ['sim', 'func', 'file'];
     const allPossibleTagKeys = [
@@ -2671,6 +2689,7 @@ function applyAdvancedFileSearch() {
     if (noteOwnerFlt) params.set('note_owner', noteOwnerFlt); else params.delete('note_owner');
     const stringsFlt = document.getElementById('flt-file-strings')?.value;
     if (stringsFlt) params.set('strings', stringsFlt); else params.delete('strings');
+    readArchivePath('flt-file', params);
 
     const countLimit = document.getElementById('sim-limit')?.value;
     params.set('limit', countLimit || DEFAULT_PAGE_LIMIT);

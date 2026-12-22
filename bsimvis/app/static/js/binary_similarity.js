@@ -2483,6 +2483,9 @@ function applyBinSimSearch(scoreType) {
         'min_score': 'bsim-min-score',
         'max_score': 'bsim-max-score',
         'file_name': 'bsim-file-name',
+        'dir': 'bsim-dir',
+        'path': 'bsim-path',
+        'same_dir': 'bsim-same-dir',
         'md5': 'bsim-md5',
         'arch': 'bsim-arch',
         'containers': 'bsim-containers',
@@ -2646,7 +2649,7 @@ function containerPairRow(it, collA, collB, poolId) {
         if (!md5) return '<span class="dim">—</span>';
         const shown = name || md5;
         const sub = path ? `<div class="dim" style="font-size:0.68rem;">${escapeHtml(path)}</div>` : '';
-        return `<div>${EntityRenderer.renderFileName(shown, md5, coll)}${sub}</div>`;
+        return `<div>${EntityRenderer.renderFileName(shown, md5, coll, { folder: !path })}${sub}</div>`;
     };
 
     if (!matched) {

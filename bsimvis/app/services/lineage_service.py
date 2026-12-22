@@ -23,7 +23,7 @@ Keys, per collection:
 import json
 import logging
 
-from bsimvis.app.services.index_service import save_file
+from bsimvis.app.services.index_service import _index_tag, _unindex_tag, save_file
 from bsimvis.app.services.redis_client import get_redis
 
 # ponytail: unpacking stops at unpack_service.MAX_DEPTH, so a real walk is two
@@ -93,6 +93,115 @@ def count_members(members):
     SCARD would count the duplicate spellings that _edges() collapses.
     """
     return len({_txt(m).partition("|")[0] for m in (members or ())})
+
+
+def _clean(path):
+    """Archive path as indexed and shown: no leading `./` (tar) or `/`."""
+    while path.startswith(("./", "/")):
+        path = path[2:] if path[0] == "." else path[1:]
+    return path
+
+
+def _paths_by_parent(members):
+    """{parent md5: [paths]} of a raw parents set, best path first.
+
+    Unlike _edges() this keeps every folder: one file can sit in several.
+    ponytail: a path without a folder is dropped next to one with a folder (it
+    is the indexer's short spelling), so a copy at the archive root is not told.
+    """
+    out = {}
+    for m in members or ():
+        md5, _, path = _txt(m).partition("|")
+        if md5:
+            out.setdefault(md5, set()).add(_clean(path))
+    for md5, paths in out.items():
+        full = [p for p in paths if "/" in p] or [p for p in paths if p]
+        out[md5] = sorted(full)
+    return out
+
+
+def locations(files, r=None, _depth=0):
+    """{(coll, md5): [{archive_md5, archive, path}]} for files out of an archive.
+
+    What an unpacker made of a packed file is reported in the archive that held
+    the packed file: its path keeps that folder.
+    """
+    r = r or get_redis()
+    files = list(dict.fromkeys(files))
+    pipe = r.pipeline(transaction=False)
+    for coll, md5 in files:
+        pipe.smembers(_key(coll, "parents", md5))
+    found = {f: _paths_by_parent(raw) for f, raw in zip(files, pipe.execute()) if raw}
+    held = {(c, p) for (c, _), by in found.items() for p in by}
+    if not held:
+        return {}
+
+    boxes = {c: container_md5s(c, r) for c in {c for c, _ in held}}
+    packed = [(c, p) for c, p in held if p not in boxes[c]]
+    above = locations(packed, r, _depth + 1) if packed and _depth < 4 else {}
+
+    pipe = r.pipeline(transaction=False)
+    held = list(held)
+    for c, p in held:
+        pipe.get(f"{c}:file:{p}:meta")
+    names = {}
+    for k, raw in zip(held, pipe.execute()):
+        try:
+            names[k] = (json.loads(raw) if raw else {}).get("file_name") or k[1]
+        except (ValueError, TypeError, AttributeError):
+            names[k] = k[1]
+
+    out = {}
+    for (c, md5), by in found.items():
+        rows = []
+        for p, paths in sorted(by.items()):
+            up = above.get((c, p))
+            box = (
+                {k: up[0][k] for k in ("archive_md5", "archive")}
+                if up
+                else {"archive_md5": p, "archive": names[(c, p)]}
+            )
+            rows += [{**box, "path": path} for path in paths]
+        if rows:
+            out[(c, md5)] = rows
+    return out
+
+
+def folders(files, r=None):
+    """{(coll, md5): {(archive md5, folder)}}: two files share a folder when these meet."""
+    return {
+        f: {(x["archive_md5"], x["path"].rpartition("/")[0]) for x in rows}
+        for f, rows in locations(files, r).items()
+    }
+
+
+def archive_paths(coll, md5, r=None):
+    """Every path of `md5` in the archives holding it, for the `archive_paths` index."""
+    r = r or get_redis()
+    by = _paths_by_parent(r.smembers(_key(coll, "parents", md5)))
+    return sorted({p for paths in by.values() for p in paths})
+
+
+def sync_paths(coll, md5, r=None):
+    """Store and index `archive_paths` on an existing file document. True if it changed."""
+    r = r or get_redis()
+    key = f"{coll}:file:{md5}:meta"
+    raw = r.get(key)
+    paths = archive_paths(coll, md5, r)
+    if not raw or not paths:
+        return False
+    meta = json.loads(raw)
+    old = meta.get("archive_paths") or []
+    if old == paths:
+        return False
+    meta["archive_paths"] = paths
+    doc_id = f"{coll}:file:{md5}"
+    pipe = r.pipeline(transaction=False)
+    pipe.set(key, json.dumps(meta))
+    _unindex_tag(pipe, coll, "file", "archive_paths", old, doc_id, remaining=paths)
+    _index_tag(pipe, coll, "file", "archive_paths", paths, doc_id)
+    pipe.execute()
+    return True
 
 
 def children(coll, md5, r=None):
@@ -294,6 +403,24 @@ def demo():
         m for m in r.smembers(_key(coll, "children", apk)) if _txt(m).startswith(twin)
     ]
     assert count_members(r.smembers(_key(coll, "children", apk))) == 2
+
+    # One file in two folders of one archive, and what upx made of it: both
+    # folders are kept, and the unpacked file sits in the archive too.
+    mark_container(coll, apk, r)
+    dup, unp = "e" * 32, "f" * 32
+    forget(coll, dup, r)
+    forget(coll, unp, r)
+    record(coll, apk, dup, "./g1/evil", r)
+    record(coll, apk, dup, "g2/evil", r)
+    record(coll, apk, dup, "evil", r)
+    record(coll, dup, unp, "g1/evil.unpacked", r)
+    assert archive_paths(coll, dup, r) == ["g1/evil", "g2/evil"]
+    fold = folders([(coll, dup), (coll, unp), (coll, apk)], r)
+    assert fold[(coll, dup)] == {(apk, "g1"), (apk, "g2")}, fold
+    assert fold[(coll, unp)] == {(apk, "g1")}, fold
+    assert (coll, apk) not in fold
+    forget(coll, unp, r)
+    forget(coll, dup, r)
 
     # Counts roll up only into containers, and re-recording does not double.
     mark_container(coll, apk, r)

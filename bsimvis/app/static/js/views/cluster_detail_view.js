@@ -263,6 +263,7 @@ window.ClusterDetailView = {
                     <div class="ui-tools" id="cluster-tools-members" hidden>
                         <span class="ui-seg sm" role="group" aria-label="Group by" title="Group by">
                             <button type="button" id="cluster-group-btn-cluster" aria-pressed="true" onclick="ClusterDetailView.setGroupBy('cluster')" title="Group by child cluster">Cluster</button>
+                            <button type="button" id="cluster-group-btn-folder" aria-pressed="false" onclick="ClusterDetailView.setGroupBy('folder')" title="Group by folder in the archive">Folder</button>
                             <button type="button" id="cluster-group-btn-none" aria-pressed="false" onclick="ClusterDetailView.setGroupBy('none')" title="Flat list of direct members">None</button>
                         </span>
                         <span class="ui-muted" id="cluster-members-count"></span>
@@ -752,7 +753,7 @@ window.ClusterDetailView = {
 
     setGroupBy(mode) {
         this.groupBy = mode;
-        ['cluster', 'none'].forEach(m => {
+        ['cluster', 'folder', 'none'].forEach(m => {
             const b = document.getElementById(`cluster-group-btn-${m}`);
             if (b) b.setAttribute('aria-pressed', String(m === mode));
         });
@@ -1198,8 +1199,10 @@ window.ClusterDetailView = {
         const count = document.getElementById('cluster-members-count');
         if (count && self) count.textContent = `${Number(self.count || 0).toLocaleString()} ${this.isBinary ? 'files' : 'functions'}`;
 
+        this.countFolders(count, self);
+
         this.bindTree(tbody);
-        if (this.groupBy === 'none') {
+        if (this.groupBy !== 'cluster') {
             this.renderFlatMembers(tbody);
         } else {
             if (this._dmOpen !== this.selectedClusterUuid) { this._dmOpen = this.selectedClusterUuid; this.expandedGroups.add(this.selectedClusterUuid + '_direct'); }
@@ -1247,50 +1250,104 @@ window.ClusterDetailView = {
             ${f.language_id ? `<span>${escapeHtml(String(f.language_id))}</span>` : ''}${f.function_count != null ? `<span>${Number(f.function_count).toLocaleString()} functions</span>` : ''}`;
     },
 
+    shutFolders: new Set(),
+    _flat: {},
+
+    /** The whole membership of the selected cluster, the first 1000: { members, total }. */
+    loadFlat() {
+        const uuid = this.selectedClusterUuid, key = `${this.collection}|${(this.params || {}).pool || ''}|${this.axis}|${uuid}`;
+        if (!this._flat[key]) {
+            this._flat[key] = this._loadFlat(uuid);
+            this._flat[key].catch(() => { delete this._flat[key]; });
+        }
+        return this._flat[key];
+    },
+
+    async _loadFlat(uuid) {
+        const qs = new URLSearchParams();
+        if (this.params.pool) qs.set('pool', this.params.pool);
+        if (this.collection) qs.set('collection', this.collection);
+        qs.set(this.isBinary ? 'bin_cluster_uuid' : 'cluster_uuid', uuid);
+        qs.set('limit', '1000');
+
+        const endpoint = this.isBinary ? '/api/file/search' : '/api/function/search';
+        const res = await fetch(`${endpoint}?${qs.toString()}`);
+        if (!res.ok) throw new Error('Search API failed');
+        const data = await res.json();
+        const items = (this.isBinary ? data.files : data.functions) || [];
+        const members = items.map(m => {
+            if (this.isBinary) {
+                return {
+                    id: m.id || m.md5 || m.file_md5,
+                    name: m.file_name || m.name,
+                    file_md5: m.md5 || m.file_md5,
+                    language_id: m.language_id,
+                    bin: m.file_name || m.name,
+                    first_seen: m.first_seen, entry_date: m.entry_date
+                };
+            } else {
+                return {
+                    id: m.function_id || m.id,
+                    name: m.user_name || m.function_name || m.name,
+                    user_name: m.user_name,
+                    user_name_source: m.user_name_source,
+                    addr: m.entrypoint_address || m.addr,
+                    file_md5: m.file_md5 || m.md5,
+                    bin: m.file_name || m.bin,
+                    v_size: m.bsim_features_count || m.v_size
+                };
+            }
+        });
+        return { members, total: data.total || members.length };
+    },
+
+    memberFile(m) {
+        const id = String(m.id || '');
+        return [(id.includes(':') && id.split(':')[0]) || this.collection || 'main', m.file_md5 || ''];
+    },
+
+    /** [{ archive, dir, members }], biggest first. A file found in two folders is in both. */
+    async folderGroups(members) {
+        const known = await FilePaths.load(members.map(m => this.memberFile(m)));
+        const groups = new Map();
+        members.forEach(m => {
+            const rows = known.get(FilePaths.key(...this.memberFile(m))) || [];
+            const at = new Map(rows.map(x => [`${x.archive_md5}/${FilePaths.folder(x.path)}`, x]));
+            if (!at.size) at.set('', null);
+            at.forEach((x, id) => {
+                if (!groups.has(id)) groups.set(id, { id: `dir:${id}`, archive: x && x.archive, dir: x && FilePaths.folder(x.path), members: [] });
+                groups.get(id).members.push(m);
+            });
+        });
+        return [...groups.values()].sort((a, b) => !!b.archive - !!a.archive || b.members.length - a.members.length || String(a.dir).localeCompare(String(b.dir)));
+    },
+
+    /** Adds "N folders" to the count, so one folder or many reads without a click. */
+    async countFolders(el, self) {
+        if (!el || !self || !this.isBinary || Number(self.count) > 1000) return;
+        const uuid = this.selectedClusterUuid, text = el.textContent;
+        el.title = '';
+        try {
+            const groups = (await this.folderGroups((await this.loadFlat()).members)).filter(g => g.archive);
+            if (!groups.length || uuid !== this.selectedClusterUuid) return;
+            el.textContent = `${text} · ${groups.length} folder${groups.length === 1 ? '' : 's'}`;
+            el.title = groups.slice(0, 12).map(g => `${g.archive} › ${g.dir || '/'} (${g.members.length})`).join('\n');
+        } catch (e) { console.warn('Folders not counted:', e); }
+    },
+
     async renderFlatMembers(tbody) {
         tbody.innerHTML = `<tr><td colspan="5" class="ui-empty"><i class="fa-solid fa-spinner fa-spin"></i> Loading full membership...</td></tr>`;
         try {
-            const qs = new URLSearchParams();
-            if (this.params.pool) qs.set('pool', this.params.pool);
-            if (this.collection) qs.set('collection', this.collection);
-            qs.set(this.isBinary ? 'bin_cluster_uuid' : 'cluster_uuid', this.selectedClusterUuid);
-            qs.set('limit', '1000');
-
-            const endpoint = this.isBinary ? '/api/file/search' : '/api/function/search';
-            const res = await fetch(`${endpoint}?${qs.toString()}`);
-            if (!res.ok) throw new Error('Search API failed');
-            const data = await res.json();
+            const uuid = this.selectedClusterUuid, mode = this.groupBy;
+            const { members, total } = await this.loadFlat();
+            const groups = mode === 'folder' ? await this.folderGroups(members) : null;
+            if (uuid !== this.selectedClusterUuid || mode !== this.groupBy) return;
 
             tbody.innerHTML = '';
-            const items = this.isBinary ? data.files : data.functions;
-            if (!items || items.length === 0) {
+            if (!members.length) {
                 tbody.innerHTML = `<tr><td colspan="5" class="ui-empty">No members found in search index.</td></tr>`;
                 return;
             }
-
-            const members = items.map(m => {
-                if (this.isBinary) {
-                    return {
-                        id: m.id || m.md5 || m.file_md5,
-                        name: m.file_name || m.name,
-                        file_md5: m.md5 || m.file_md5,
-                        language_id: m.language_id,
-                        bin: m.file_name || m.name,
-                        first_seen: m.first_seen, entry_date: m.entry_date
-                    };
-                } else {
-                    return {
-                        id: m.function_id || m.id,
-                        name: m.user_name || m.function_name || m.name,
-                        user_name: m.user_name,
-                        user_name_source: m.user_name_source,
-                        addr: m.entrypoint_address || m.addr,
-                        file_md5: m.file_md5 || m.md5,
-                        bin: m.file_name || m.bin,
-                        v_size: m.bsim_features_count || m.v_size
-                    };
-                }
-            });
 
             if (!this.isBinary) {
                 const md5s = [...new Set(members.map(m => m.file_md5).filter(Boolean))].join(',');
@@ -1300,12 +1357,22 @@ window.ClusterDetailView = {
                 } catch (e) { this._fileDates = {}; }
             }
             const rows = [];
-            this.memberRows(rows, members, 0);
+            if (groups) {
+                groups.forEach(g => {
+                    const open = !this.shutFolders.has(g.id);
+                    rows.push({
+                        id: g.id, depth: 0, kind: 'group', open, icon: g.archive ? 'fa-folder' : 'fa-file', count: g.members.length,
+                        label: g.archive ? `<span title="${escapeAttr(`${g.archive} › ${g.dir || '/'}`)}">${escapeHtml(g.dir || '/')} <span class="dim">${escapeHtml(g.archive)}</span></span>` : 'Not in an archive',
+                        cells: Array(this.memberCols() - 1).fill(''),
+                    });
+                    if (open) this.memberRows(rows, g.members, 1);
+                });
+            } else this.memberRows(rows, members, 0);
             UI.TreeTable.fill(tbody, rows, this.memberCols() + 1, { act: true });
 
-            if (data.total > 1000) {
+            if (total > 1000) {
                 const tr = document.createElement('tr');
-                tr.innerHTML = `<td colspan="5" class="ui-muted">First 1000 of ${Number(data.total).toLocaleString()} ${this.renderMemberListLink(this.clusterMapByUuid[this.selectedClusterUuid])}</td>`;
+                tr.innerHTML = `<td colspan="5" class="ui-muted">First 1000 of ${Number(total).toLocaleString()} ${this.renderMemberListLink(this.clusterMapByUuid[this.selectedClusterUuid])}</td>`;
                 tbody.appendChild(tr);
             }
 
@@ -1577,7 +1644,10 @@ window.ClusterDetailView = {
     bindTree(tbody) {
         UI.TreeTable.bind(tbody, {
             toggle: id => {
-                if (id.endsWith('_direct')) {
+                if (id.startsWith('dir:')) {
+                    if (!this.shutFolders.delete(id)) this.shutFolders.add(id);
+                    this.renderTable();
+                } else if (id.endsWith('_direct')) {
                     if (this.expandedGroups.has(id)) this.expandedGroups.delete(id); else this.expandedGroups.add(id);
                     this.renderTable();
                 } else this.toggleGroup(id);
@@ -1622,7 +1692,7 @@ window.ClusterDetailView = {
                 };
                 c1 = EntityRenderer.renderFunction(f);
                 c2 = EntityRenderer.renderMd5(md5, { collection: memberCol });
-                c3 = `<span class="dim">${escapeHtml(m.bin || '---')}</span>`;
+                c3 = m.bin ? EntityRenderer.renderFileName(m.bin, md5, memberCol) : '<span class="dim">---</span>';
             }
 
             rows.push({

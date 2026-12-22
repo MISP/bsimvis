@@ -12,7 +12,7 @@
     const SEARCH_PARAMS = new Set([
         'q', 'language_id', 'language', 'status', 'batch_uuid', 'bin_cluster_uuid', 'bin_cluster_name', 'first_seen', 'last_seen',
         'filetype', 'avtype', 'yara', 'cc_ip', 'file_names', 'inferred_yara', 'inferred_avtype', 'inferred_ccip', 'inferred_filename',
-        'inferred_md5', 'inferred_tags', 'note_owner', 'note_owners', 'root_md5', 'strings', 'md5', 'file_md5', 'file_name',
+        'inferred_md5', 'inferred_tags', 'note_owner', 'note_owners', 'root_md5', 'dir', 'path', 'strings', 'md5', 'file_md5', 'file_name',
         'min_function_count', 'max_function_count', 'min_bsim_features', 'max_bsim_features', 'min_cohesion', 'max_cohesion',
         'min_entry_date', 'max_entry_date', 'min_first_seen', 'max_first_seen', 'min_last_seen', 'max_last_seen',
         'tag', 'file_tag', 'static_tag', 'file_static_tag', 'user_tag', 'file_user_tag',

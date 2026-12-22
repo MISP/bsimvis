@@ -467,6 +467,16 @@ def get_emerging():
     }
 
 
+def get_file_locations():
+    """md5 -> [{archive_md5, archive, path}]: every place a file has in an archive."""
+    from bsimvis.app.services.lineage_service import locations
+
+    collection = request.args.get("collection", "main")
+    md5s = [m for m in request.args.get("md5s", "").split(",") if m][:1000]
+    found = locations([(collection, m) for m in md5s])
+    return {"locations": {md5: rows for (_, md5), rows in found.items()}}
+
+
 def get_file_dates():
     """md5 -> first_seen, else entry_date (ms), for the member tables of a function cluster."""
     collection = request.args.get("collection", "main")

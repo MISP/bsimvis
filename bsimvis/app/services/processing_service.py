@@ -175,6 +175,22 @@ class ProcessingService:
         else:
             coll_file_meta["status"] = existing_status or "analyzing"
 
+        # Lineage is maintained here rather than in the upload route because
+        # every path that creates a file document lands here -- server-side
+        # unpacking, a locally-analyzed upload, a declared out-of-band parent.
+        # record() is idempotent, so the route recording the same edge first
+        # (it also records edges for children that fail as duplicates) costs
+        # nothing. Before the write below: the document lists the edges' paths.
+        parent_md5 = coll_file_meta.get("parent_md5")
+        if parent_md5:
+            path = coll_file_meta.get("path_in_parent") or coll_file_meta.get(
+                "file_name", ""
+            )
+            lineage_service.record(collection, parent_md5, file_md5, path)
+        paths = lineage_service.archive_paths(collection, file_md5, self.r)
+        if paths:
+            coll_file_meta["archive_paths"] = paths
+
         pipe = self.r.pipeline(transaction=False)
 
         # 0. Store exploded file meta
@@ -247,18 +263,6 @@ class ProcessingService:
 
         pipe.execute()
 
-        # Lineage is maintained here rather than in the upload route because
-        # every path that creates a file document lands here -- server-side
-        # unpacking, a locally-analyzed upload, a declared out-of-band parent.
-        # record() is idempotent, so the route recording the same edge first
-        # (it also records edges for children that fail as duplicates) costs
-        # nothing.
-        parent_md5 = coll_file_meta.get("parent_md5")
-        if parent_md5:
-            path = coll_file_meta.get("path_in_parent") or coll_file_meta.get(
-                "file_name", ""
-            )
-            lineage_service.record(collection, parent_md5, file_md5, path)
         lineage_service.record_function_count(collection, file_md5, num_functions)
 
         if job_service and job_id:

@@ -191,6 +191,11 @@ md5, never the file name; VT over 32 MB goes through `/files/upload_url`). A sub
 `confirm_tlp`, even on clear / green. A pending card (`pending`, `analysis_id`) advances through
 `POST /api/file/{md5}/ext/refresh`; bulk lookup stays MB / MWDB only.
 
+## Archive paths
+
+A file's place in its archive is `archive_paths` on the file doc: every full path it was found under (a file sitting in two folders keeps both), taken from the lineage edges by `lineage_service.archive_paths`. It is indexed as a `/` hierarchy (`HIERARCHY_SEPARATORS`), so each folder is a bucket. `dir=` / `q=dir:` is one folder and all below it (exact), `path=` / `q=path:` any text of the path, on file, function, similarity and pair search (functions and pairs join from the file index, nothing is stored on them); `same_dir=true|false` on pair search compares (archive, folder), never the folder text alone. A bare `q` does not search paths.
+`GET /api/file/locations?collection=&md5s=` gives archive and path per file, and `renderFileName` fills the folder before the name from it by itself (`FilePaths` in `entity_renderer.js`, batched and cached): never add the path to a list payload. Pass `{ folder: false }` where the row already shows the path. The cluster Members tab groups by folder. Older data: `bsimvis metadata backfill-archive-paths -c COLL` (`BACKFILL_ARCHIVE_PATHS`), then an index merge for pools. Test: `test_archive_paths`; self-check: `uv run python -I bsimvis/app/services/lineage_service.py`.
+
 ## Strings
 
 `string_service.py` owns the per-file string table (key layout in

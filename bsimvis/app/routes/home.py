@@ -32,14 +32,31 @@ _LOCK = threading.Lock()
 INSIGHTS_TTL = 900  # the tag sweep is thousands of SCARDs; ?refresh=true forces it
 
 
-def _build(key, fn):
+def _build(key, fn, ev):
     try:
         val = fn()
         with _LOCK:
-            _CACHE[key] = (time.time(), val)
+            # Dropped meanwhile (_drop): this build read the old data, keep it out.
+            if _BUILDS.get(key) is ev:
+                _CACHE[key] = (time.time(), val)
     finally:
         with _LOCK:
-            _BUILDS.pop(key).set()
+            if _BUILDS.get(key) is ev:
+                del _BUILDS[key]
+        ev.set()
+
+
+def _drop(*prefixes):
+    """Forgets the cached values under these key prefixes, builds in flight included."""
+    with _LOCK:
+        for d in (_CACHE, _BUILDS):
+            for k in [k for k in d if k.startswith(prefixes)]:
+                del d[k]
+
+
+def drop_cluster_names(collection):
+    """A file cluster was renamed: the cached overviews still show its old name."""
+    _drop(f"overview:{collection}:", "insights:")
 
 
 def _cached(key, ttl, fn):
@@ -62,14 +79,14 @@ def _cached(key, ttl, fn):
             def refresh():
                 with app.app_context():
                     try:
-                        _build(key, fn)
+                        _build(key, fn, ev)
                     except Exception as e:
                         logging.warning(f"home cache: refresh of {key} failed: {e}")
 
             threading.Thread(target=refresh, daemon=True).start()
         return hit[1]
     if mine:
-        _build(key, fn)
+        _build(key, fn, ev)
     else:
         ev.wait()
     hit = _CACHE.get(key)
@@ -241,7 +258,7 @@ def get_home_insights():
         }
 
     if request.args.get("refresh") == "true":
-        _CACHE.pop(key, None)
+        _drop(key)
     return _cached(key, INSIGHTS_TTL, build)
 
 
@@ -519,7 +536,7 @@ def get_collection_overview():
 
     key = f"overview:{col}:{axis}"
     if request.args.get("refresh") == "true":
-        _CACHE.pop(key, None)
+        _drop(key)
     out = _cached(key, INSIGHTS_TTL, build)
     # Outside the cache: a bookmark shows up on the next load, not 2 minutes later.
     bookmarks, total = cluster_bookmarks(get_redis(), col)
@@ -973,4 +990,16 @@ if __name__ == "__main__":
     tree, fams, _ = pick_families([leaf("G", 0.1, 50, [named, near])], {})
     assert [f["cid"] for f in fams] == ["N", "P"], fams
     assert fams[1]["name_source"] == "analyst" and fams[0]["name_ref"] == ref
+    # A rename drops the collection's overviews, and a build that started before it.
+    assert _cached("overview:c:code", 60, lambda: "old") == "old"
+    _cached("overview:cc:code", 60, lambda: "other")
+    drop_cluster_names("c")
+    assert list(_CACHE) == ["overview:cc:code"]
+
+    def renamed_meanwhile():
+        drop_cluster_names("c")
+        return "old"
+
+    _cached("overview:c:code", 60, renamed_meanwhile)
+    assert _cached("overview:c:code", 60, lambda: "new") == "new" and not _BUILDS
     print("home self-check OK")

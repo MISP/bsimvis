@@ -1174,6 +1174,9 @@ def update_bin_cluster_meta():
         else:
             r.srem(named_key, str(cluster_id))
         refresh_near_names(r, collection, algo)
+        from bsimvis.app.routes.home import drop_cluster_names
+
+        drop_cluster_names(collection)
 
     return {"status": "success", "cluster_name": cluster_name, **name_fields(meta_doc)}
 

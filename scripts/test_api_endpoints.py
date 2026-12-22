@@ -2439,6 +2439,30 @@ def test_bin_cluster_uuid_history():
                 }
             ),
         )
+        fam = next(iter((ov or {}).get("families") or []), {})
+        test_endpoint(
+            "POST",
+            "/api/bin_cluster/meta",
+            data={
+                "collection": coll,
+                "axis": "overall",
+                "cluster_id": fam.get("cid"),
+                "cluster_name": "renamed family",
+            },
+            label="POST /api/bin_cluster/meta (overview family)",
+        )
+        ov = test_endpoint(
+            "GET",
+            "/api/index/collection/overview",
+            params={"collection": coll, "axis": "overall"},
+            label="GET /api/index/collection/overview (after a rename)",
+        )
+        names = {f["cid"]: f["cluster_name"] for f in (ov or {}).get("families") or []}
+        check(
+            "overview shows a renamed cluster's new name at once",
+            names.get(fam.get("cid")) == "renamed family",
+            str(names),
+        )
     finally:
         bin_cluster_service.clear_clusters(coll, algo)
         for pattern in (f"{coll}:*",):

@@ -108,18 +108,21 @@ window.CollectionDetailView = {
         if (!host) return;
         this._ovCol = col;
         this._ovColl = coll;
+        const seq = this._ovSeq = (this._ovSeq || 0) + 1; // only the last load draws
+        let ov;
         try {
             const qs = new URLSearchParams({ collection: col, axis: this._ovAxis() });
             if (this._ovForce) qs.set('refresh', 'true'); // Refresh button: skip the server's 120 s cache
             this._ovForce = false;
             const res = await fetch(`/api/index/collection/overview?${qs}`);
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
-            this._ov = await res.json();
+            ov = await res.json();
         } catch (e) {
             console.error('Overview failed', e);
-            this._ov = { error: true };
+            ov = { error: true };
         }
-        if (this._ovCol !== col || !host.isConnected) return;
+        if (this._ovSeq !== seq || this._ovCol !== col || !host.isConnected) return;
+        this._ov = ov;
         host.innerHTML = this._renderOverview();
         this._drawFamilyMap();
     },
@@ -140,8 +143,15 @@ window.CollectionDetailView = {
         const u = new URL(location.href);
         if (a === (window.BINSIM_DEFAULT_AXIS || 'code')) u.searchParams.delete('axis'); else u.searchParams.set('axis', a);
         history.replaceState(history.state, '', u);
+        this._ovReload();
+    },
+
+    /** Load the cards again; `force` makes the server recompute them. */
+    _ovReload(force = false) {
         const host = document.getElementById('coll-overview');
-        if (host) host.innerHTML = this._ovSkeleton(this._ovCol, this._ovColl);
+        if (!host) return;
+        this._ovForce = force;
+        host.innerHTML = this._ovSkeleton(this._ovCol, this._ovColl);
         this._loadOverview(this._ovCol, this._ovColl);
     },
 
@@ -153,7 +163,8 @@ window.CollectionDetailView = {
             const label = m.label || a;
             return `<button type="button" class="ft-seg-btn${a === cur ? ' active' : ''}" style="--ft-axis:${m.color || 'var(--accent)'}" aria-pressed="${a === cur}" title="${escapeAttr(`Show ${label} clusters`)}" onclick="CollectionDetailView._ovSetAxis('${a}')"><i class="${m.icon || 'fa-solid fa-layer-group'}"></i> ${escapeHtml(label)}</button>`;
         }).join('');
-        return `<div class="cdo-bar"><span class="dim">Clusters by</span><div class="ft-seg" role="group" aria-label="Cluster axis">${btns}</div></div>`;
+        return `<div class="cdo-bar"><span class="dim">Clusters by</span><div class="ft-seg" role="group" aria-label="Cluster axis">${btns}</div>
+            ${UI.Button.render({ className: 'sm', icon: 'fa-solid fa-rotate', label: 'Refresh', tooltip: 'Recompute the overview', style: 'margin-left:auto', onClick: 'CollectionDetailView._ovReload(true)' })}</div>`;
     },
 
     /** The overview's cards at their final size, bodies still loading: nothing moves when the data lands. */
@@ -344,7 +355,7 @@ window.CollectionDetailView = {
     _renderOverview() {
         const ov = this._ov || {};
         const loading = !this._ov;
-        if (ov.error) return `<div class="dim" style="font-size:0.8rem; margin-bottom:20px;"><i class="fa-solid fa-triangle-exclamation"></i> Overview unavailable. Refresh to retry.</div>`;
+        if (ov.error) return `${this._ovAxisSeg()}<div class="dim" style="font-size:0.8rem; margin-bottom:20px;"><i class="fa-solid fa-triangle-exclamation"></i> Overview unavailable. Refresh to retry.</div>`;
         const col = this._ovCol;
         const fams = ov.families || [];
         const coll = this._ovColl || {};
@@ -954,3 +965,8 @@ window.collectionMaintenance = async function(collection, operation) {
         alert(`Maintenance job enqueued: ${data.job_id}`);
     } catch (error) { alert(`Failed to enqueue maintenance: ${error.message}`); }
 };
+
+// A renamed file cluster shows in several cards: load them again (the server dropped its copy).
+document.addEventListener('cluster-renamed', e => {
+    if (e.detail.isBin) CollectionDetailView._ovReload();
+});

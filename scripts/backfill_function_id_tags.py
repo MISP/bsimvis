@@ -15,6 +15,7 @@ import logging
 import re
 from itertools import islice
 
+from bsimvis.app.services.config_service import config_service
 from bsimvis.app.services.bin_sim_tags import bump_tags_rev
 from bsimvis.app.services.ghidra_service import GhidraService, fid_tags_from_records
 from bsimvis.app.services.index_service import _unindex_tag, save_file, save_function
@@ -22,6 +23,7 @@ from bsimvis.app.services.processing_service import lib_parents
 from bsimvis.app.services.redis_client import get_redis
 
 BATCH = 500
+CACHE_MAX = 50_000
 HASH = re.compile(r"^[0-9a-f]{16}$")
 GENERATED = ("fid:", "origin:lib:", "lib:")
 
@@ -47,7 +49,10 @@ class FidLookup:
     """One JVM and FID service per language; no binary Program is opened."""
 
     def __init__(self):
-        GhidraService().ensure_launcher()
+        # absolute cap: the default is 60% of host RAM, on top of every worker's JVM
+        GhidraService().ensure_launcher(
+            max_heap_mb=config_service.get("ghidra.max_heap_mb", 1536)
+        )
         from ghidra.feature.fid.service import FidService
         from ghidra.program.model.lang import LanguageID
         from ghidra.program.util import DefaultLanguageService
@@ -59,6 +64,8 @@ class FidLookup:
     def __call__(self, language_id, hash_value):
         key = language_id, hash_value
         if key not in self.cache:
+            if len(self.cache) >= CACHE_MAX:
+                self.cache.clear()
             query = self.queries.get(language_id)
             if query is None:
                 query = self.service.openFidQueryService(
@@ -128,7 +135,8 @@ def backfill(r, collection, lookup, apply=False, only=None):
     """Reconcile generated tags; lookup(language_id, hash) returns FID tags.
 
     `only`: md5s to limit the walk to (default: every function)."""
-    changes, md5s, files = {}, set(), 0
+    # `changes` only feeds the preview; applied tags are re-read from the DB
+    changes, md5s, files, n_changed = {}, set(), 0, 0
     if only:
         ids = (
             fid
@@ -161,7 +169,9 @@ def backfill(r, collection, lookup, apply=False, only=None):
             ] + sorted(set(found))
             if new == old:
                 continue
-            changes[fid] = new
+            n_changed += 1
+            if not apply:
+                changes[fid] = new
             md5 = str(meta.get("file_md5") or fid.rsplit(":", 2)[-2])
             md5s.add(md5)
             if apply:
@@ -173,11 +183,11 @@ def backfill(r, collection, lookup, apply=False, only=None):
                 pipe.execute()
     for md5 in md5s | set(only or ()):
         files += sync_file(r, collection, md5, changes, apply)
-    if apply and changes:
+    if apply and n_changed:
         bump_tags_rev(r, collection)
         for pool in r.smembers(f"{collection}:pools"):
             bump_tags_rev(r, f"global:pool:{pool}")
-    return {"functions": len(changes), "files": files}
+    return {"functions": n_changed, "files": files}
 
 
 def main():

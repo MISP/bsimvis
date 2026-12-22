@@ -134,6 +134,10 @@
     # 0 or 1 = always one serial job.
     build_shards = 8
     shard_min_functions = 5000
+    # A weighted_cosine build of at least this many functions loads every vector and
+    # scores in memory (same edges, minutes instead of hours; never sharded).
+    # ~1.2 GB for 120k functions, ~1.7 GB for 500k. 0 = always the per-function path.
+    sparse_min_functions = 500
     # min_features: BSim floor. Functions below it match by exact FunctionID hash
     # instead (BSim is false-positive-prone on tiny funcs). 10 = canonical default.
     min_features = 10

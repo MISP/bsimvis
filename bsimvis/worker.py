@@ -475,7 +475,10 @@ class Worker:
         parent = r.hget(f"job:{job_id}", "parent_id")
         if not parent or r.hget(f"job:{parent}", "type") != "pipeline":
             return False
-        from bsimvis.app.services.collection_config import resolve_collection_algo
+        from bsimvis.app.services.collection_config import (
+            resolve_and_lock,
+            resolve_collection_algo,
+        )
 
         built_key = (
             f"{collection}:built:functions:{resolve_collection_algo(collection, algo)}"
@@ -483,6 +486,13 @@ class Worker:
         ids = list(self.r_data.smembers(f"{collection}:batch:{batch_uuid}:functions"))
         unbuilt = len(self.similarity_service._unbuilt(built_key, ids))
         if unbuilt < int(config_service.get("similarity.shard_min_functions", 5000)):
+            return False
+        # One in-memory build beats N shards that each load every vector
+        if self.similarity_service.uses_sparse(
+            resolve_collection_algo(collection, algo),
+            resolve_and_lock(collection, "min_score", payload.get("min_score")),
+            unbuilt,
+        ):
             return False
         tasks = [
             (JobType.BUILD_SIM.value, {**payload, "shard": k, "shards": shards})

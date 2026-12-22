@@ -10,6 +10,7 @@ import re
 import time
 import zlib
 from collections import Counter, defaultdict
+from functools import lru_cache
 
 from bsimvis.app.services.tag_taxonomy import tag_body, tag_policy, tag_prefixes
 from bsimvis.app.services.index_service import normalize_timestamp
@@ -1094,6 +1095,18 @@ def cluster_dimensions(metas, member_count):
     }
 
 
+@lru_cache(maxsize=1 << 16)
+def _tag_chain(axis, tag_id):
+    """Tree path of one tag under its axis, itself last."""
+    chain = [p for p in tag_prefixes(tag_id) if p != axis]
+    body, detail = tag_body(tag_id)
+    if detail and body != axis:
+        chain.append(body)
+    if tag_id != axis:
+        chain.append(tag_id)
+    return tuple(chain)
+
+
 def build_tag_distribution(by_axis, member_count, limit=None):
     """Build namespace trees from per-member tag hits."""
     out = {}
@@ -1105,14 +1118,8 @@ def build_tag_distribution(by_axis, member_count, limit=None):
         for tag_id in counts:
             if ":" not in tag_id:
                 continue
-            chain = [p for p in tag_prefixes(tag_id) if p != axis]
-            body, detail = tag_body(tag_id)
-            if detail and body != axis:
-                chain.append(body)
-            if tag_id != axis:
-                chain.append(tag_id)
             parent = None
-            for node_id in chain:
+            for node_id in _tag_chain(axis, tag_id):
                 node = nodes.setdefault(
                     node_id,
                     {
@@ -1178,28 +1185,61 @@ def _values(value):
     return value if isinstance(value, list) else [value]
 
 
+@lru_cache(maxsize=1 << 16)
+def _tag_values(tag, source):
+    """`(axis, value)` pairs one tag counts for: itself and its ancestors."""
+    tag = tag.strip()
+    if not tag or not tag_policy(tag, source).aggregate:
+        return ()
+    body, detail = tag_body(tag)
+    candidates = set(tag_prefixes(tag))
+    if detail or ":" in body:
+        candidates.add(body)
+    if detail:
+        candidates.add(tag)
+    elif source == "user":
+        candidates.add(f"user:{body}")
+    return tuple(
+        (tag_policy(candidate).axis, candidate)
+        for candidate in candidates
+        if tag_policy(candidate).aggregate
+    )
+
+
 def _member_tag_values(meta):
     values = []
-
     for field, source in (("tags", "analysis"), ("user_tags", "user")):
         for tag in _values(meta.get(field)):
-            tag = str(tag).strip()
-            if not tag or not tag_policy(tag, source).aggregate:
-                continue
-            body, detail = tag_body(tag)
-            candidates = set(tag_prefixes(tag))
-            if detail or ":" in body:
-                candidates.add(body)
-            if detail:
-                candidates.add(tag)
-            elif source == "user":
-                candidates.add(f"user:{body}")
-            values.extend(
-                (tag_policy(candidate).axis, candidate)
-                for candidate in candidates
-                if tag_policy(candidate).aggregate
-            )
+            values.extend(_tag_values(str(tag), source))
     return values
+
+
+def _member_axes(meta):
+    """`{axis: values}` of one member, each value once."""
+    by_member = defaultdict(set)
+    for axis, value in _member_tag_values(meta):
+        by_member[axis].add(value)
+    return by_member
+
+
+def tag_summary(metas, member_count, axes_cache=None):
+    """The tag distribution of a cluster's members.
+
+    `axes_cache` ({id(meta): _member_axes(meta)}) lets a caller that summarises
+    many nested clusters read each member's tags once. It must keep the metas
+    alive as long as the cache.
+    """
+    by_axis = defaultdict(list)
+    for meta in metas:
+        if axes_cache is None:
+            axes = _member_axes(meta)
+        else:
+            axes = axes_cache.get(id(meta))
+            if axes is None:
+                axes = axes_cache[id(meta)] = _member_axes(meta)
+        for axis, member_values in axes.items():
+            by_axis[axis].extend(member_values)
+    return build_tag_distribution(by_axis, member_count)
 
 
 def normalize_tag_distribution(distribution, member_count, score=None):
@@ -1235,7 +1275,9 @@ def normalize_tag_distribution(distribution, member_count, score=None):
     return out
 
 
-def cluster_summary(metas, member_count=None, fields=DISTRIBUTION_FIELDS):
+def cluster_summary(
+    metas, member_count=None, fields=DISTRIBUTION_FIELDS, axes_cache=None
+):
     """Build every distribution stored in one cluster's metadata."""
     metas = list(metas)
     member_count = len(metas) if member_count is None else member_count
@@ -1255,14 +1297,7 @@ def cluster_summary(metas, member_count=None, fields=DISTRIBUTION_FIELDS):
         }
     )
 
-    by_axis = defaultdict(list)
-    for meta in metas:
-        by_member = defaultdict(set)
-        for axis, value in _member_tag_values(meta):
-            by_member[axis].add(value)
-        for axis, member_values in by_member.items():
-            by_axis[axis].extend(member_values)
-    result["tag_distribution"] = build_tag_distribution(by_axis, member_count)
+    result["tag_distribution"] = tag_summary(metas, member_count, axes_cache)
     return result
 
 
@@ -1319,7 +1354,13 @@ FILE_TRAIT_AXES = (
 
 
 def function_cluster_stats(
-    func_metas, file_metas, cohesion, min_cohesion, min_coverage, min_members=3
+    func_metas,
+    file_metas,
+    cohesion,
+    min_cohesion,
+    min_coverage,
+    min_members=3,
+    axes_cache=None,
 ):
     """Stats stored on a function cluster's meta.
 
@@ -1330,8 +1371,8 @@ def function_cluster_stats(
     lists stay empty below `min_members`, where coverage is coincidence.
     """
     n = len(func_metas)
-    fsum = cluster_summary(func_metas, n)
-    files = cluster_summary(file_metas, len(file_metas))
+    fsum = {"tag_distribution": tag_summary(func_metas, n, axes_cache)}
+    files = cluster_summary(file_metas, len(file_metas), axes_cache=axes_cache)
     set_tag_distribution_score(fsum["tag_distribution"], cohesion)
     set_tag_distribution_score(files["tag_distribution"], cohesion)
     out = {

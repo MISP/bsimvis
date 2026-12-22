@@ -818,6 +818,7 @@ class ClusterService:
 
         all_member_fids = list(id_to_idx.keys())
         all_member_meta = {}
+        stats_cache = {"func": all_member_meta, "file": {}, "axes": {}}
         total_members = len(all_member_fids)
         msg = f"Pre-fetching metadata for {total_members} functions..."
         logging.info(f"[*] {msg}")
@@ -950,7 +951,11 @@ class ClusterService:
                 "sample_functions": samples,
                 "created_at": int(time.time() * 1000),
             }
-            meta.update(self._function_cluster_stats(members, float(cohesion_score)))
+            meta.update(
+                self._function_cluster_stats(
+                    members, float(cohesion_score), stats_cache
+                )
+            )
 
             # Sanitize metadata to ensure no NaN/inf values (invalid JSON)
             for k, v in meta.items():
@@ -1678,40 +1683,42 @@ class ClusterService:
 
         return True
 
-    def _function_cluster_stats(self, members, cohesion):
+    def _function_cluster_stats(self, members, cohesion, cache=None):
         """Distributions and inferred tags for one function cluster's meta.
 
         Reads at most `clustering.stats_sample_cap` evenly spaced members, so a
         root cluster holding a whole collection costs a bounded batch of GETs.
+
+        `cache` ({"func": {fid: meta}, "file": {}, "axes": {}}) is shared by the
+        clusters of one persist: nested clusters repeat the same members, so
+        without it every meta is fetched and parsed once per ancestor.
         """
         from bsimvis.app.services.config_service import config_service
 
         cap = config_service.get("clustering.stats_sample_cap", 2000)
         step = max(1, -(-len(members) // cap))
         sample = list(members)[::step]
-        pipe = self.r.pipeline(transaction=False)
-        for fid in sample:
-            pipe.get(f"{fid}:meta")
-        func_metas = []
-        file_keys = {}
-        for fid, raw in zip(sample, pipe.execute()):
-            try:
-                func_metas.append(json.loads(raw) if raw else {})
-            except Exception:
-                func_metas.append({})
-            parts = fid.split(":")
-            if len(parts) >= 3:
-                file_keys[f"{parts[0]}:file:{parts[2]}:meta"] = None
-        keys = list(file_keys)
-        pipe = self.r.pipeline(transaction=False)
-        for k in keys:
-            pipe.get(k)
-        file_metas = []
-        for raw in pipe.execute():
-            try:
-                file_metas.append(json.loads(raw) if raw else {})
-            except Exception:
-                file_metas.append({})
+        cache = {"func": {}, "file": {}, "axes": {}} if cache is None else cache
+
+        def metas(kind, ids, key):
+            known = cache[kind]
+            missing = [i for i in ids if i not in known]
+            pipe = self.r.pipeline(transaction=False)
+            for i in missing:
+                pipe.get(key(i))
+            for i, raw in zip(missing, pipe.execute() if missing else ()):
+                try:
+                    known[i] = json.loads(raw) if raw else {}
+                except Exception:
+                    known[i] = {}
+            return [known[i] for i in ids]
+
+        func_metas = metas("func", sample, lambda fid: f"{fid}:meta")
+        parts = (fid.split(":") for fid in sample)
+        file_keys = dict.fromkeys(
+            f"{p[0]}:file:{p[2]}:meta" for p in parts if len(p) >= 3
+        )
+        file_metas = metas("file", list(file_keys), lambda key: key)
         stats = function_cluster_stats(
             func_metas,
             file_metas,
@@ -1719,6 +1726,7 @@ class ClusterService:
             config_service.get("clustering.inferred_min_cohesion", 0.5),
             config_service.get("clustering.inferred_min_coverage", 0.5),
             config_service.get("clustering.inferred_min_members", 3),
+            axes_cache=cache["axes"],
         )
         stats["stats_sampled"] = len(sample) < len(members)
         return stats
@@ -1913,6 +1921,7 @@ class ClusterService:
 
         meta_fids_needed = sorted({fid for c in write_nodes for fid in node_members[c]})
         all_member_meta = {}
+        stats_cache = {"func": all_member_meta, "file": {}, "axes": {}}
         for i in range(0, len(meta_fids_needed), 1000):
             chunk = meta_fids_needed[i : i + 1000]
             m_pipe = r.pipeline(transaction=False)
@@ -1993,7 +2002,11 @@ class ClusterService:
                 "sample_functions": samples,
                 "created_at": int(time.time() * 1000),
             }
-            meta.update(self._function_cluster_stats(members, float(cohesion_score)))
+            meta.update(
+                self._function_cluster_stats(
+                    members, float(cohesion_score), stats_cache
+                )
+            )
             for k, v in meta.items():
                 if isinstance(v, float) and not np.isfinite(v):
                     meta[k] = 0.0
@@ -2133,6 +2146,7 @@ class ClusterService:
         # meaning here; cohesion_score doubles for both fields.
         all_member_fids = list(id_to_idx.keys())
         all_member_meta = {}
+        stats_cache = {"func": all_member_meta, "file": {}, "axes": {}}
         for i in range(0, len(all_member_fids), 1000):
             chunk = all_member_fids[i : i + 1000]
             m_pipe = self.r.pipeline(transaction=False)
@@ -2224,7 +2238,11 @@ class ClusterService:
                 "sample_functions": samples,
                 "created_at": int(time.time() * 1000),
             }
-            meta.update(self._function_cluster_stats(members, float(cohesion_score)))
+            meta.update(
+                self._function_cluster_stats(
+                    members, float(cohesion_score), stats_cache
+                )
+            )
             for k, v in meta.items():
                 if isinstance(v, float) and not np.isfinite(v):
                     meta[k] = 0.0
@@ -2371,6 +2389,7 @@ class ClusterService:
 
             meta_fids = sorted({f for ms in all_members_raw.values() for f in ms})
             all_member_meta = {}
+            stats_cache = {"func": all_member_meta, "file": {}, "axes": {}}
             for i in range(0, len(meta_fids), 1000):
                 chunk = meta_fids[i : i + 1000]
                 m_pipe = r.pipeline(transaction=False)
@@ -2484,7 +2503,9 @@ class ClusterService:
                     "created_at": int(time.time() * 1000),
                 }
                 meta.update(
-                    self._function_cluster_stats(members, float(cohesion_score))
+                    self._function_cluster_stats(
+                        members, float(cohesion_score), stats_cache
+                    )
                 )
                 for k, v in meta.items():
                     if isinstance(v, float) and not np.isfinite(v):

@@ -1,10 +1,11 @@
 import redis
+import numpy as np
 import json
 import math
 import time
 import logging
 import hashlib
-from bsimvis.app.services import bsim_profiles, bsim_weights
+from bsimvis.app.services import bsim_profiles, bsim_weights, sparse_sim
 from bsimvis.similarity import registry
 from bsimvis.app.services.collection_config import assert_signature_settings_match
 from bsimvis.app.services.index_service import save_similarity
@@ -264,7 +265,22 @@ class SimilarityService:
         total_sims = 0
         last_t, last_done, last_sims = start_time, 0, 0
 
-        for i in range(0, total, chunk_size):
+        sparse_build = self.uses_sparse(algo, min_score, total)
+        if sparse_build:
+            self._build_sparse(
+                collection,
+                function_ids,
+                algo,
+                top_k,
+                min_score,
+                min_features,
+                index_depth=index_depth,
+                skip_write=skip_write,
+                job_service=job_service,
+                job_id=job_id,
+            )
+
+        for i in range(0, 0 if sparse_build else total, chunk_size):
             chunk = function_ids[i : i + chunk_size]
 
             # 1. Update Progress & Metrics
@@ -361,6 +377,132 @@ class SimilarityService:
             )
 
         return True
+
+    @staticmethod
+    def uses_sparse(algo, min_score, targets):
+        """Whether a build of `targets` functions scores them in memory.
+
+        Loading every vector costs more than a few posting list walks, so small
+        builds keep the per-target path. `similarity.sparse_min_functions` 0
+        turns the in-memory path off.
+        """
+        from bsimvis.app.services.config_service import config_service
+
+        floor = int(config_service.get("similarity.sparse_min_functions", 500) or 0)
+        return bool(floor) and targets >= floor and sparse_sim.applies(algo, min_score)
+
+    def _build_sparse(
+        self,
+        collection,
+        function_ids,
+        algo,
+        top_k,
+        min_score,
+        min_features,
+        index_depth="none",
+        skip_write=False,
+        job_service=None,
+        job_id=None,
+    ):
+        """build_batch's body for a large weighted_cosine build (sparse_sim).
+
+        Same edges as _process_chunk: small functions match by FunctionID hash,
+        the others take their top_k best candidates. Functions are marked built
+        after their edges are written, so a job that dies loses no edge.
+        """
+        r = self.r
+        built_set_key = f"{collection}:built:functions:{algo}"
+        start = time.time()
+
+        def progress(pct, msg):
+            if job_service and job_id:
+                job_service.update_progress(job_id, pct, msg)
+
+        def text(value):
+            return value.decode() if isinstance(value, bytes) else value
+
+        progress(1, "Loading feature vectors")
+        counts = {
+            text(fid): total
+            for fid, total in r.zscan_iter(
+                f"{collection}:idx:func:bsim_features_count", count=5000
+            )
+        }
+        wanted = {text(fid) for fid in function_ids}
+        indexed = {text(f) for f in r.smembers(f"{collection}:indexed:functions")}
+        fids = sorted(
+            fid
+            for fid in indexed | wanted
+            if counts.get(fid, max(min_features, 1) if fid in wanted else 0)
+            >= max(min_features, 1)
+        )
+        index = sparse_sim.SparseIndex(
+            fids,
+            sparse_sim.fetch_vectors(r, fids),
+            sparse_sim.weights_for(algo),
+            min_score,
+        )
+        targets = np.fromiter((f in wanted for f in fids), bool, len(fids))
+        targets &= index.unique >= max(min_features, 1)
+        big = {fids[i] for i in np.flatnonzero(targets).tolist()}
+        small = sorted(wanted - big)
+        logging.info(
+            f"[*] {collection}: {len(fids)} vectors ({index.n} distinct) in "
+            f"{time.time() - start:.1f}s, {len(big)} targets, {len(small)} small"
+        )
+
+        if not skip_write:
+            for i in range(0, len(small), 2000):
+                part = small[i : i + 2000]
+                self._hash_match_small(collection, algo, part, index_depth)
+                self._func_meta_cache.clear()
+                r.sadd(built_set_key, *part)
+
+        batch, edges, done, written = [], 0, 0, 0
+
+        def flush():
+            nonlocal batch, edges, written
+            if not batch:
+                return
+            if not skip_write:
+                self._persist_and_index_batch(
+                    collection,
+                    algo,
+                    [x for x in batch if x[4]],
+                    min_features=min_features,
+                    index_depth=index_depth,
+                )
+                r.sadd(built_set_key, *[x[0] for x in batch])
+                self._func_meta_cache.clear()
+                self._file_meta_cache.clear()
+            written += edges
+            batch, edges = [], 0
+            speed = done / max(time.time() - start, 0.001)
+            progress(
+                min(99, 5 + done * 94 // max(1, len(big))),
+                f"Building similarities: {done}/{len(big)} "
+                f"({speed:.1f} fn/s, {written} sims)",
+            )
+
+        def total_of(i):
+            return float(counts.get(fids[i], index.unique[i]))
+
+        for f, picks in sparse_sim.discover(index, targets, top_k):
+            _, _, md5, addr = fids[f].split(":", 3)
+            candidates = [
+                {"id": fids[c], "score": score, "c_total": total_of(c)}
+                for c, score in picks
+            ]
+            batch.append((fids[f], md5, addr, total_of(f), candidates))
+            edges += len(candidates)
+            done += 1
+            if edges >= 20000 or len(batch) >= 5000:
+                flush()
+        flush()
+        logging.info(
+            f"[*] {collection}: {written} similarities in {time.time() - start:.1f}s"
+        )
+        return written
 
     def _unbuilt(self, built_set_key, function_ids):
         """function_ids minus the ones already marked built, order preserved.
@@ -1352,6 +1494,46 @@ class SimilarityService:
             index_depth=index_depth,
         )
 
+    def _persist_lite(self, collection, algo, discovery_results, min_features):
+        """A lite collection's edges: the score and the two file reverse indexes.
+
+        One ZADD and one SADD per file for thousands of edges, not three
+        commands per edge.
+        """
+        prefix = f"{collection}:func:"
+        score_key = f"{collection}:sim:score:{algo}"
+        pipe = self.r.pipeline(transaction=False)
+        scores, by_file, written = {}, {}, 0
+
+        def flush():
+            if scores:
+                pipe.zadd(score_key, scores)
+                for md5, sids in by_file.items():
+                    pipe.sadd(f"{collection}:sim:involves:file:{md5}", *sids)
+                pipe.execute()
+                scores.clear()
+                by_file.clear()
+
+        for fid, _, _, total, candidates in discovery_results:
+            if total < min_features:
+                continue
+            for item in candidates:
+                if item["c_total"] < min_features:
+                    continue
+                a, b = max(fid, item["id"]), min(fid, item["id"])
+                sid = (
+                    f"{collection}:sim:{algo}:"
+                    f"{a.removeprefix(prefix)}::{b.removeprefix(prefix)}"
+                )
+                scores[sid] = round(item["score"], 4)
+                for x in (a, b):
+                    by_file.setdefault(x.split(":", 3)[2], set()).add(sid)
+                written += 1
+                if len(scores) >= 5000:
+                    flush()
+        flush()
+        return written
+
     def _persist_and_index_batch(
         self,
         collection,
@@ -1401,7 +1583,7 @@ class SimilarityService:
             and not function_search_enabled(collection, lock=True)
         )
         if lite:
-            index_depth = "none"
+            return self._persist_lite(collection, algo, discovery_results, min_features)
 
         if index_depth != "none":
             propagated = get_propagated_fields("sim")
@@ -1574,16 +1756,6 @@ class SimilarityService:
                     sim_doc["coll_2"] = coll_b
 
                 persist_pipe.zadd(score_key, {sid: score_rounded})
-                if lite:
-                    persist_pipe.sadd(f"{involves_file_prefix}{md5_a}", sid)
-                    persist_pipe.sadd(f"{involves_file_prefix}{md5_b}", sid)
-                    sim_count += 1
-                    total_written += 1
-                    if sim_count >= batch_size:
-                        persist_pipe.execute()
-                        persist_pipe = r.pipeline(transaction=False)
-                        sim_count = 0
-                    continue
                 persist_pipe.set(sid, json.dumps(sim_doc))
                 axis = pair_axis(
                     self._func_meta_cache.get(id_a), self._func_meta_cache.get(id_b)
@@ -1646,7 +1818,7 @@ class SimilarityService:
         if sim_count > 0:
             persist_pipe.execute()
 
-        if total_written and not pool_id and not lite:
+        if total_written and not pool_id:
             axis_total = sum(
                 r.zcard(f"{collection}:sim:score_axis:{axis}:{algo}")
                 for axis in ("code", "library")

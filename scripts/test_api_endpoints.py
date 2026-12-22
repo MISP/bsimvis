@@ -3579,6 +3579,17 @@ def run_all_tests():
         isinstance(empty, dict) and empty.get("groups") == [],
         str(empty),
     )
+    with requests.get(
+        f"{BASE_URL}/api/search/unified/stream",
+        params={"q": COLLECTION, "collection": COLLECTION},
+        stream=True,
+        timeout=60,
+    ) as streamed:
+        check(
+            "unified search stream is not buffered",
+            "Content-Length" not in streamed.headers,
+            str(dict(streamed.headers)),
+        )
 
     # ── Collections ────────────────────────────────────────────────────────
     print(_color("\n  [Collections]", BOLD))

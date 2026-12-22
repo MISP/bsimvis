@@ -645,7 +645,9 @@ def _search_groups(q, limit, scope, kind=None):
     """Yields one result group at a time, cheapest entity types first.
 
     A generator rather than a list so the streaming endpoint can flush each
-    group the moment it is found; `unified_search` just drains it.
+    group the moment it is found; `unified_search` just drains it. Also yields
+    None before each per-collection search: the stream writes there, which is
+    how a client that went away stops the fan-out.
     """
     from bsimvis.app.routes.bin_cluster import list_bin_clusters
     from bsimvis.app.routes.cluster import list_clusters
@@ -700,6 +702,7 @@ def _search_groups(q, limit, scope, kind=None):
     tag_hits = []
     tag_q = (_group_q("tags", q) or "").lower()
     for name in scope if want("tags") else []:
+        yield None
         for t in tag_service.get_collection_tags(name):
             if tag_q in t.lower():
                 tag_hits.append({"tag": t, "collection": name})
@@ -731,6 +734,7 @@ def _search_groups(q, limit, scope, kind=None):
     def fan(kind, fn, key, mapper, q_param="q", **extra):
         items = []
         for name in scope:
+            yield None
             res = _call(
                 fn,
                 **{q_param: _group_q(kind, q)},
@@ -862,7 +866,7 @@ def _search_groups(q, limit, scope, kind=None):
     for k, fn, key, mapper, *q_param in fans:
         if not want(k):
             continue
-        g = fan(k, fn, key, mapper, *q_param)
+        g = yield from fan(k, fn, key, mapper, *q_param)
         if g:
             yield g
 
@@ -883,7 +887,9 @@ def unified_search():
         "scope": len(scope),
         "scope_total": scope_total,
         "truncated": truncated,
-        "groups": list(_search_groups(q, limit, scope, request.args.get("kind"))),
+        "groups": [
+            g for g in _search_groups(q, limit, scope, request.args.get("kind")) if g
+        ],
     }
 
 
@@ -909,7 +915,8 @@ def unified_search_stream():
         yield json.dumps(head) + "\n"
         if q:
             for g in _search_groups(q, limit, scope, request.args.get("kind")):
-                yield json.dumps({"type": "group", **g}) + "\n"
+                # blank line = heartbeat: writing to a closed socket ends this
+                yield json.dumps({"type": "group", **g}) + "\n" if g else "\n"
         yield json.dumps({"type": "done"}) + "\n"
 
     return Response(

@@ -202,8 +202,8 @@ window.CollectionDetailView = {
 
     _ovFamRow(f, max) {
         const uuid = f.cluster_uuid;
-        const name = f.cluster_name || `Cluster ${f.cid}`;
-        const card = renderClusterCards([{ cluster_id: f.cid, cluster_uuid: uuid, cluster_name: f.cluster_name, cohesion_score: f.cohesion_score || 0, member_count: f.matching || 0, axis: this._ovAxis() }], true);
+        const name = clusterLabel(f, `Cluster ${f.cid}`);
+        const card = renderClusterCards([{ cluster_id: f.cid, cluster_uuid: uuid, cluster_name: name, cohesion_score: f.cohesion_score || 0, member_count: f.matching || 0, axis: this._ovAxis() }], true);
         const w = max ? Math.max(3, (f.matching || 0) / max * 100) : 0;
         return `<div class="cdo-fam">
             <span>${card || ''}</span>
@@ -216,8 +216,8 @@ window.CollectionDetailView = {
     /** A family row with an activity figure on the right (Most active / Recently changed). */
     _ovActRow(f, right, tip) {
         const uuid = f.cluster_uuid;
-        const name = f.cluster_name || `Cluster ${f.cid}`;
-        const card = renderClusterCards([{ cluster_id: f.cid, cluster_uuid: uuid, cluster_name: f.cluster_name, cohesion_score: f.cohesion_score || 0, member_count: f.matching || 0, axis: this._ovAxis() }], true);
+        const name = clusterLabel(f, `Cluster ${f.cid}`);
+        const card = renderClusterCards([{ cluster_id: f.cid, cluster_uuid: uuid, cluster_name: name, cohesion_score: f.cohesion_score || 0, member_count: f.matching || 0, axis: this._ovAxis() }], true);
         return `<div class="cdo-act">
             <span>${card || ''}</span>
             <span class="cdo-nm"><a class="fb-link" onclick="openCluster(${escapeAttr(jsString(uuid))}, true, event, ${escapeAttr(jsString(this._ovAxis()))})" title="${escapeAttr(name)}">${escapeHtml(name)}</a>${clusterNameSource({ ...f, cluster_id: f.cid }, this._ovAxis())}</span>
@@ -228,9 +228,9 @@ window.CollectionDetailView = {
     /** A bookmarked cluster: its own axis (bookmarks span them all), notes on the right. */
     _ovMarkRow(b) {
         const uuid = b.cluster_uuid;
-        const name = b.cluster_name || (b.retired ? 'Retired cluster' : `Cluster ${b.cid}`);
+        const name = clusterLabel(b) || (b.retired ? 'Retired cluster' : `Cluster ${b.cid}`);
         const card = b.retired ? '<i class="fa-solid fa-clock-rotate-left dim" title="A rebuild retired this uuid: open it to see where its files went"></i>'
-            : renderClusterCards([{ cluster_id: b.cid, cluster_uuid: uuid, cluster_name: b.cluster_name, cohesion_score: b.cohesion_score || 0, member_count: b.matching || 0, axis: b.axis }], true);
+            : renderClusterCards([{ cluster_id: b.cid, cluster_uuid: uuid, cluster_name: name, cohesion_score: b.cohesion_score || 0, member_count: b.matching || 0, axis: b.axis }], true);
         const axis = b.axis !== this._ovAxis() ? `<span class="cov-arch" title="Score axis of this cluster">${escapeHtml(b.axis)}</span>` : '';
         const notes = b.note_count ? EntityRenderer.renderBinClusterNoteButton(b.cluster_key, b.note_owners || [], { raw_data: b }) : '';
         return `<div class="cdo-act">
@@ -266,12 +266,12 @@ window.CollectionDetailView = {
                 .sort((x, y) => y.value - x.value));
         // Map labels drop the repeated prefix: 'mirai#Unix.Trojan.Mirai-8041698-0' -> 'Mirai-8041698-0'.
         const brief = name => String(name).split('#').pop().split('.').pop() || String(name);
-        const short = (name, r) => { const t = brief(name); const k = Math.max(3, Math.floor(r / 3)); return t.length > k ? t.slice(0, k) + '…' : t; };
-        const tip = f => escapeHtml(`${f.cluster_name || `Cluster ${f.cid}`}${(clusterNameSourceInfo(f) || { text: '' }).text.replace(/^(?=.)/, '\n')}\n${Number(f.matching || 0).toLocaleString()} files · cohesion ${Number(f.cohesion_score || 0).toFixed(2)}${f.family === false ? '\nLoose group: the families inside are tighter' : ''}`);
+        const short = (name, r) => { const t = clusterNamesBy() === 'path' ? String(name) : brief(name); const k = Math.max(3, Math.floor(r / 3)); return t.length > k ? t.slice(0, k) + '…' : t; };
+        const tip = f => escapeHtml(`${clusterLabel(f, `Cluster ${f.cid}`)}${(clusterNameSourceInfo(f) || { text: '' }).text.replace(/^(?=.)/, '\n')}\n${Number(f.matching || 0).toLocaleString()} files · cohesion ${Number(f.cohesion_score || 0).toFixed(2)}${f.family === false ? '\nLoose group: the families inside are tighter' : ''}`);
         const open = f => `onclick="${escapeAttr(`event.stopPropagation(); openCluster(${jsString(f.cluster_uuid)}, true, event, ${jsString(this._ovAxis())})`)}"`;
         const out = root.descendants().filter(n => n.depth > 0).map(n => {
             const f = n.data, x = n.x.toFixed(1), y = n.y.toFixed(1), r = n.r.toFixed(1);
-            const name = f.cluster_name || `Cluster ${f.cid}`;
+            const name = clusterLabel(f, `Cluster ${f.cid}`);
             if (f.family === false) {
                 const lab = n.r > 40 ? `<text x="${x}" y="${(n.y - n.r + 12).toFixed(1)}" text-anchor="middle" class="cdo-map-g">${escapeHtml(short(name, n.r * 1.6))}</text>` : '';
                 return `<g class="cdo-map-grp" ${open(f)}><circle cx="${x}" cy="${y}" r="${r}"><title>${tip(f)}</title></circle>${lab}</g>`;
@@ -969,4 +969,12 @@ window.collectionMaintenance = async function(collection, operation) {
 // A renamed file cluster shows in several cards: load them again (the server dropped its copy).
 document.addEventListener('cluster-renamed', e => {
     if (e.detail.isBin) CollectionDetailView._ovReload();
+});
+
+// Name / Path setting: same data, other label.
+document.addEventListener('cluster-names-changed', () => {
+    const v = CollectionDetailView, host = document.getElementById('coll-overview');
+    if (!host || !v._ov) return;
+    host.innerHTML = v._renderOverview();
+    v._drawFamilyMap();
 });

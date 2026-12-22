@@ -3,6 +3,7 @@ import time
 import json
 import requests
 import subprocess
+# needs: uv run --with matplotlib
 import matplotlib.pyplot as plt
 import pandas as pd
 from pathlib import Path

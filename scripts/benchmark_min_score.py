@@ -5,6 +5,7 @@ import time
 import argparse
 import requests
 import logging
+# needs: uv run --with matplotlib
 import matplotlib
 
 matplotlib.use("Agg")

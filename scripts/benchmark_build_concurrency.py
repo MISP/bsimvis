@@ -11,10 +11,10 @@ runs, while sampling the pool sim-score ZSET over wall-time. Answers:
 Outputs a JSON timeline + a 4-panel PNG.
 
     # concurrent run uses your real tmux worker fleet (default --workers 0):
-    uv run scripts/benchmark_build_concurrency.py            # collection newMirainew
+    uv run --with matplotlib scripts/benchmark_build_concurrency.py            # collection newMirainew
     # or let the script spawn its own N processes instead of the fleet:
-    uv run scripts/benchmark_build_concurrency.py --workers 10
-    uv run scripts/benchmark_build_concurrency.py --regraph out.json --graph out.png
+    uv run --with matplotlib scripts/benchmark_build_concurrency.py --workers 10
+    uv run --with matplotlib scripts/benchmark_build_concurrency.py --regraph out.json --graph out.png
 """
 
 import sys

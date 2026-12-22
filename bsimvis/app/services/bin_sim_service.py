@@ -1,6 +1,7 @@
 import time
 import json
 import logging
+from bsimvis.app.services import sparse_sim
 from bsimvis.app.services.redis_client import get_redis
 from bsimvis.app.services import lineage_service
 from bsimvis.app.services.collection_config import compact_storage_enabled
@@ -1162,7 +1163,17 @@ class BinSimService:
         # first use and evicted LRU. Loading the whole chunk at once OOM-killed
         # 3 GB workers at 212k functions. Pairs are independent, so the hub order
         # below changes memory and read count, never a score.
-        func_cache = _FuncCache(r, binary_fids, bool(discovery))
+        # Discovery runs on one matrix over the chunk when sparse_sim knows the
+        # algorithm; the cache then holds no vectors and can keep every binary.
+        matcher = None
+        if discovery and discovery[1] >= 1.0 and sparse_sim.applies(algo, 1):
+            matcher = sparse_sim.FileMatcher(r, binary_fids, algo)
+        func_cache = _FuncCache(
+            r,
+            binary_fids,
+            bool(discovery) and matcher is None,
+            budget=200_000 if matcher else 40000,
+        )
         pairs = _hub_order(pairs)
 
         tag_meta_cache = load_tag_meta(r, collection)
@@ -1257,7 +1268,9 @@ class BinSimService:
                 discovery_min_score, discovery_max_df = discovery
                 _, matched_a, matched_b = greedy_match(edges)
                 edges.extend(
-                    discover_edges(
+                    matcher.match(m_a, m_b, matched_a, matched_b, discovery_min_score)
+                    if matcher
+                    else discover_edges(
                         vectors,
                         all_funcs_a_total - matched_a,
                         all_funcs_b_total - matched_b,

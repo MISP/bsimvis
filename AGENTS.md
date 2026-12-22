@@ -262,10 +262,13 @@ clamped to `similarity.discovery_min_score`) and `POST /api/similarity/discover/
 `discovered`). Partner filters reuse `/api/function/search` via its `ids=` param
 (`filter_ids_by_groups`) -- no second filter path.
 
-A `weighted_cosine` build of `similarity.sparse_min_functions` (500) functions or more scores in
+A cosine (weighted, unweighted, binary) build of `similarity.sparse_min_functions` (500) functions or more scores in
 memory (`services/sparse_sim.py`, `SimilarityService._build_sparse`): same edges as `_discover`,
 one row per distinct vector, one job (never sharded). Smaller builds, other algorithms and pools keep
-`_discover`. Self-check: `uv run python -I bsimvis/app/services/sparse_sim.py`.
+`_discover`. `build_bin_sim` matches file pairs on the same kind of matrix (`sparse_sim.FileMatcher`, one per
+chunk of pairs; equal scores go by function id), for these algorithms with `discovery_max_df = 1.0`; otherwise
+`discover_edges`. `build_container_sims` given `pair_scores` rewrites only the container pairs they touch.
+Self-check: `uv run python -I bsimvis/app/services/sparse_sim.py`.
 
 Binary similarity diff tables are paged, filtered and sorted **server-side**
 (`_page_diff` in `routes/bin_sim.py`). Don't reintroduce full-table client loads.

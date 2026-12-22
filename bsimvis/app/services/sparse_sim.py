@@ -1,4 +1,4 @@
-"""In-memory discovery for a large `weighted_cosine` build.
+"""In-memory discovery for a large build, for the cosine algorithms.
 
 `SimilarityService._discover` walks posting lists one target at a time. This
 loads every vector once and scores blocks of targets with sparse matrices. The
@@ -8,6 +8,8 @@ scores are the same (weighted_table.compare), the work is not:
 * a pair scoring >= T shares a feature in the part of both vectors that is left
   after dropping common features until the dropped part cannot reach T, so only
   that part is used to find candidates.
+
+`FileMatcher` uses the same rows for file pairs (bin_sim_service.build_bin_sim).
 
 Self-check: `uv run python -I bsimvis/app/services/sparse_sim.py`.
 """
@@ -25,13 +27,18 @@ VERIFY_VALUES = 5_000_000  # vector values compared at once
 FETCH = 1000
 
 
+COSINES = ("weighted_cosine", "unweighted_cosine", "binary_cosine")
+
+
 def applies(algo, min_score):
-    base, _ = bsim_profiles.parse_algo(algo)
-    return base == "weighted_cosine" and float(min_score) > 0
+    return bsim_profiles.parse_algo(algo)[0] in COSINES and float(min_score) > 0
 
 
 def weights_for(algo):
-    _, profile = bsim_profiles.parse_algo(algo)
+    """A weight table, or None (tf counts) / "binary" for the plain cosines."""
+    base, profile = bsim_profiles.parse_algo(algo)
+    if base != "weighted_cosine":
+        return "binary" if base == "binary_cosine" else None
     return bsim_weights.load(bsim_profiles.get_profile(profile).weights_path)
 
 
@@ -51,7 +58,9 @@ def fetch_vectors(r, fids):
 class SparseIndex:
     """`fids[i]` has vector group `group[i]` (-1: no features) and `unique[i]` features."""
 
-    def __init__(self, fids, vectors, table, min_score):
+    def __init__(self, fids, vectors, table, min_score=None):
+        """`table` is what `weights_for` returns. Without `min_score` only the
+        vector rows `X` are built, not what `neighbours` needs."""
         self.min_score = min_score
         self.group = np.full(len(fids), -1, np.int64)
         self.unique = np.zeros(len(fids), np.int64)
@@ -65,7 +74,7 @@ class SparseIndex:
             if gid is None:
                 gid = seen[key] = len(hashes)
                 hashes.append(h)
-                tfs.append(np.clip(tf.astype(np.int64), 1, bsim_weights.TF_SIZE))
+                tfs.append(tf)
             self.group[i] = gid
         self.n = len(hashes)
         self._order = np.argsort(self.group, kind="stable")
@@ -86,13 +95,21 @@ class SparseIndex:
         tf = np.concatenate(tfs)
         hashes.clear()
         tfs.clear()
-        idf = np.array([table.idfweight[table.lookup.get(int(x), 0)] for x in feats])
-        steps = np.diff(np.concatenate([[0.0], np.square(table.tfweight[:64])]))
-        if (steps < 0).any():
-            raise ValueError("tf weights must not decrease")
+        if table is None or table == "binary":
+            # plain cosine: one column per feature
+            value = np.ones(len(tf)) if table == "binary" else tf
+            tf = np.ones(len(tf), np.int64)
+            weight, steps = value**2, np.ones(1)
+        else:
+            tf = np.clip(tf.astype(np.int64), 1, bsim_weights.TF_SIZE)
+            idf = [table.idfweight[table.lookup.get(int(x), 0)] for x in feats]
+            weight = np.array(idf)[col] ** 2
+            steps = np.diff(np.concatenate([[0.0], np.square(table.tfweight[:64])]))
+            if (steps < 0).any():
+                raise ValueError("tf weights must not decrease")
         ends = np.cumsum(tf)
         layer = np.arange(ends[-1]) - np.repeat(ends - tf, tf)
-        weight = np.repeat(idf[col] ** 2, tf)
+        weight = np.repeat(weight, tf)
         weight *= steps[layer]
         # a feature takes as many columns as its largest multiplicity
         most = np.zeros(len(feats), np.int64)
@@ -113,6 +130,9 @@ class SparseIndex:
         X = sparse.csr_matrix((weight, dim, starts), shape=(n, len(freq)))
         del weight, dim
         X.sort_indices()
+        self.X = X
+        if self.min_score is None:
+            return
 
         # per row: values from each column to the end, dropped once below min_score
         floor = max(0.0, self.min_score - 1e-6) ** 2
@@ -132,7 +152,7 @@ class SparseIndex:
         multi = held[c] > 1
         r, c = r[multi], c[multi]
         P = sparse.csr_matrix((np.ones(len(r), np.int32), (r, c)), shape=X.shape)
-        self.X, self.P, self.PT = X, P, P.T.tocsr()
+        self.P, self.PT = P, P.T.tocsr()
         self._cost = np.bincount(r, held[c], n)
 
     def neighbours(self, gids):
@@ -191,6 +211,100 @@ def discover(index, targets, top_k):
                 picks = [x for x in ranked if x[0] != f][:top_k]
                 yield f, [x for x in picks if not returned(x[0], f)]
         complete[gid] = full
+
+
+class FileMatcher:
+    """Greedy function matching between files, from one shared set of rows.
+
+    `match` returns what `discover_edges(..., greedy=True)` returns: best score
+    first, ties by (fid_a, fid_b). Scores are rounded to 12 digits first, so
+    equal scores are real ties and not ordered by rounding noise.
+    """
+
+    BLOCK_ROWS = 1000
+
+    def __init__(self, r, binary_fids, algo):
+        self.files, fids = {}, []
+        for md5, members in binary_fids.items():
+            start = len(fids)
+            fids += sorted(members)
+            self.files[md5] = (start, len(fids))
+        self.fids = fids
+        self.index = SparseIndex(fids, fetch_vectors(r, fids), weights_for(algo))
+
+    def _rows(self, md5, used):
+        """Distinct vectors of a file's unused functions: `(X, [fids sorted])`."""
+        start, end = self.files[md5]
+        held = {}
+        for fid, gid in zip(self.fids[start:end], self.index.group[start:end].tolist()):
+            if gid >= 0 and fid not in used:
+                held.setdefault(gid, []).append(fid)
+        if not held:
+            return None, []
+        return self.index.X[list(held)], list(held.values())
+
+    def match(self, md5_a, md5_b, used_a, used_b, min_score):
+        A, left_a = self._rows(md5_a, used_a)
+        B, left_b = self._rows(md5_b, used_b)
+        if not left_a or not left_b:
+            return []
+        BT = B.T.tocsr()
+        found = []
+        for lo in range(0, A.shape[0], self.BLOCK_ROWS):
+            S = (A[lo : lo + self.BLOCK_ROWS] @ BT).tocoo()
+            score = np.round(S.data, 12)
+            ok = (score >= min_score) & (score > 0)
+            found.append((S.row[ok] + lo, S.col[ok], score[ok]))
+        x, y, score = (np.concatenate(p) for p in zip(*found))
+        order = np.argsort(-score, kind="stable")
+        return _assign(x[order], y[order], score[order], left_a, left_b)
+
+
+def _assign(xs, ys, scores, left_a, left_b):
+    """Greedy one-to-one assignment over groups of identical vectors.
+
+    `left_a[x]` / `left_b[y]` are the sorted functions a group still has. Groups
+    of one score are settled together: each function of A, in id order, takes the
+    lowest free function of B among its ties, as a function-level sort would.
+    """
+    out = []
+    free = min(sum(map(len, left_a)), sum(map(len, left_b)))
+    left_a = [m[::-1] for m in left_a]  # lowest id last, so taking it is a pop
+    left_b = [m[::-1] for m in left_b]
+
+    def settle(score, ties):
+        partners = {}
+        for x, y in ties:
+            partners.setdefault(x, []).append(y)
+        if len(partners) == 1 and len(ties) == 1:
+            ((x, y),) = ties
+            a, b = left_a[x], left_b[y]
+            while a and b:
+                out.append((a.pop(), b.pop(), score))
+            return
+        for fid, x in sorted((f, x) for x in partners for f in left_a[x]):
+            ys_free = [y for y in partners[x] if left_b[y]]
+            if ys_free:
+                y = min(ys_free, key=lambda y: left_b[y][-1])
+                left_a[x].remove(fid)
+                out.append((fid, left_b[y].pop(), score))
+
+    ties, current = [], None
+    for lo in range(0, len(scores), 1 << 18):
+        part = slice(lo, lo + (1 << 18))
+        for x, y, s in zip(xs[part].tolist(), ys[part].tolist(), scores[part].tolist()):
+            if s != current:
+                if ties:
+                    settle(current, ties)
+                    ties = []
+                    if len(out) == free:
+                        return out
+                current = s
+            if left_a[x] and left_b[y]:
+                ties.append((x, y))
+    if ties:
+        settle(current, ties)
+    return out
 
 
 def demo():
@@ -255,6 +369,37 @@ def demo():
             )[:5]
             have = sorted(kept.get(f, {}).values(), reverse=True)[: len(best)]
             assert np.allclose(best, have), f
+    # file pairs, against the reference loop and greedy_match, for each cosine
+    from bsimvis.app.services import bin_sim_service
+    from bsimvis.app.services.bin_sim_tags import greedy_match
+
+    named = {
+        f"f{i:03d}": {f"{h:x}": float(t) for h, t in v.items()}
+        for i, v in enumerate(vecs)
+    }
+    files = {"a": set(list(named)[::2]), "b": set(list(named)[1::2])}
+
+    class Rows:
+        def pipeline(self, transaction=False):
+            self.out = []
+            return self
+
+        def zrange(self, key, *_, **__):
+            v = named[key.removesuffix(":vec:tf")]
+            self.out.append(sorted(v.items(), key=lambda x: (x[1], x[0])))
+
+        def execute(self):
+            return self.out
+
+    for algo in COSINES:
+        matcher = FileMatcher(Rows(), files, algo)
+        for floor, used in ((0.2, set()), (0.6, set(list(named)[:40]))):
+            edges = bin_sim_service._discover_edges_py(
+                named, files["a"] - used, files["b"] - used, algo, 0.01
+            )
+            edges = [(a, b, round(s, 12)) for a, b, s in edges]
+            want = greedy_match([e for e in edges if e[2] >= floor])[0]
+            assert matcher.match("a", "b", used, used, floor) == want, (algo, floor)
     empty = SparseIndex([0], [arrays({})], table, 0.9)
     assert list(discover(empty, np.ones(1, bool), 5)) == []
     print("sparse_sim demo OK")

@@ -263,7 +263,8 @@ def build_container_sims(
     `pair_scores` is the `{(md5_a, md5_b): score}` map `build_bin_sim` already
     holds in memory when its sweep ends; anything not in it is read back from
     the scoreboard, so a full sweep and a two-file incremental build take the
-    same path.
+    same path. With `pair_scores`, only container pairs holding at least one of
+    those child pairs are rewritten: nothing else about a container pair changed.
     """
     r = r or get_redis()
     pair_scores = pair_scores or {}
@@ -373,7 +374,7 @@ def build_container_sims(
 def _collect_edges(collection, algo, owners, desc_of, pair_scores, r):
     """Every child pair that says something about two containers, grouped by pair."""
     edges_by_pair = defaultdict(list)
-    unknown = set()
+    touched = set()
 
     leaves = list(owners)
     pipe = r.pipeline(transaction=False)
@@ -411,9 +412,17 @@ def _collect_edges(collection, algo, owners, desc_of, pair_scores, r):
                     p, q = _canonical(near, far)
                     leaf_p, leaf_q = (leaf, other) if p == near else (other, leaf)
                     edges_by_pair[(p, q)].append((leaf_p, leaf_q, sid))
-                    if parsed not in pair_scores:
-                        unknown.add(sid)
+                    if parsed in pair_scores:
+                        touched.add((p, q))
 
+    if pair_scores:
+        edges_by_pair = {k: v for k, v in edges_by_pair.items() if k in touched}
+    unknown = {
+        sid
+        for edges in edges_by_pair.values()
+        for _, _, sid in edges
+        if _parse_sid(sid, collection, algo) not in pair_scores
+    }
     return edges_by_pair, unknown
 
 

@@ -9,6 +9,7 @@ window.UI_SETTINGS = [
     { id: 'useFloatingWindows', label: 'Floating windows', type: 'switch', tip: 'Open previews in movable windows' },
     { id: 'includeHeaders', label: 'Copy with headers', type: 'switch', tip: 'Table copies include the column names' },
     { id: 'pagingMode', label: 'Long lists', type: 'seg', options: [['page', 'Pages'], ['scroll', 'Scroll']] },
+    { id: 'clusterNames', label: 'Cluster names', type: 'seg', options: [['name', 'Name'], ['path', 'Path']], tip: 'File clusters by stored name or by the archive folders of their files' },
 ];
 
 window.SettingsMenu = {

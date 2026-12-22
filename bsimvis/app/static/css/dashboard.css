@@ -4074,6 +4074,8 @@ html.light-theme .nway-dnode circle { fill: hsl(var(--h, 195) 62% var(--ll, 44%)
 #cluster-members-table col.c-act { width: 44px; }
 #cluster-members-table td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #cluster-members-table td > * { max-width: 100%; }
+/* Room for the caret and star before it: a wider name box is cut to a bare ellipsis. */
+#cluster-members-table td.tt-label > .ui-file { max-width: calc(100% - 40px); }
 #cluster-centrality-th { cursor: pointer; user-select: none; }
 .cl-node-ico { color: var(--accent); font-size: 0.75rem; margin: 0 4px; }
 .cl-node-ico.dim { color: var(--dim); }

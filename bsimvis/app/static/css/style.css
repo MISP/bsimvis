@@ -2620,6 +2620,24 @@ html.light-theme .fb-field input, html.light-theme .fb-field select { color-sche
 .fb-grid tbody tr.fb-tr-note > td { padding:8px 4px 0; }
 .fb-grid tbody tr.fb-li { cursor:pointer; }
 .fb-grid tbody tr.fb-li.selected { background:color-mix(in srgb, var(--accent) 13%, var(--fb-surface)); box-shadow:inset 3px 0 0 var(--accent); }
+/* Folder rows of the Files browser: name, count, cluster bar, main cluster, shared folders. */
+.fd-row { display:grid; grid-template-columns:minmax(120px, 1.1fr) 64px minmax(120px, 2fr) minmax(110px, 1.2fr) minmax(90px, 1fr); gap:4px 14px; align-items:center; font-size:.8rem; }
+.fb-tr-grouphead > div:has(> .fd-row), .fb-card-title:has(> .fd-row) { flex:1 1 0; min-width:0; }
+.fd-row > * { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.fd-name { display:flex; align-items:center; gap:6px; }
+.fd-name > i { color:var(--dim); flex:none; }
+.fd-name > button { background:none; border:0; padding:0; font:inherit; font-weight:600; color:var(--text); cursor:pointer; overflow:hidden; text-overflow:ellipsis; }
+.fd-n, .fd-shared { color:var(--subtle); }
+.fd-bar { display:flex; gap:2px; height:18px; }
+.fd-bar > * { min-width:3px; padding:0; border:0; border-radius:3px; overflow:hidden; font:600 .7rem/18px inherit; text-align:center; color:#121212; }
+.fd-bar > button { cursor:pointer; }
+.fd-bar > button:focus-visible { outline:2px solid var(--text); outline-offset:-2px; }
+.fd-bar > span { background:var(--border); color:var(--meta-text-muted); }
+.fd-main { display:flex; align-items:center; gap:6px; }
+.fd-main > i { flex:none; width:9px; height:9px; border-radius:2px; }
+.fd-main > a { overflow:hidden; text-overflow:ellipsis; }
+.fb-card-grid .fd-row, .fb-list-wrap .fd-row { grid-template-columns:minmax(0, 1fr) auto; }
+.fb-card-grid .fd-bar, .fb-list-wrap .fd-bar { grid-column:1 / -1; }
 .fb-tr-grouphead { display:flex; align-items:flex-start; gap:8px; padding-left:calc(var(--indent, 0) * 18px); }
 .fb-td-file { display:flex; align-items:center; gap:8px; min-width:0; padding-left:calc(var(--indent, 0) * 18px); }
 .fb-li-text { min-width:0; display:flex; flex-direction:column; gap:2px; }

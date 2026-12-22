@@ -279,6 +279,7 @@ def is_noise_cluster(meta):
 FAMILY_MIN_COH = 0.2  # a looser cluster is always an umbrella, whatever its size
 _FAM_KEYS = ("cid", "cluster_uuid", "cluster_name", "cohesion_score", "matching")
 _FAM_KEYS += ("is_custom_name", "name_source", "name_basis", "name_ref", "auto_name")
+_FAM_KEYS += ("path_name",)
 
 
 def pick_families(roots, metas, min_coh=FAMILY_MIN_COH):

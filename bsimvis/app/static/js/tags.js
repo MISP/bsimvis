@@ -563,11 +563,20 @@ window.openCluster = (uuid, isBinary = false, event = null, axis = null, inColle
     targetWindow.location.href = href;
 };
 
+// How file clusters are named on screen: 'name' (the stored name) or 'path' (the archive
+// folders of the members). One setting for every view; an analyst's name always stays.
+window.clusterNamesBy = () => (window.UIParams && UIParams.clusterNames === 'path' ? 'path' : 'name');
+window.clusterByPath = c => clusterNamesBy() === 'path' && !!c && !!c.path_name && !c.is_custom_name;
+window.clusterLabel = (c, fallback = '') => (clusterByPath(c) ? c.path_name : (c && c.cluster_name) || fallback);
+window.clusterNamesSeg = () => `<span class="ui-seg sm" role="group" aria-label="Cluster names" data-cluster-names>${[['name', 'Name'], ['path', 'Path']].map(([v, l]) =>
+    `<button type="button" data-v="${v}" aria-pressed="${clusterNamesBy() === v}" title="${v === 'path' ? 'Name clusters by the archive folders of their files' : 'Stored cluster names'}" onclick="setUIParam('clusterNames', '${v}')">${l}</button>`).join('')}</span>`;
+
 // Where a file cluster's name came from: name_source / name_basis / name_ref on the cluster.
 // Legacy objects only carry is_custom_name; with neither field there is nothing to say (null).
-const CLUSTER_NAME_BASIS = { av: 'AV labels', tag: 'tags', yara: 'YARA rules', files: 'file names', arch: 'architecture', size: 'size', packer: 'packer', parent: 'parent cluster' };
+const CLUSTER_NAME_BASIS = { av: 'AV labels', tag: 'tags', yara: 'YARA rules', folder: 'archive folder', files: 'file names', arch: 'architecture', size: 'size', packer: 'packer', parent: 'parent cluster' };
 window.clusterNameSourceInfo = c => {
     if (!c) return null;
+    if (clusterByPath(c)) return { kind: 'auto', icon: 'fa-folder', text: `Archive folders of its files. Stored name: ${c.cluster_name || ''}` };
     const src = c.name_source || (c.is_custom_name === undefined ? null : (c.is_custom_name ? 'analyst' : 'auto'));
     if (src === 'analyst') return { kind: 'user', icon: 'fa-user-pen', text: 'Named by an analyst' };
     if (src === 'tag') return { kind: 'tag', icon: 'fa-tag', text: 'Name from a user tag' };
@@ -702,7 +711,7 @@ window.renderClusterCards = (clusters, isBinary = false, visibleAxes = null, opt
     const sorted = pool.sort((a, b) => (b.cohesion_score || 0) - (a.cohesion_score || 0));
 
     const renderCard = (c, isHidden = false) => {
-        const name = c.cluster_name || `Cluster ${c.cluster_id}`;
+        const name = clusterLabel(c, `Cluster ${c.cluster_id}`);
         const score = (c.cohesion_score || 0).toFixed(2);
         const uuid = c.cluster_uuid;
         const hue = Math.max(0, Math.min(120, (c.cohesion_score || 0) * 120));

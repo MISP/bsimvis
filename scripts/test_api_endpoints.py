@@ -3104,6 +3104,32 @@ def test_archive_paths():
     order = [name_of.get(f.get("file_md5")) for f in (res or {}).get("files", [])]
     expect("sort_by=path", [n for n in order if n], ["y", "x", "z", "deep"])
 
+    def folders(**params):
+        got = test_endpoint(
+            "GET",
+            "/api/file/search/by_folder",
+            params={"collection": coll, **params},
+            label=f"GET /api/file/search/by_folder {params}",
+        )
+        return got or {}
+
+    got = folders()
+    expect(
+        "by_folder: folders with their file counts, archives left out",
+        [(d["dir"], d["n"], d["folders"]) for d in got.get("items", [])],
+        [("a", 2, 1), ("c", 1, 0), ("d", 1, 0), ("in", 1, 0)],
+    )
+    expect("by_folder: total counts folders", got.get("total"), 4)
+    got = folders(under="a")
+    expect("by_folder: subfolders", [d["dir"] for d in got.get("items", [])], ["a/b c"])
+    expect(
+        "by_folder: a folder's own files",
+        [name_of.get(f["file_md5"]) for f in got.get("files", [])],
+        ["x"],
+    )
+    got = folders(dir="c")
+    expect("by_folder: takes the filters", [d["dir"] for d in got["items"]], ["c"])
+
     def func_files(**params):
         got = test_endpoint(
             "GET",

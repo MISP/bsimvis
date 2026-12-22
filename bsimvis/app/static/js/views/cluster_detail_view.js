@@ -287,7 +287,7 @@ window.ClusterDetailView = {
                     <aside class="ui-pane cl-rail">
                         <div class="cl-card cl-tree-card">
                             <div class="ui-pane-head"><span class="ui-section-head">Hierarchy</span>
-                                <span class="end"><button type="button" class="ui-button sm icon ghost" onclick="ClusterDetailView.collapseTreeAll()" title="Collapse back to this cluster"><i class="fa-solid fa-compress"></i></button>${UI.Pane.toggleBtn('cluster-members')}</span></div>
+                                <span class="end">${this.isBinary ? clusterNamesSeg() : ''}<button type="button" class="ui-button sm icon ghost" onclick="ClusterDetailView.collapseTreeAll()" title="Collapse back to this cluster"><i class="fa-solid fa-compress"></i></button>${UI.Pane.toggleBtn('cluster-members')}</span></div>
                             <div id="cluster-tree" class="bsim-tree"></div>
                         </div>
                         <div id="cluster-metarail" class="cl-card" hidden></div>
@@ -443,11 +443,11 @@ window.ClusterDetailView = {
             }
 
             let rowHtml = `
-                <div class="bsim-node ${isSelected ? 'selected' : ''}" title="${escapeAttr(c.cluster_name || `Cluster #${c.cluster_id}`)}" style="padding-left: ${12 + depth * 16}px;" onclick="ClusterDetailView.openNode('${c.cluster_uuid}', event)">
+                <div class="bsim-node ${isSelected ? 'selected' : ''}" title="${escapeAttr(clusterLabel(c, `Cluster #${c.cluster_id}`))}" style="padding-left: ${12 + depth * 16}px;" onclick="ClusterDetailView.openNode('${c.cluster_uuid}', event)">
                     ${icon}
                     <i class="fa-solid fa-bullseye cl-node-ico"></i>
-                    <span class="bsim-node-label" data-cluster-name="${escapeAttr(c.cluster_uuid || '')}" title="${escapeAttr(c.cluster_name || `Cluster #${c.cluster_id}`)}">
-                        ${escapeHtml(c.cluster_name || `Cluster #${c.cluster_id}`)}
+                    <span class="bsim-node-label" data-cluster-name="${escapeAttr(c.cluster_uuid || '')}" title="${escapeAttr(clusterLabel(c, `Cluster #${c.cluster_id}`))}">
+                        ${escapeHtml(clusterLabel(c, `Cluster #${c.cluster_id}`))}
                     </span>${this.isBinary ? clusterNameSource(c, this.axis) : ''}
                     ${(c.user_tags || []).includes('bookmark') ? '<i class="fa-solid fa-bookmark cl-mark-bookmark" title="Bookmarked"></i>' : ''}
                     ${c.note_count ? `<i class="fa-solid fa-comment cl-mark-note" title="${Number(c.note_count)} note(s)"></i>` : ''}
@@ -637,6 +637,15 @@ window.ClusterDetailView = {
     hookNotes() {
         if (this._notesHooked) return;
         this._notesHooked = true;
+        document.addEventListener('cluster-names-changed', () => {
+            const self = this.clusterMapByUuid[this.selectedClusterUuid];
+            const head = document.getElementById('cluster-header');
+            if (!self || !head || !this.isBinary) return;
+            head.innerHTML = this.renderHeader(self);
+            this.setBreadcrumb(self);
+            this.renderTree();
+            if (this.tab) this.switchTab(this.tab);
+        });
         window.addEventListener('bsimvis:cluster-note-changed', async (e) => {
             const c = Object.values(this.clusterMapByUuid).find(x => x.cluster_key === e.detail.key);
             if (!c) return;
@@ -670,7 +679,7 @@ window.ClusterDetailView = {
 
     setBreadcrumb(self) {
         if (typeof Breadcrumbs === 'undefined' || !Breadcrumbs.refresh) return;
-        Breadcrumbs.setClusterName(self.cluster_uuid, self.cluster_name || `#${self.cluster_id}`);
+        Breadcrumbs.setClusterName(self.cluster_uuid, clusterLabel(self, `#${self.cluster_id}`));
         Breadcrumbs.refresh();
     },
 
@@ -1039,7 +1048,7 @@ window.ClusterDetailView = {
 
     renderHeader(self) {
         const look = this.axisLook();
-        const name = self.cluster_name || UI.shortId(self.cluster_uuid) || `#${self.cluster_id}`;
+        const name = clusterLabel(self) || UI.shortId(self.cluster_uuid) || `#${self.cluster_id}`;
         const uuid = self.cluster_uuid || '';
         const coh = self.cohesion_score == null ? '' : `<span class="ui-chip ${self.cohesion_score >= 0.7 ? 'ok' : 'run'}" title="Cohesion">${Number(self.cohesion_score).toFixed(2)}</span>`;
         const n = Number(self.count || 0).toLocaleString();
@@ -1394,7 +1403,7 @@ window.ClusterDetailView = {
             rows.push({
                 id: uuid, depth, kind: 'group', open, icon: 'fa-bullseye', openable: true, openTitle: 'Open this cluster', count: c.count,
                 countTitle: 'Members in subtree',
-                label: `${escapeHtml(c.cluster_name || `Cluster #${c.cluster_id}`)}${this.isBinary ? clusterNameSource(c, this.axis) : ''}`,
+                label: `${escapeHtml(clusterLabel(c, `Cluster #${c.cluster_id}`))}${this.isBinary ? clusterNameSource(c, this.axis) : ''}`,
                 cells: [...pad(cols - 2), c.cohesion_score == null ? '' : Number(c.cohesion_score).toFixed(2)],
                 cellCls: this.isBinary ? ['', '', 'num'] : [],
             });

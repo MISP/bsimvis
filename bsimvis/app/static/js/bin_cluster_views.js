@@ -416,7 +416,7 @@ class BinClusterHierarchy {
             const nameType = params.get('cluster_name_type') || 'file';
 
             let nodes = (data.results || []).map(m => {
-                let displayName = m.cluster_name || `Cluster ${m.cluster_id}`;
+                let displayName = clusterLabel(m, `Cluster ${m.cluster_id}`);
                 if (nameType === 'yara' && !m.is_custom_name) {
                     const topYara = window.topTagLabel && window.topTagLabel(m.tag_distribution, 'yara');
                     if (topYara) displayName = topYara;
@@ -873,7 +873,7 @@ class BinClusterHierarchy {
     // The name plus where it came from, once the cluster meta is in (a yara display name gets no chip).
     _nameHtml(d) {
         const m = d.data.name_meta;
-        const chip = m && m.cluster_name === d.data.name ? clusterNameSource(m, this.params && this.params.axis) : '';
+        const chip = m && clusterLabel(m) === d.data.name ? clusterNameSource(m, this.params && this.params.axis) : '';
         return `<span>${escapeHtml(d.data.name)}</span>${chip}`;
     }
 
@@ -1427,7 +1427,7 @@ class BinClusterPacking {
             const nameType = params.get('cluster_name_type') || 'file';
 
             let nodes = (data.results || []).map(m => {
-                let displayName = m.cluster_name || `Cluster ${m.cluster_id}`;
+                let displayName = clusterLabel(m, `Cluster ${m.cluster_id}`);
                 if (nameType === 'yara' && !m.is_custom_name) {
                     const topYara = window.topTagLabel && window.topTagLabel(m.tag_distribution, 'yara');
                     if (topYara) displayName = topYara;

@@ -31,7 +31,7 @@ window.ClusterTreeExplorer = (() => {
         if (first && last && days.length) days.forEach(([d, k]) => { bins[Math.min(11, Math.floor((d - first) / Math.max(1, last - first) * 12))] += k; });
         const smp = (c.sample_members || [])[0] || {};
         return {
-            id: String(c.cluster_id), uuid: c.cluster_uuid, name: c.cluster_name || `Cluster ${c.cluster_uuid}`,
+            id: String(c.cluster_id), uuid: c.cluster_uuid, name: clusterLabel(c, `Cluster ${c.cluster_uuid}`),
             src: c.name_source || (c.is_custom_name ? 'analyst' : ''), n: c.count || 0, coh: c.cohesion_score || 0,
             bm: (c.user_tags || []).includes('bookmark'), note: c.note_count || 0, total: c.child_total || 0, par: c.parent != null ? String(c.parent) : null,
             tags: [...tagDist(c.tag_distribution), ...tagDist(c.file_tag_distribution)].sort((a, b) => b[1] - a[1]),

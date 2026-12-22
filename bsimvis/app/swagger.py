@@ -1254,6 +1254,30 @@ class FileSearchByCluster(Resource):
         return search_files_by_cluster()
 
 
+@ns_file.route("/search/by_folder")
+class FileSearchByFolder(Resource):
+    @ns_file.doc(
+        description="File search paged by archive folder: each folder with its file count, "
+        "the clusters its files are in and the folders it shares clusters with. Takes every "
+        "/file/search filter.",
+        params={
+            "collection": "Collection name (required)",
+            "axis": "Similarity axis of the clusters: overall, code, library, content",
+            "limit": "Folders per page (default 50); files per page with under / loose",
+            "offset": "Folders (or files) to skip",
+            "folder_sort": "size (default), name or shared (most folders sharing a cluster)",
+            "under": "Folder path: its subfolders and one page of its own files",
+            "own": "1 (with under): its own files only",
+            "loose": "1: page through the matching files that came out of no archive folder",
+        },
+    )
+    def get(self):
+        """Search for files, grouped by archive folder."""
+        from bsimvis.app.routes.search_file_folders import search_files_by_folder
+
+        return search_files_by_folder()
+
+
 @ns_file.route("/details/<string:file_md5>")
 class FileDetails(Resource):
     @ns_file.doc(description="Get full metadata for a file including its clusters")

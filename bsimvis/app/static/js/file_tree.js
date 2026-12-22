@@ -21,6 +21,10 @@
  *    group load the rest. Axis is group_axis (default code); group_nodes=container
  *    groups archives. A collection or pool without clusters falls back to archives.
  *
+ *  - folder (`group=folder`): the archive folders, from /api/file/search/by_folder, each
+ *    with a bar of the clusters its files are in. A folder starts closed and loads its
+ *    subfolders and files when it opens. Order is folder_sort (size, name, shared).
+ *
  * `fold_tag` (comma separated, `lib:*` prefix globs) folds files carrying
  * those tags into one line per archive or cluster.
  *
@@ -296,6 +300,7 @@ window.FileTree = {
 
     /** 'cluster' (default) or 'archive'; pools and cluster-less collections are archive. */
     mode(params) {
+        if (this.wantsFolders(params)) return 'folder';
         if (!this.wantsClusters(params)) return 'archive';
         return this._noClusters.has(this._noKey(params)) ? 'archive' : 'cluster';
     },
@@ -303,7 +308,12 @@ window.FileTree = {
     /** Cluster grouping was asked for (it may still fall back to archives). */
     wantsClusters(params) {
         const pool = window.getRoutingState ? getRoutingState().pool : null;
-        return params.get('group') !== 'archive' && !pool;
+        return !['archive', 'folder'].includes(params.get('group')) && !pool;
+    },
+
+    wantsFolders(params) {
+        const pool = window.getRoutingState ? getRoutingState().pool : null;
+        return params.get('group') === 'folder' && !pool;
     },
 
     // One fallback per axis and node type: a collection without code-axis or
@@ -328,6 +338,13 @@ window.FileTree = {
         return q;
     },
 
+    /** Query for /api/file/search/by_folder: the cluster one, always over files. */
+    folderQuery(params, extra = {}) {
+        const q = this.clusterQuery(params, extra);
+        q.delete('node_type');
+        return q;
+    },
+
     // --- toolbar ---------------------------------------------------------
 
     toolbarHtml(params) {
@@ -343,6 +360,7 @@ window.FileTree = {
     _toolbarInner(params) {
         const mode = this.mode(params);
         const want = this.wantsClusters(params);
+        const folders = mode === 'folder';
         const axis = params.get('group_axis') || 'code';
         const nodes = params.get('group_nodes') || 'file';
         const layout = this.layout();
@@ -359,11 +377,16 @@ window.FileTree = {
         const axisMeta = a => types[a === 'overall' ? 'score' : `score_${a}`] || {};
         const axisLabel = a => axisMeta(a).label || a;
         const parts = ['<div class="menu-label">Group</div>',
-            row(!want, set('group', 'archive'), 'fa-solid fa-box-archive', 'Archives', 'Nest every result under the archives and packed binaries it came out of'),
-            row(want, set('group', ''), 'fa-solid fa-circle-nodes', 'Clusters', 'Show the most relevant clusters first, with the sub-clusters and files inside')];
-        if (want) {
+            row(!want && !folders, set('group', 'archive'), 'fa-solid fa-box-archive', 'Archives', 'Nest every result under the archives and packed binaries it came out of'),
+            row(want, set('group', ''), 'fa-solid fa-circle-nodes', 'Clusters', 'Show the most relevant clusters first, with the sub-clusters and files inside'),
+            row(folders, set('group', 'folder'), 'fa-solid fa-folder', 'Folders', 'Show the archive folders and the clusters their files are in')];
+        if (want || folders) {
             parts.push('<div class="menu-label">Axis</div>', ...this.AXES.map(a => row(axis === a, set('group_axis', a),
                 axisMeta(a).icon || 'fa-solid fa-layer-group', axisLabel(a), `Group by ${axisLabel(a)} clusters`)));
+            parts.push('<div class="menu-label">Cluster names</div>', ...[['name', 'fa-solid fa-font', 'Name'], ['path', 'fa-solid fa-folder', 'Path']]
+                .map(([v, icon, l]) => row(clusterNamesBy() === v, `setUIParam('clusterNames', '${v}')`, icon, l)));
+        }
+        if (want) {
             parts.push('<div class="menu-label">Cluster</div>',
                 row(nodes === 'file', set('group_nodes', ''), 'fa-regular fa-file', 'Files', 'Group files by their file clusters'),
                 row(nodes === 'container', set('group_nodes', 'container'), 'fa-solid fa-box-archive', 'Archives', 'Group archives by their archive clusters'));
@@ -372,6 +395,10 @@ window.FileTree = {
             const csort = params.get('cluster_sort') || 'relevance';
             parts.push('<div class="menu-label">Order</div>', ...[['relevance', 'Relevance'], ['size', 'Size'], ['cohesion', 'Cohesion']]
                 .map(([v, l]) => row(v === csort, set('cluster_sort', v === 'relevance' ? '' : v), 'fa-solid fa-arrow-down-wide-short', l)));
+        } else if (folders) {
+            const fsort = params.get('folder_sort') || 'size';
+            parts.push('<div class="menu-label">Order</div>', ...[['size', 'Size'], ['name', 'Name'], ['shared', 'Most shared']]
+                .map(([v, l]) => row(v === fsort, set('folder_sort', v === 'size' ? '' : v), 'fa-solid fa-arrow-down-wide-short', l)));
         } else {
             const sortBy = params.get('sort_by') || 'file_name';
             const order = params.get('sort_order') || 'asc';
@@ -386,10 +413,10 @@ window.FileTree = {
 
         // A cluster pick with no such clusters shows archives; say so on the button.
         const fell = want && mode === 'archive';
-        const label = want ? `${axisLabel(axis)}${nodes === 'container' ? ' archive' : ''} clusters` : 'Archives';
+        const label = want ? `${axisLabel(axis)}${nodes === 'container' ? ' archive' : ''} clusters` : folders ? 'Folders' : 'Archives';
         const tip = fell ? `No ${label.toLowerCase()} here: showing archives. Pick another axis or build clusters.` : 'Grouping and order';
         const menu = `<details class="more-menu"><summary class="ui-button" title="${escapeAttr(tip)}">
-                <i class="fa-solid ${want ? 'fa-circle-nodes' : 'fa-box-archive'}"></i>${escapeHtml(label)}${fell ? ' <i class="fa-solid fa-triangle-exclamation"></i>' : ''}
+                <i class="fa-solid ${want ? 'fa-circle-nodes' : folders ? 'fa-folder' : 'fa-box-archive'}"></i>${escapeHtml(label)}${fell ? ' <i class="fa-solid fa-triangle-exclamation"></i>' : ''}
                 <i class="fa-solid fa-chevron-down"></i></summary>
             <div class="more-menu-list" onclick="if (event.target.closest('button')) this.closest('details').removeAttribute('open')">${parts.join('')}</div></details>`;
         return `${layouts}${menu}`;
@@ -437,6 +464,7 @@ window.FileTree = {
             this._truncated = false;
         }
         this._shut = new Set();
+        this._fo = null;
         this._items.push(...items);
         Object.assign(this._clusters, clustersMap || {});
         this._params = new URLSearchParams(params);
@@ -467,6 +495,115 @@ window.FileTree = {
         this._finish(this._clusterRows(), params);
     },
 
+    /** Folder mode: `data` is one /api/file/search/by_folder page. */
+    renderFolders(data, { append, params, collection }) {
+        if (!append || !this._fo) this._fo = { roots: [], sub: new Map(), busy: new Set(), cl: {}, hue: new Map() };
+        const fo = this._fo;
+        fo.roots.push(...(data.items || []));
+        fo.base = data.base || '';
+        fo.loose = data.loose_total || 0;
+        fo.own = data.own_total || 0;
+        this._params = new URLSearchParams(params);
+        this._collection = collection;
+        if (!append) this._clusters = {};
+        this._folderClusters(data);
+        this._finish(this._folderRows(), params);
+    },
+
+    /** Keep the clusters of an answer; each gets a hue once, biggest first. */
+    _folderClusters(data) {
+        const fo = this._fo, n = {};
+        Object.assign(fo.cl, data.clusters_map || {});
+        (data.items || []).forEach(d => d.clusters.forEach(c => { n[c.cid] = (n[c.cid] || 0) + c.n; }));
+        Object.keys(n).sort((a, b) => n[b] - n[a]).forEach(cid => {
+            if (!fo.hue.has(cid)) fo.hue.set(cid, Math.round(190 + fo.hue.size * 137.5) % 360);
+        });
+    },
+
+    /** One page of what a folder row holds: subfolders (first page) and files. */
+    async _loadFolder(id, query) {
+        const fo = this._fo;
+        if (fo.busy.has(id)) return;
+        fo.busy.add(id);
+        const sub = fo.sub.get(id) || { folders: [], files: [], total: 0 };
+        const q = this.folderQuery(this._params, { ...query, offset: sub.files.length, limit: this.MORE_FILES });
+        try {
+            const res = await fetch(`/api/file/search/by_folder?${q}`);
+            if (!res.ok) throw new Error(`API Error ${res.status}`);
+            const d = await res.json();
+            if (this._fo !== fo) return;  // a newer search took over
+            if (!fo.sub.has(id)) sub.folders = d.items || [];
+            sub.files.push(...(d.files || []));
+            sub.total = d.files_total || 0;
+            sub.error = false;
+            Object.assign(this._clusters, d.bin_cluster_map || {});
+            this._folderClusters(d);
+        } catch (e) {
+            console.error(e);
+            sub.error = true;
+        }
+        fo.sub.set(id, sub);
+        fo.busy.delete(id);
+        this.repaint();
+    },
+
+    /** Draw again from what is loaded (cluster names switched, a folder opened). */
+    repaint() {
+        if (this._fo && this.mode(this._params) === 'folder') this._rows = this._folderRows();
+        else if (this._cl && this.mode(this._params) === 'cluster') this._rows = this._clusterRows();
+        this._paintToolbar();
+        this._paint();
+    },
+
+    _folderRows() {
+        const fo = this._fo, rows = [];
+        this._nodes = new Map();
+        const draw = (id, folder, query, count, depth, anc) => {
+            rows.push({ t: 'group', id, depth, anc: anc.join(' '), folder, count });
+            if (!this._isOpen(id)) return;
+            const inner = [...anc, id], a = inner.join(' '), sub = fo.sub.get(id);
+            if (!sub) {
+                rows.push({ t: 'note', depth: depth + 1, anc: a, html: 'Loading…' });
+                this._loadFolder(id, query);
+                return;
+            }
+            sub.folders.forEach(d => draw(`d:${encodeURIComponent(d.key)}`, d, { under: d.key }, d.n, depth + 1, inner));
+            sub.files.forEach(f => {
+                this._nodes.set(f.file_md5, f);
+                rows.push({ t: 'file', n: f, depth: depth + 1, anc: a, prefix: '', base: f.file_name, parentName: '' });
+            });
+            if (sub.error) rows.push({ t: 'more', depth: depth + 1, anc: a, retry: true, folder: id, query, remaining: 0 });
+            else if (sub.total > sub.files.length) rows.push({ t: 'more', depth: depth + 1, anc: a, folder: id, query, remaining: sub.total - sub.files.length });
+        };
+        fo.roots.forEach(d => draw(`d:${encodeURIComponent(d.key)}`, d, { under: d.key }, d.n, 0, []));
+        if (fo.own) draw('do:', { label: `Files in ${fo.base.split('/').pop()}/` }, { under: fo.base, own: 1 }, fo.own, 0, []);
+        if (fo.loose) draw('dl:', { label: 'Not in a folder' }, { loose: 1 }, fo.loose, 0, []);
+        return rows;
+    },
+
+    _folderHead(r) {
+        const d = r.folder, files = `${r.count.toLocaleString()} file${r.count === 1 ? '' : 's'}`;
+        if (d.label) return `<div class="fb-group-title"><b>${escapeHtml(d.label)}</b></div><div class="fb-meta"><span>${files}</span></div>`;
+        const fo = this._fo, axis = this._params.get('group_axis') || 'code';
+        const ink = cid => `hsl(${fo.hue.get(cid)} 62% 64%)`;
+        const name = c => clusterLabel(fo.cl[c.cid], `Cluster ${c.cid}`);
+        const open = c => `event.stopPropagation(); openCluster(${escapeAttr(jsString((fo.cl[c.cid] || {}).cluster_uuid || ''))}, true, event, ${escapeAttr(jsString(axis))})`;
+        const last = p => p.split('/').pop();
+        const bar = d.clusters.map(c => `<button type="button" style="flex:${Number(c.n)} 1 0;background:${ink(c.cid)}" title="${escapeAttr(`${name(c)}: ${c.n} of ${d.n} files`)}" onclick="${open(c)}">${Number(c.n)}</button>`).join('')
+            + (d.unclustered ? `<span style="flex:${Number(d.unclustered)} 1 0" title="${escapeAttr(`No cluster: ${d.unclustered} of ${d.n} files`)}">${Number(d.unclustered)}</span>` : '');
+        const top = d.clusters[0];
+        const more = d.shared_total - 2;
+        const shared = d.shared.map(s => `${s.dir} (${s.clusters} cluster${s.clusters === 1 ? '' : 's'})`).join('\n') + (d.shared_total > d.shared.length ? `\n+${d.shared_total - d.shared.length} more` : '');
+        return `<div class="fd-row">
+            <div class="fd-name"><i class="fa-solid fa-folder"></i><button type="button" class="fb-link" title="${escapeAttr(d.dir)}" onclick="FileTree.toggle(event, ${escapeAttr(jsString(r.id))})">${escapeHtml(last(d.dir))}/</button>
+                <a class="ui-button sm icon ghost" href="${escapeAttr(FilePaths.url(this._collection, d.dir))}&amp;group=folder" title="Only this folder" onclick="event.stopPropagation(); Nav.openPath(this.getAttribute('href'), event)"><i class="fa-solid fa-filter"></i></a></div>
+            <span class="fd-n">${files}</span>
+            <div class="fd-bar">${bar}</div>
+            <div class="fd-main">${top ? `<i style="background:${ink(top.cid)}"></i><a class="fb-link" title="${escapeAttr(name(top))}" onclick="${open(top)}">${escapeHtml(name(top))}</a>` : '<span class="dim">No cluster</span>'}</div>
+            <div class="fd-shared"${d.shared_total ? ` title="${escapeAttr(`Folders with files in the same clusters:\n${shared}`)}"` : ''}>${d.shared_total ? `<i class="fa-solid fa-link"></i> ${escapeHtml(d.shared.slice(0, 2).map(s => last(s.dir)).join(', '))}${more > 0 ? ` +${more}` : ''}` : ''}</div>
+        </div>`;
+    },
+
     _finish(rows, params) {
         this._rows = rows;
         if (window.SearchPalette) SearchPalette.setChips(this._chipsHtml(params));
@@ -479,7 +616,7 @@ window.FileTree = {
     // Rows: { t: 'band' | 'file' | 'fold' | 'note' | 'group', depth, anc, ... }
 
     _LAYOUT_PARAMS: new Set(['collection', 'pool', 'limit', 'offset', 'sort_by', 'sort_order', 'view',
-        'group', 'group_axis', 'group_nodes', 'fold_tag', 'min_cohesion', 'bin_cluster_axes', 'algo', 'cluster_sort']),
+        'group', 'group_axis', 'group_nodes', 'fold_tag', 'min_cohesion', 'bin_cluster_axes', 'algo', 'cluster_sort', 'folder_sort']),
 
     _isFiltered(params) {
         for (const [k, v] of params.entries()) {
@@ -692,7 +829,7 @@ window.FileTree = {
             rows.push({ t: 'group', id, depth, anc: anc.join(' '), axis, uuid: c.cluster_uuid, count: c.matching, of: c.n,
                 cluster: { cluster_id: c.cluster_id, cluster_uuid: c.cluster_uuid, cluster_name: c.cluster_name,
                     cohesion_score: c.cohesion_score, member_count: c.n, axis,
-                    name_source: c.name_source, name_basis: c.name_basis, name_ref: c.name_ref, is_custom_name: c.is_custom_name } });
+                    path_name: c.path_name, name_source: c.name_source, name_basis: c.name_basis, name_ref: c.name_ref, is_custom_name: c.is_custom_name } });
             const inner = [...anc, id];
             // Tighter sub-clusters first, then what sits in this cluster alone.
             c.children.forEach(k => draw(k, depth + 1, inner));
@@ -815,11 +952,12 @@ window.FileTree = {
     },
 
     _groupHead(r) {
+        if (r.folder) return this._folderHead(r);
         const c = r.cluster;
         if (!c) return `<div class="fb-group-title"><b>No ${escapeHtml(r.axis)} cluster</b></div>
             <div class="fb-meta"><span>${r.count.toLocaleString()} file${r.count === 1 ? '' : 's'}</span></div>`;
         return `<div class="fb-group-title">${renderClusterCards([c], true)}
-                <a class="fb-link" onclick="event.stopPropagation(); openCluster(${escapeAttr(jsString(r.uuid))}, true, event, ${escapeAttr(jsString(r.axis))})">${escapeHtml(c.cluster_name || `Cluster ${c.cluster_id}`)}</a>${clusterNameSource(c, r.axis)}</div>
+                <a class="fb-link" onclick="event.stopPropagation(); openCluster(${escapeAttr(jsString(r.uuid))}, true, event, ${escapeAttr(jsString(r.axis))})">${escapeHtml(clusterLabel(c, `Cluster ${c.cluster_id}`))}</a>${clusterNameSource(c, r.axis)}</div>
             <div class="fb-meta"><span class="fb-meta-strong">${r.count === r.of ? `${r.of} files` : `${r.count} of ${r.of} match`}</span>
                 <i class="fb-dot"></i><span>cohesion ${(c.cohesion_score || 0).toFixed(2)}</span></div>`;
     },
@@ -869,12 +1007,13 @@ window.FileTree = {
     /** Folds and the bands in _shut start closed; everything else starts open. */
     _isOpen(id) {
         if (this._open.has(id)) return this._open.get(id);
-        return !id.startsWith('f:') && !this._shut.has(id);
+        return !/^(f|d[lo]?):/.test(id) && !this._shut.has(id);
     },
 
     toggle(event, id) {
         event.stopPropagation();
         this._open.set(id, !this._isOpen(id));
+        if (/^d[lo]?:/.test(id)) { this.repaint(); return; }  // its rows are only built once open
         this.applyVisibility();
     },
 
@@ -884,6 +1023,8 @@ window.FileTree = {
     },
 
     _moreLine(r, indent) {
+        if (r.folder) return `<div class="fb-fold" data-ft-anc="${escapeAttr(r.anc)}" style="--indent:${indent}" onclick="FileTree._loadFolder(${escapeAttr(jsString(r.folder))}, ${escapeAttr(JSON.stringify(r.query))})">
+            <span class="fb-chev"><i class="fa-solid fa-ellipsis"></i></span>${r.retry ? '<b>Loading failed. Retry</b>' : `<b>Show ${Math.min(r.remaining, this.MORE_FILES)} more</b> <span>of ${r.remaining.toLocaleString()} files</span>`}</div>`;
         return `<div class="fb-fold" data-ft-anc="${escapeAttr(r.anc)}" style="--indent:${indent}" onclick="FileTree.more(${escapeAttr(jsString(r.cid))})">
             <span class="fb-chev"><i class="fa-solid fa-ellipsis"></i></span><b>Show ${Math.min(r.remaining, this.MORE_FILES)} more</b> <span>of ${r.remaining.toLocaleString()} files</span></div>`;
     },
@@ -1021,7 +1162,7 @@ window.FileTree = {
             <dl class="fb-facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
             <h4>Clusters <span>${clusters.length}</span></h4>
             <div class="fb-detail-clusters">${clusters.length ? clusters.map(c => `<div class="fb-detail-cluster">${renderClusterCards([c], true)}
-                <a class="fb-link" onclick="openCluster(${escapeAttr(jsString(c.cluster_uuid))}, true, event, ${escapeAttr(jsString(c.axis || 'overall'))})">${escapeHtml(c.cluster_name || `Cluster ${c.cluster_id}`)}</a>${clusterNameSource(c, c.axis || 'overall')}
+                <a class="fb-link" onclick="openCluster(${escapeAttr(jsString(c.cluster_uuid))}, true, event, ${escapeAttr(jsString(c.axis || 'overall'))})">${escapeHtml(clusterLabel(c, `Cluster ${c.cluster_id}`))}</a>${clusterNameSource(c, c.axis || 'overall')}
                 <span class="fb-mono">${(c.cohesion_score || 0).toFixed(2)}</span></div>`).join('') : '<p class="fb-muted">No cluster at this cohesion.</p>'}</div>
             <h4>Tags</h4>
             <div class="fb-detail-tags">${n.exists === false ? '' : this._tagEditor(n, 60)}</div>`;

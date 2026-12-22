@@ -664,7 +664,7 @@ function clearFilters() {
 
     // Preserved context keys
     const preserved = viewKey === 'function-similarity' ? ['view']
-        : viewKey === 'files' ? ['algo', 'view', 'group', 'group_axis', 'group_nodes', 'fold_tag', 'sort_by', 'sort_order']
+        : viewKey === 'files' ? ['algo', 'view', 'group', 'group_axis', 'group_nodes', 'cluster_sort', 'folder_sort', 'fold_tag', 'sort_by', 'sort_order']
         : ['algo', 'view'];
     preserved.forEach(k => {
         if (params.has(k)) newParams.set(k, params.get(k));
@@ -1135,7 +1135,8 @@ async function refreshData(appendArg = false, force = false, skipHeader = false)
     // Standard pagination for all search routes
     // The files view groups by cluster by default: its page is root clusters.
     const clusterMode = viewKey === 'files' && !!window.FileTree && FileTree.mode(params) === 'cluster';
-    const countLimit = parseInt(params.get('limit')) || (clusterMode ? FileTree.CLUSTER_PAGE : (params.get('view') === 'graph' ? DEFAULT_GRAPH_LIMIT : DEFAULT_PAGE_LIMIT));
+    const folderMode = viewKey === 'files' && !!window.FileTree && FileTree.mode(params) === 'folder';
+    const countLimit = parseInt(params.get('limit')) || (clusterMode ? FileTree.CLUSTER_PAGE : folderMode ? FileTree.MORE_FILES : (params.get('view') === 'graph' ? DEFAULT_GRAPH_LIMIT : DEFAULT_PAGE_LIMIT));
     const paged = window.Paging.mode() === 'page';
     if (isSilent && currentOffset > 0 && !paged) {
         params.set('offset', 0);
@@ -1184,6 +1185,7 @@ async function refreshData(appendArg = false, force = false, skipHeader = false)
 
     let apiUrl = route.api + (params.toString() ? '?' + params.toString() : '');
     if (clusterMode) apiUrl = '/api/file/search/by_cluster?' + FileTree.clusterQuery(params);
+    if (folderMode) apiUrl = '/api/file/search/by_folder?' + FileTree.folderQuery(params);
     // Neighbours of one file, folded into the containers they came from. The
     // faceted pair search this view normally uses is index-backed and cannot
     // group, so grouping is served by the neighbour endpoint instead.
@@ -1247,6 +1249,7 @@ async function refreshData(appendArg = false, force = false, skipHeader = false)
             // far, so a page joins the archives already on screen.
             const stale = () => myGen !== _refreshGeneration;
             if (clusterMode) await FileTree.renderClusters(data, { append, params, collection, stale });
+            else if (folderMode) FileTree.renderFolders(data, { append, params, collection });
             else await FileTree.render(items, data.bin_cluster_map || {}, {
                 append, params, collection,
                 pool: window.getRoutingState ? window.getRoutingState().pool : null,
@@ -1312,7 +1315,7 @@ async function refreshData(appendArg = false, force = false, skipHeader = false)
 const FOOTER_META_SKIP = new Set([
     'collection', 'pool', 'pool_id', 'limit', 'offset', 'page',
     'view', 'group', 'sort', 'sort_by', 'order', 'dir', 'append',
-    'group_axis', 'group_nodes', 'fold_tag',
+    'group_axis', 'group_nodes', 'cluster_sort', 'folder_sort', 'fold_tag',
 ]);
 
 function listFilters(params) {
@@ -2119,12 +2122,12 @@ ${showExtraFileCols() ? `                        <th><input type="text" id="flt-
                 </tr>`;
                 thead.innerHTML = headHtml;
             } else if (path === 'bin-clusters') {
-                const nameType = p.get('cluster_name_type') || 'file';
+                const nameType = p.get('cluster_name_type') || clusterNamesBy();
                 const nodeType = p.get('node_type') || 'file';
                 if (dataTable) dataTable.style.tableLayout = 'fixed';
                 headHtml += `<tr class="filter-row">
                     <th><div style="display:flex; flex-direction:column; gap:2px;"><input type="text" id="flt-bin-cluster-uuid" placeholder="UUID..." value="${escapeAttr(p.get('cluster_uuid') || '')}" onchange="debouncedSearch(applyBinClusterSearch)" onkeydown="handleFilterKey(event, applyBinClusterSearch)" style="font-size:0.65rem; width: 100%; box-sizing: border-box;"><input type="text" id="flt-bin-cluster-id" placeholder="ID..." value="${escapeAttr(p.get('cluster_id') || '')}" onchange="debouncedSearch(applyBinClusterSearch)" onkeydown="handleFilterKey(event, applyBinClusterSearch)" style="font-size:0.6rem; width: 100%; box-sizing: border-box;"></div></th>
-                    <th><div style="display:flex; flex-direction:column; gap:2px;"><input type="text" id="flt-bin-cluster-name" placeholder="Name..." value="${escapeAttr(p.get('cluster_name') || '')}" onchange="debouncedSearch(applyBinClusterSearch)" onkeydown="handleFilterKey(event, applyBinClusterSearch)" style="font-size:0.65rem; width: 100%; box-sizing: border-box;"><select id="bin-cluster-name-type" style="background:var(--border); color:var(--accent); border:1px solid var(--accent); font-size:0.6rem; border-radius:4px; padding:2px; width:100%; box-sizing:border-box;" onchange="changeBinClusterNameType(this.value)"><option value="file" ${nameType === 'file' ? 'selected' : ''}>Most Common File Name</option><option value="yara" ${nameType === 'yara' ? 'selected' : ''}>Most Common Yara</option></select></div></th>
+                    <th><div style="display:flex; flex-direction:column; gap:2px;"><input type="text" id="flt-bin-cluster-name" placeholder="Name..." value="${escapeAttr(p.get('cluster_name') || '')}" onchange="debouncedSearch(applyBinClusterSearch)" onkeydown="handleFilterKey(event, applyBinClusterSearch)" style="font-size:0.65rem; width: 100%; box-sizing: border-box;"><select id="bin-cluster-name-type" style="background:var(--border); color:var(--accent); border:1px solid var(--accent); font-size:0.6rem; border-radius:4px; padding:2px; width:100%; box-sizing:border-box;" onchange="changeBinClusterNameType(this.value)"><option value="name" ${nameType !== 'yara' && nameType !== 'path' ? 'selected' : ''}>Name</option><option value="path" ${nameType === 'path' ? 'selected' : ''}>Path</option><option value="yara" ${nameType === 'yara' ? 'selected' : ''}>Most Common Yara</option></select></div></th>
                     <th><div style="display:flex; flex-direction:column; gap:2px;"><input type="number" id="flt-bin-cluster-min-relevance" value="${escapeAttr(p.get('min_relevance') || '')}" step="0.1" min="0" placeholder="Min" title="Min Relevance" onchange="debouncedSearch(applyBinClusterSearch)" onkeydown="handleFilterKey(event, applyBinClusterSearch)" style="width:100%; font-size:0.65rem; box-sizing: border-box;"><input type="number" id="flt-bin-cluster-max-relevance" value="${escapeAttr(p.get('max_relevance') || '')}" step="0.1" min="0" placeholder="Max" title="Max Relevance" onchange="debouncedSearch(applyBinClusterSearch)" onkeydown="handleFilterKey(event, applyBinClusterSearch)" style="width:100%; font-size:0.65rem; box-sizing: border-box;"></div></th>
                     <th><div style="display:flex; flex-direction:column; gap:2px;"><input type="number" id="flt-bin-cluster-min-count" value="${escapeAttr(p.get('min_count') || '0')}" min="0" placeholder="Min" title="Min Binaries" onchange="debouncedSearch(applyBinClusterSearch)" onkeydown="handleFilterKey(event, applyBinClusterSearch)" style="width:100%; font-size:0.65rem; box-sizing: border-box;"><input type="number" id="flt-bin-cluster-max-count" value="${escapeAttr(p.get('max_count') || '')}" min="0" placeholder="Max" title="Max Binaries" onchange="debouncedSearch(applyBinClusterSearch)" onkeydown="handleFilterKey(event, applyBinClusterSearch)" style="width:100%; font-size:0.65rem; box-sizing: border-box;"></div></th>
                     <th><div style="display:flex; flex-direction:column; gap:2px;"><input type="number" id="flt-bin-cluster-min-avg-funcs" value="${escapeAttr(p.get('min_avg_funcs') || '')}" min="0" placeholder="Min" title="Min Avg Funcs" onchange="debouncedSearch(applyBinClusterSearch)" onkeydown="handleFilterKey(event, applyBinClusterSearch)" style="width:100%; font-size:0.65rem; box-sizing: border-box;"><input type="number" id="flt-bin-cluster-max-avg-funcs" value="${escapeAttr(p.get('max_avg_funcs') || '')}" min="0" placeholder="Max" title="Max Avg Funcs" onchange="debouncedSearch(applyBinClusterSearch)" onkeydown="handleFilterKey(event, applyBinClusterSearch)" style="width:100%; font-size:0.65rem; box-sizing: border-box;"></div></th>
@@ -2239,7 +2242,7 @@ ${showExtraFileCols() ? `                        <th><input type="text" id="flt-
             syncInput('flt-cluster-uuid', 'cluster_uuid'); syncInput('flt-cluster-id', 'cluster_id'); syncInput('flt-cluster-name', 'cluster_name'); syncInput('flt-cluster-min-count', 'min_count'); syncInput('flt-cluster-min-stability', 'min_stability'); syncInput('flt-cluster-min-features', 'min_features'); syncInput('flt-cluster-min-cohesion', 'min_cohesion');
             syncInput('flt-cluster-func-name', 'func_name'); syncInput('flt-cluster-func-addr', 'func_addr'); syncInput('flt-cluster-file-name', 'file_name');
         } else if (path === 'bin-clusters') {
-            syncInput('flt-bin-cluster-uuid', 'cluster_uuid'); syncInput('flt-bin-cluster-id', 'cluster_id'); syncInput('flt-bin-cluster-name', 'cluster_name'); syncSelect('bin-cluster-name-type', 'cluster_name_type', 'file');
+            syncInput('flt-bin-cluster-uuid', 'cluster_uuid'); syncInput('flt-bin-cluster-id', 'cluster_id'); syncInput('flt-bin-cluster-name', 'cluster_name'); syncSelect('bin-cluster-name-type', 'cluster_name_type', clusterNamesBy());
             syncInput('flt-bin-cluster-min-count', 'min_count'); syncInput('flt-bin-cluster-max-count', 'max_count'); syncInput('flt-bin-cluster-min-stability', 'min_stability'); syncInput('flt-bin-cluster-min-cohesion', 'min_cohesion'); syncInput('flt-bin-cluster-max-cohesion', 'max_cohesion'); syncInput('flt-bin-cluster-min-avg-funcs', 'min_avg_funcs'); syncInput('flt-bin-cluster-max-avg-funcs', 'max_avg_funcs');
             syncInput('flt-bin-cluster-file-name', 'file_name'); syncInput('flt-bin-cluster-file-md5', 'file_md5');
             BIN_CLUSTER_TIME_FILTERS.forEach(k => syncInput(`flt-bin-cluster-${k.replace(/_/g, '-')}`, k));
@@ -3577,7 +3580,8 @@ const UIParams = {
     includeHeaders: localStorage.getItem('includeHeaders') === 'true',
     useFloatingWindows: localStorage.getItem('useFloatingWindows') === null ? false : localStorage.getItem('useFloatingWindows') === 'true',
     lightTheme: localStorage.getItem('lightTheme') === 'true',
-    pagingMode: localStorage.getItem('pagingMode') === 'scroll' ? 'scroll' : 'page'
+    pagingMode: localStorage.getItem('pagingMode') === 'scroll' ? 'scroll' : 'page',
+    clusterNames: localStorage.getItem('clusterNames') === 'path' ? 'path' : 'name'
 };
 window.UIParams = UIParams;
 
@@ -3596,6 +3600,14 @@ function setUIParam(id, value) {
     document.documentElement.classList.toggle('light-theme', !!UIParams.lightTheme);
     // Sync with sim-color-by-tag for tags.js compatibility
     try { localStorage.setItem('sim-color-by-tag', UIParams.colorByTag); } catch (e) { }
+
+    if (id === 'clusterNames') {
+        document.querySelectorAll('[data-cluster-names] button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === value)));
+        document.dispatchEvent(new CustomEvent('cluster-names-changed'));
+        const { viewKey } = getRoutingState();
+        if (viewKey === 'files' && window.FileTree) FileTree.repaint();
+        else if (viewKey === 'bin-clusters') refreshData();
+    }
 
     if (UIParams.colorByTag !== prevColorByTag) {
         if (typeof refreshAllRowColors === 'function') {
@@ -4140,13 +4152,13 @@ function renderBinClusters(items) {
     const nameType = params.get('cluster_name_type') || 'file';
 
     return items.map(c => {
-        let displayName = c.cluster_name;
+        let displayName = clusterLabel(c);
         if (nameType === 'yara') {
             const topYara = window.topTagLabel && window.topTagLabel(c.tag_distribution, 'yara');
             if (topYara) displayName = topYara;
         }
         // Where the name came from; a yara display name is not the cluster's name, so no chip.
-        const nameSrc = displayName === c.cluster_name ? clusterNameSource(c, params.get('axis') || window.BINSIM_DEFAULT_AXIS) : '';
+        const nameSrc = displayName === clusterLabel(c) ? clusterNameSource(c, params.get('axis') || window.BINSIM_DEFAULT_AXIS) : '';
 
         // Clusters built before function_count_stats was stored have none: show a dash.
         const fnStats = c.function_count_stats || {};
@@ -4513,7 +4525,12 @@ function switchBinClusterView(mode) {
 
 function changeBinClusterNameType(value) {
     const { viewKey, params } = getRoutingState();
-    params.set('cluster_name_type', value);
+    // Name / Path is the setting every view shares; yara is this list's own.
+    if (value === 'yara') params.set('cluster_name_type', value);
+    else {
+        params.delete('cluster_name_type');
+        if (value !== clusterNamesBy()) setUIParam('clusterNames', value);
+    }
     navigate(viewKey, params);
 }
 

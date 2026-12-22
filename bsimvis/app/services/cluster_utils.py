@@ -249,7 +249,7 @@ _ARCH = {
     "Loongarch": "LoongArch",
 }
 _NOT_FAMILY = {
-    "unknown", "generic", "threat", "anomaly", "obfuscation", "ok", "trojan",
+    "unknown", "generic", "suspicious", "threat", "anomaly", "obfuscation", "ok", "trojan",
     "botnet", "linux", "elf", "backdoor", "exploit", "malware", "virus", "hacktool",
 }  # fmt: skip
 _FAMILY_RULE = re.compile(r"(?:Backdoor|Trojan|HackTool|DDoS)_Linux_([A-Za-z]+)_", re.I)
@@ -516,6 +516,66 @@ def _shared_suffix(stems, min_share=0.5, min_len=3):
     return f"*{best}" if best else None
 
 
+FOLDER_HEAD_MIN = 0.8  # share of a cluster its one or two folders must hold to name it
+FOLDER_HEAD_MAX_SPREAD = 0.5  # a folder over this share of the collection says nothing
+
+
+class FolderLabels:
+    """Which archive folder a file is known by: `keys(meta)` -> set of folder paths.
+
+    The folder is the first one that tells files apart: `samples-main/akira/x.exe`
+    next to `samples-main/play/y.exe` gives `akira`. Folders that are alone at their
+    level are walked through; the last one is kept when nothing branches below it.
+    ponytail: metas carry no archive id, so equal paths of two archives are one folder,
+    as in the `dir` filter."""
+
+    def __init__(self, metas):
+        self.kids = defaultdict(set)
+        for m in metas:
+            for parts in self._dirs(m):
+                for i, seg in enumerate(parts):
+                    self.kids["/".join(parts[:i])].add(seg)
+
+    @staticmethod
+    def _dirs(m):
+        paths = m.get("archive_paths") or []
+        for p in [paths] if isinstance(paths, str) else paths:
+            parts = [x for x in str(p).split("/")[:-1] if x]
+            if parts:
+                yield parts
+
+    def keys(self, m):
+        out = set()
+        for parts in self._dirs(m):
+            i = 1  # the top folder alone is an archive's wrapper
+            while i < len(parts) and len(self.kids["/".join(parts[:i])]) == 1:
+                i += 1
+            out.add("/".join(parts[: i + 1]))
+        return out
+
+
+def folder_text(keys, more=0, limit=MAX_CLUSTER_NAME_LEN):
+    """'akira/ + play/ +3': as many folders of `keys` as fit in `limit`; the rest,
+    plus `more`, is a count. Two folders of one name show their parent too."""
+    last = Counter(k.rsplit("/", 1)[-1] for k in keys)
+    texts = [
+        (
+            "/".join(k.split("/")[-2:])
+            if last[k.rsplit("/", 1)[-1]] > 1
+            else k.rsplit("/", 1)[-1]
+        )
+        + "/"
+        for k in keys
+    ]
+    for n in range(len(texts), 0, -1):
+        rest = len(texts) - n + more
+        out = " + ".join(texts[:n]) + (f" +{rest}" if rest else "")
+        if len(out) <= limit:
+            return out
+    tail = f" +{len(texts) - 1 + more}" if len(texts) - 1 + more else ""
+    return texts[0][: limit - len(tail) - 2] + "…/" + tail
+
+
 class BinClusterNamer:
     """Automatic names for file clusters: `name(members, parent)` -> (name, basis).
 
@@ -523,7 +583,7 @@ class BinClusterNamer:
     is the tree parent's members (None for a root). `collection` is every
     clustered file's meta: the reference of a root, and where a YARA family's
     cross-firing on a parent family is measured. basis lists what the name was
-    built from: av, yara, files, arch, size, packer, parent.
+    built from: av, yara, folder, files, arch, size, packer, parent.
 
     Features, shares and root names are memoised per object (the object is held,
     so its id is never reused): pass the same meta and parent lists each time."""
@@ -540,6 +600,43 @@ class BinClusterNamer:
 
     def _feat(self, m):
         return self._cached("f", m, _file_features)
+
+    def _folders(self, metas):
+        """Counter of the archive folders of `metas`, one per file and folder."""
+        return Counter(k for m in metas for k in self._keys(m))
+
+    def path_name(self, members):
+        """Name of a cluster from its members' archive folders, biggest first; None
+        when fewer than half of the members came out of a folder."""
+        c = self._folders(members)
+        held = sum(1 for m in members if self._keys(m))
+        if not c or held * 2 < len(members):
+            return None
+        top = sorted(c, key=lambda k: (-c[k], k))
+        return folder_text(top[:3], len(top) - len(top[:3]))
+
+    def _keys(self, m):
+        labels = self._cached("fl", self.collection, FolderLabels)
+        return self._cached("fk", m, labels.keys)
+
+    def _folder_head(self, members):
+        """'akira/' or 'ironchain/ + xstrangeghost/' when one or two folders hold the
+        cluster, else None. One folder is tried first."""
+        c = self._folders(members)
+        top = sorted(c, key=lambda k: (-c[k], k))
+        everywhere = self._cached("fc", self.collection, self._folders)
+        total = sum(1 for m in self.collection if self._keys(m))
+        for k in (1, 2):
+            pick = set(top[:k])
+            if len(pick) < k:
+                return None
+            n = sum(1 for m in members if self._keys(m) & pick)
+            if n / len(members) < FOLDER_HEAD_MIN:
+                continue
+            if any(everywhere[f] > FOLDER_HEAD_MAX_SPREAD * total for f in pick):
+                return None
+            return folder_text(top[:k])
+        return None
 
     def _cofire(self, metas, labelled=False):
         """{(weak, strong): share of the files with that weak family that carry
@@ -601,6 +698,10 @@ class BinClusterNamer:
                 ),
             )
             basis = [hb] if hb else []
+        in_folder = False
+        if head is None:  # no family known: the folder it was filed under says more
+            head = self._folder_head(members)
+            in_folder, basis = bool(head), ["folder"] if head else []
 
         ref = parent or self.collection or members
         theirs = self._cached(
@@ -705,6 +806,9 @@ class BinClusterNamer:
             c for c in cands if not set(re.findall(r"[a-z]+", c[1].lower())) & head_fams
         ]
 
+        if in_folder:  # a stray YARA hit next to a folder name reads as its family
+            cands = [c for c in cands if c[2] not in ("trait", "type")]
+
         if mine.get(("size", "stub"), 0) >= 0.5:
             # packer stubs: what they are beats whose payload they carry
             upx = mine.get(("packer", "UPX"), 0) >= 0.5
@@ -772,9 +876,10 @@ def bin_cluster_name_fields(namer, members, parent, tag_distribution, fallback):
     a reset or a cleared near name goes back to. `parent` (the tree parent's metas,
     or None) is passed as is: reuse one list per node, the namer memoises by it."""
     known = [m for m in members if m]
-    auto, basis = (None, [])
+    auto, basis, path = (None, [], None)
     if known:
         auto, basis = namer.name(known, parent or None)
+        path = namer.path_name(known)
     if not auto:
         auto, basis = fallback, []
     # a bookmark marks files to come back to; it names no family
@@ -794,6 +899,7 @@ def bin_cluster_name_fields(namer, members, parent, tag_distribution, fallback):
         "name_source": d["source"],
         "name_basis": d["basis"],
         "auto_name": auto,
+        "path_name": path,
         "name_default": d,
     }
 
@@ -825,6 +931,7 @@ def name_fields(meta):
         "name_basis": meta.get("name_basis") or [],
         "name_ref": meta.get("name_ref"),
         "auto_name": meta.get("auto_name"),
+        "path_name": meta.get("path_name"),
     }
 
 
@@ -2287,6 +2394,34 @@ def demo():
     stubs = [mk(f"u{i}", "x86:LE:32:default", ["packer:upx"], 8) for i in range(4)]
     assert namer.name(stubs)[0].startswith("UPX stubs"), namer.name(stubs)
     assert namer.name([{}]) == (None, [])
+
+    # archive folders: the first folder that tells files apart, both of two folders
+    def at(*paths, tags=()):
+        return {
+            **mk("0" * 64, "x86:LE:64:default", list(tags)),
+            "archive_paths": list(paths),
+        }
+
+    iron, ghost = at("S-main/iron/a"), at("S-main/ghost/win/b")
+    play = [at(f"S-main/play/{i}") for i in range(4)]
+    rest = [at(f"S-main/g{i}/x") for i in range(12)]
+    fn = BinClusterNamer([iron, ghost, *play, *rest])
+    name, basis = fn.name([iron, ghost])
+    assert name.startswith("ghost/ + iron/") and basis[0] == "folder", (name, basis)
+    assert fn.path_name([iron, ghost]) == "ghost/ + iron/"
+    assert fn.name(play)[0].startswith("play/") and fn.path_name(play) == "play/"
+    # three folders name the path, not the cluster; the rest is counted
+    assert "folder" not in fn.name(rest)[1], fn.name(rest)
+    assert fn.path_name(rest) == "g0/ + g1/ + g10/ +9", fn.path_name(rest)
+    # a known family wins over the folder, a folder holding most files names nothing
+    fam = [at(f"S-main/play/m{i}", tags=mir) for i in range(3)]
+    assert BinClusterNamer(fam + rest).name(fam)[0].startswith("Mirai")
+    one = [at(f"samples/{i}") for i in range(4)]
+    assert "folder" not in BinClusterNamer(one).name(one)[1]
+    assert BinClusterNamer(one).path_name(one) == "samples/"
+    assert BinClusterNamer(sh4).path_name(sh4) is None
+    assert folder_text(["a/bin", "b/bin"]) == "a/bin/ + b/bin/"
+    assert len(folder_text(["x" * 90, "y"])) <= MAX_CLUSTER_NAME_LEN
     # a user tag beats the namer; empty metas fall back to the legacy rule
     tagged = {"user": [{"tag_id": "user:mine", "coverage": 0.5, "children": []}]}
     f = bin_cluster_name_fields(namer, sh4, coll, tagged, "fb")

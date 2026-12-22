@@ -641,7 +641,8 @@ def list_bin_clusters():
                         m.get("tag_distribution") or {}, ("yara", "family")
                     )
                 ]
-                search_targets = [cname.lower()] + yara_values
+                search_targets = [cname.lower(), (m.get("path_name") or "").lower()]
+                search_targets += yara_values
                 if not any(cluster_name_q in v for v in search_targets):
                     continue
             if min_stability > 0 and m.get("avg_stability", 0) < min_stability:

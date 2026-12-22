@@ -495,7 +495,7 @@ class GhidraAnalyzer:
                 CAPA_E_INVALID_FILE_OS,
                 capa_failure_reason,
                 capa_fallback_os,
-                capa_limits,
+                start_capa,
                 capa_path,
             )
 
@@ -505,6 +505,7 @@ class GhidraAnalyzer:
             skip_function_id = bool(payload.get("skip_function_id"))
             capa = None if skip_capa else capa_path()
             capa_proc = None
+            capa_timer = None
             capa_out = None
             capa_err = None
             capa_json_path = os.path.join(temp_dir, "capa.json")
@@ -527,11 +528,8 @@ class GhidraAnalyzer:
                 # anything guessable from the header, and it is the only thing
                 # that recognises an Android ELF. The fallback below runs only
                 # if capa says it could not tell.
-                capa_proc = subprocess.Popen(
-                    [capa, "-j", temp_path],
-                    stdout=capa_out,
-                    stderr=capa_err,
-                    preexec_fn=capa_limits(),
+                capa_proc, capa_timer = start_capa(
+                    [capa, "-j", temp_path], capa_out, capa_err
                 )
 
             # 3. Analyze and index in this crash-isolated child process.
@@ -664,7 +662,10 @@ class GhidraAnalyzer:
 
                         capa_tags_by_addr = {}
                         if capa_proc:
+                            if capa_proc.poll() is None:
+                                self.job_service.add_log(job_id, "Waiting for capa...")
                             capa_proc.wait()
+                            capa_timer.cancel()
                             for handle in (capa_out, capa_err):
                                 if handle:
                                     handle.close()
@@ -689,12 +690,13 @@ class GhidraAnalyzer:
                                     open(capa_json_path, "w") as out,
                                     open(capa_err_path, "w") as err,
                                 ):
-                                    returncode = subprocess.call(
+                                    proc, timer = start_capa(
                                         [capa, "-j", "--os", fallback_os, temp_path],
-                                        stdout=out,
-                                        stderr=err,
-                                        preexec_fn=capa_limits(),
+                                        out,
+                                        err,
                                     )
+                                    returncode = proc.wait()
+                                    timer.cancel()
 
                             if returncode:
                                 self.job_service.add_log(
@@ -889,6 +891,9 @@ class GhidraAnalyzer:
             self.job_service.add_log(job_id, f"Analysis failed: {str(e)}")
             raise
         finally:
+            # An analysis that failed before the wait must not leave capa running
+            if capa_proc and capa_proc.poll() is None:
+                capa_proc.terminate()
             if temp_path and os.path.exists(temp_path):
                 try:
                     os.remove(temp_path)

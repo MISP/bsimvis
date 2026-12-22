@@ -23,6 +23,7 @@ being installed -- skip the tags, do not fail the job.
 """
 
 import json
+import logging
 import os
 from pathlib import Path
 
@@ -80,6 +81,9 @@ def compiled_rules():
 vendored_rules = compiled_rules
 
 
+SCAN_TIMEOUT_S = 300
+
+
 def mirror_tags():
     """`{rule uuid: [tag, ...]}` for the mirror, or `{}` when there is none.
 
@@ -112,7 +116,12 @@ def scan_file(path, vendored=True, mirror=True):
     matches = []
     rules = compiled_rules() if vendored else None
     if rules is not None:
-        matches.extend(rules.match(filepath=path))
+        import yara
+
+        try:
+            matches.extend(rules.match(filepath=path, timeout=SCAN_TIMEOUT_S))
+        except yara.TimeoutError:
+            logging.warning(f"YARA vendored rules timed out on {path}")
 
     if not mirror:
         return matches, {}
@@ -131,7 +140,10 @@ def scan_file(path, vendored=True, mirror=True):
     before = len(matches)
     try:
         mirror = yara.load(str(blob))
-        matches.extend(mirror.match(filepath=path))
+        matches.extend(mirror.match(filepath=path, timeout=SCAN_TIMEOUT_S))
+    except yara.TimeoutError:
+        logging.warning(f"YARA mirror rules timed out on {path}")
+        return matches, {}
     except yara.Error:
         # A ruleset saved by a different yara-python version cannot be loaded.
         # That is a stale build artifact, not a reason to fail an ingest.

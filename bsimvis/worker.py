@@ -504,6 +504,7 @@ class Worker:
         letting one bad file kill workers forever.
         """
         attempts = int(os.getenv("GHIDRA_ANALYZE_ATTEMPTS", 3))
+        limit = float(config_service.get("ghidra.job_timeout_s", 14400) or 0)
         cmd = [
             sys.executable,
             "-m",
@@ -519,8 +520,14 @@ class Worker:
                 job_id, f"Ghidra analysis attempt {attempt}/{attempts} (subprocess)."
             )
             try:
-                proc = subprocess.run(cmd, cwd=os.getcwd())
+                proc = subprocess.run(cmd, cwd=os.getcwd(), timeout=limit or None)
                 rc = proc.returncode
+            except subprocess.TimeoutExpired:
+                # No retry: a second attempt would cost the same time again
+                self.job_service.add_log(
+                    job_id, f"Analysis stopped after {limit:.0f}s."
+                )
+                break
             except Exception as e:
                 logging.error(f"[!] Could not launch Ghidra subprocess: {e}")
                 self.job_service.add_log(job_id, f"Could not launch analysis: {e}")
@@ -552,7 +559,7 @@ class Worker:
                 logging.warning(f"[!] Could not flag {file_md5} unanalyzed: {e}")
         self.job_service.add_log(
             job_id,
-            f"Giving up after {attempts} attempts; flagged unanalyzed.",
+            f"Giving up after {attempt} attempt(s); flagged unanalyzed.",
         )
         return False
 

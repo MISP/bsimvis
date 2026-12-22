@@ -23,9 +23,11 @@ import io
 import logging
 import os
 import re
+import signal
 import struct
 import subprocess
 import tempfile
+import threading
 import zipfile
 from collections import namedtuple
 from pathlib import Path
@@ -110,6 +112,32 @@ def capa_limits():
 
 
 CAPA_MAX_MEM_MB = 4096
+CAPA_TIMEOUT_S = 900
+
+
+def start_capa(cmd, stdout, stderr):
+    """`(proc, timer)`: capa, stopped after `capa.timeout_s` (0 = no limit).
+
+    The limit is a timer, not a `wait(timeout=)`: it must fire even while the
+    caller is still busy in Ghidra. SIGTERM, because the PyInstaller launcher
+    forwards it to the real capa process and cannot forward SIGKILL.
+    """
+    from bsimvis.app.services.config_service import config_service
+
+    seconds = float(config_service.get("capa.timeout_s", CAPA_TIMEOUT_S) or 0)
+    proc = subprocess.Popen(cmd, stdout=stdout, stderr=stderr, preexec_fn=capa_limits())
+    proc.timed_out = False
+
+    def stop():
+        if proc.poll() is None:
+            proc.timed_out = True
+            proc.terminate()
+
+    timer = threading.Timer(seconds, stop)
+    timer.daemon = True
+    if seconds > 0:
+        timer.start()
+    return proc, timer
 
 
 # capa's exit codes for the two refusals a mixed-architecture corpus hits
@@ -159,6 +187,8 @@ def capa_failure_reason(err_path, returncode):
     lines. Reassembling that is not worth it for two known outcomes. Anything
     else falls back to the first readable stderr line, truncation and all.
     """
+    if returncode == -signal.SIGTERM:
+        return "stopped after capa.timeout_s"
     if returncode == CAPA_E_INVALID_FILE_ARCH:
         return "unsupported architecture (capa only reads x86/x86-64)"
     if returncode == CAPA_E_INVALID_FILE_OS:
@@ -534,6 +564,18 @@ def demo():
         for i in range(MAX_CHILDREN + 10):
             zf.writestr(f"m{i}.bin", b"\x7fELF %d" % i)
     assert len(unpack(buf.getvalue(), "many.zip")[1]) == MAX_CHILDREN
+
+    # -- capa time limit --------------------------------------------------
+    from bsimvis.app.services.config_service import config_service
+
+    real = config_service.get
+    config_service.get = lambda k, d=None: 1 if k == "capa.timeout_s" else real(k, d)
+    try:
+        proc, timer = start_capa(["sleep", "30"], None, None)
+        assert proc.wait(10) == -signal.SIGTERM and proc.timed_out
+        timer.cancel()
+    finally:
+        config_service.get = real
 
     print("ok")
 

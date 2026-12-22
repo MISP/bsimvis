@@ -138,6 +138,7 @@ window.SearchPalette = (function () {
 
     function schedule(q) {
         clearTimeout(debounce);
+        if (inflight) inflight.abort();     // stale as soon as the text changes
         debounce = setTimeout(() => run(q), 350);
     }
 

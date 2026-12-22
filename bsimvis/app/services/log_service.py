@@ -164,7 +164,8 @@ def _finish(response):
                     "path": request.path,
                     "status": response.status_code,
                     "ms": round((time.perf_counter() - g.t0) * 1000, 1),
-                    "bytes": response.calculate_content_length(),
+                    # header only: calculate_content_length() buffers a whole stream
+                    "bytes": response.content_length,
                 },
             )
         _route_audit(response)
@@ -198,7 +199,15 @@ def demo():
         audit("denied", "main", outcome="403", need="write")
         return "no", 403
 
+    pulled = []
+
+    @app.route("/api/stream")
+    def stream():
+        return app.response_class(pulled.append(i) or "x" for i in range(3))
+
     c = app.test_client()
+    c.get("/api/stream", buffered=False).close()
+    assert len(pulled) < 3, "logging consumed the stream"
     assert c.get("/api/file/" + "a" * 32 + "/download?q=secret").headers["X-Request-Id"]
     c.get("/api/denied")
     c.get("/static/x.js")
@@ -208,11 +217,11 @@ def demo():
     d = cfg["logging"]["dir"]
     acc = [json.loads(x) for x in open(os.path.join(d, "access.log"))]
     aud = [json.loads(x) for x in open(os.path.join(d, "audit.log"))]
-    assert [a["status"] for a in acc] == [200, 403], acc  # static skipped
+    assert [a["status"] for a in acc] == [200, 200, 403], acc  # static skipped
     assert "secret" not in json.dumps(acc)  # no query string
     assert [a["event"] for a in aud] == ["download", "denied"], aud
     assert (
-        aud[0]["rid"] == acc[0]["rid"]
+        aud[0]["rid"] == acc[1]["rid"]
         and oct(os.stat(d + "/audit.log").st_mode)[-3:] == "600"
     )
     print("log_service: ok")

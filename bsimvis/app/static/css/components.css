@@ -473,11 +473,15 @@ a:where(:not([class])):focus-visible, .ui-link:focus-visible { outline: 2px soli
 .ui-link { font-weight: 600; }
 
 /* Folder of a file in its archive, before the file name (FilePaths in entity_renderer.js). */
-.ui-path { color: var(--dim); font-size: 0.9em; white-space: nowrap; }
+.ui-file { display: inline-flex; align-items: baseline; max-width: 100%; min-width: 0; white-space: nowrap; vertical-align: bottom; }
+.ui-file > .entity-filename { flex: 0 1 auto; min-width: 0; }
+.ui-path { flex: 0 0 auto; display: inline-flex; max-width: 45%; color: var(--dim); font-size: 0.9em; white-space: nowrap; }
+.ui-path a { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ui-path a { color: inherit; font-weight: 400; }
 .ui-path a:hover { color: var(--accent); }
 .ui-path > span { margin: 0 3px; }
 .nway-colhead .ui-path, .nway-vname .ui-path { display: none; }
+.nway-colhead .ui-file, .nway-vname .ui-file { display: contents; }
 
 /* ── Table box: the outline around a table that is not inside a .ui-panel ── */
 .ui-tablebox { border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: auto; min-width: 0; }

@@ -164,6 +164,7 @@ window.CollectionDetailView = {
             return `<button type="button" class="ft-seg-btn${a === cur ? ' active' : ''}" style="--ft-axis:${m.color || 'var(--accent)'}" aria-pressed="${a === cur}" title="${escapeAttr(`Show ${label} clusters`)}" onclick="CollectionDetailView._ovSetAxis('${a}')"><i class="${m.icon || 'fa-solid fa-layer-group'}"></i> ${escapeHtml(label)}</button>`;
         }).join('');
         return `<div class="cdo-bar"><span class="dim">Clusters by</span><div class="ft-seg" role="group" aria-label="Cluster axis">${btns}</div>
+            <span class="dim">Names</span>${clusterNamesSeg()}
             ${UI.Button.render({ className: 'sm', icon: 'fa-solid fa-rotate', label: 'Refresh', tooltip: 'Recompute the overview', style: 'margin-left:auto', onClick: 'CollectionDetailView._ovReload(true)' })}</div>`;
     },
 

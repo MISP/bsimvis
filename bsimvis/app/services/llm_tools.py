@@ -28,6 +28,7 @@ from urllib.parse import parse_qs
 from flask import current_app, has_app_context
 from werkzeug.datastructures import MultiDict
 
+from bsimvis.app.services import lineage_service
 from bsimvis.app.services.cluster_utils import bin_cluster_ns, fetch_bin_cluster_meta
 from bsimvis.app.services.function_service import fetch_function_data
 from bsimvis.app.services.redis_client import get_redis
@@ -396,6 +397,7 @@ def get_file_info(collection, file_md5):
         "filetype": file_meta.get("filetype"),
         "tags": file_meta.get("tags"),
         "function_count": file_meta.get("function_count"),
+        "archive_paths": lineage_service.archive_paths(collection, file_md5),
         "is_container": is_container,
         "clusters": clusters,
     }

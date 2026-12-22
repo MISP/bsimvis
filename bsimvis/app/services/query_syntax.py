@@ -196,6 +196,8 @@ def parse_filter_value(field, raw, default_kind="exact"):
             quoted=quoted,
         )
 
+    if field == "archive_paths":
+        value = value.strip("/")  # `a/b/` is the folder `a/b`
     return MatchSpec(kind="exact", value=value, quoted=quoted)
 
 
@@ -283,6 +285,9 @@ Q_ALIASES = {
         "cluster": "bin_cluster_name",
         "string": "strings",
         "kind": "string_kind",
+        "dir": "dir",
+        "path": "path",
+        "archive_paths": "path",
     },
     "func": {
         "tag": "tag",
@@ -291,6 +296,9 @@ Q_ALIASES = {
         "cluster": "cluster_name",
         "string": "strings",
         "kind": "string_kind",
+        "dir": "dir",
+        "path": "path",
+        "archive_paths": "path",
     },
 }
 

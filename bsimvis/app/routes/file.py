@@ -640,6 +640,7 @@ def _ingest_raw_binary(
     parent_file_name=None,
     root_md5=None,
     extra_tags=(),
+    path_in_parent="",
 ):
     """Stores one binary and queues its analysis job.
 
@@ -824,7 +825,7 @@ def _ingest_raw_binary(
     if parent_md5:
         extra_meta["parent_md5"] = parent_md5
         extra_meta["parent_file_name"] = parent_file_name
-        extra_meta["path_in_parent"] = file_name
+        extra_meta["path_in_parent"] = path_in_parent or file_name
     if root_md5:
         extra_meta["root_md5"] = root_md5
     if extra_meta:
@@ -888,6 +889,7 @@ def _ingest_container(
     parent_md5,
     parent_file_name,
     root_md5,
+    path_in_parent="",
 ):
     """Give a container an identity-only file document (issue #32 section 2).
 
@@ -920,6 +922,7 @@ def _ingest_container(
     if parent_md5:
         file_meta["parent_md5"] = parent_md5
         file_meta["parent_file_name"] = parent_file_name
+        file_meta["path_in_parent"] = path_in_parent or file_name
     if root_md5:
         file_meta["root_md5"] = root_md5
 
@@ -985,6 +988,8 @@ def _ingest_tree(
         lineage_service.record(
             collection, parent_md5, self_md5, path_in_parent or file_name
         )
+        # Already known file, new folder: its document must list both.
+        lineage_service.sync_paths(collection, self_md5)
 
     results, errors = [], []
     if handler is None or handler.parent_is_code:
@@ -998,6 +1003,7 @@ def _ingest_tree(
             parent_file_name=parent_file_name,
             root_md5=root_md5,
             extra_tags=tags,
+            path_in_parent=path_in_parent,
         )
         if isinstance(outcome, tuple):
             errors.append({"file_name": file_name, **outcome[0]})
@@ -1016,6 +1022,7 @@ def _ingest_tree(
             parent_md5,
             parent_file_name,
             root_md5,
+            path_in_parent,
         )
 
     for child_name, child_bytes in children:
@@ -1382,6 +1389,15 @@ def backfill_sha256():
     """Enqueues the collection-wide `sha256` field backfill (BACKFILL_SHA256)."""
     collection = (request.json or {}).get("collection", "main")
     job_id = job_service.create_job(JobType.BACKFILL_SHA256, {"collection": collection})
+    return {"status": "processing", "job_id": job_id}
+
+
+def backfill_archive_paths():
+    """Enqueues the collection-wide `archive_paths` backfill (BACKFILL_ARCHIVE_PATHS)."""
+    collection = (request.json or {}).get("collection", "main")
+    job_id = job_service.create_job(
+        JobType.BACKFILL_ARCHIVE_PATHS, {"collection": collection}
+    )
     return {"status": "processing", "job_id": job_id}
 
 

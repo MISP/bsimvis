@@ -112,6 +112,20 @@ def run_backfill_sha256(host, port, args):
         sys.exit(1)
 
 
+def run_backfill_archive_paths(host, port, args):
+    """Enqueues the archive path backfill."""
+    api_url = f"http://{host}:{port}/api/file/metadata/backfill_archive_paths"
+    try:
+        resp = requests.post(api_url, json={"collection": args.collection})
+        resp.raise_for_status()
+        print(
+            f"[+] archive path backfill enqueued. Job ID: {resp.json().get('job_id')}"
+        )
+    except Exception as e:
+        print(f"[!] Failed to enqueue archive path backfill: {e}")
+        sys.exit(1)
+
+
 def run_metadata(host, port, args):
     """
     Submits metadata updates via API for propagation.
@@ -126,6 +140,8 @@ def run_metadata(host, port, args):
         return run_backfill_string_kind(host, port, args)
     if args.action == "backfill-sha256":
         return run_backfill_sha256(host, port, args)
+    if args.action == "backfill-archive-paths":
+        return run_backfill_archive_paths(host, port, args)
 
     updates = parse_metadata_file(args.metadata)
     if updates is None:

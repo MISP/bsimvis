@@ -17,6 +17,8 @@ window.FunctionFilters = {
         { param: 'note_owner', label: 'Note owner' },
         { param: 'strings', label: 'Uses string' },
         { param: 'file_name', label: 'File name' },
+        { param: 'dir', label: 'Archive folder' },
+        { param: 'path', label: 'Archive path' },
         { param: 'file_md5', label: 'File MD5' },
         { param: 'file_tag', label: 'File tags', multiple: true },
         { param: 'exclude_file_tag', label: 'Exclude file tags', multiple: true },

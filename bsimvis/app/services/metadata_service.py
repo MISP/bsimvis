@@ -535,6 +535,22 @@ class MetadataService:
         pipe.execute()
         return str(new_cursor), len(file_ids), changed
 
+    def backfill_archive_paths(self, collection, cursor="0", chunk_size=200):
+        """Store and index `archive_paths` from the lineage edges of older files.
+
+        Returns `(next_cursor, files_seen, files_changed)`.
+        """
+        from bsimvis.app.services import lineage_service
+
+        new_cursor, raw_ids = self.r.sscan(
+            f"{collection}:all_files", cursor=int(cursor), count=chunk_size
+        )
+        md5s = [
+            (f.decode() if isinstance(f, bytes) else f).split(":")[-1] for f in raw_ids
+        ]
+        changed = sum(lineage_service.sync_paths(collection, m, self.r) for m in md5s)
+        return str(new_cursor), len(md5s), changed
+
     def backfill_sha256(self, r_raw, collection, cursor="0", chunk_size=200):
         """Store and index `sha256` on files analysed before it was a field.
 

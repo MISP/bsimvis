@@ -379,6 +379,8 @@ def similarity_search():
             "q",
             "name",
             "file_name",
+            "dir",
+            "path",
             "match_mode",
         ]:
             v = request.args.get(f)
@@ -811,6 +813,17 @@ def similarity_search():
                 if tfc[0]:
                     filter_configs.append(tfc)
 
+            # Folder, or any text of the path, the file had in its archive.
+            for param in ("dir", "path"):
+                if request.args.get(param):
+                    filter_configs.append(
+                        (
+                            request.args[param],
+                            param,
+                            _paths_for_source("file", "archive_paths"),
+                        )
+                    )
+
             for f_v, label, paths in filter_configs:
                 if not f_v:
                     continue
@@ -823,7 +836,12 @@ def similarity_search():
                         # Evaluate this specific source's propagation path
                         for i, (lvl, physical_field) in enumerate(path):
                             matches = get_group_targets(
-                                lvl, val, allowed_fields=[physical_field]
+                                lvl,
+                                val,
+                                allowed_fields=[physical_field],
+                                default_kind=(
+                                    "substring" if label == "path" else "exact"
+                                ),
                             )
                             if matches:
                                 if i > 0:

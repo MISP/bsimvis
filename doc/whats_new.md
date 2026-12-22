@@ -95,6 +95,7 @@ analysts can annotate, and reworks navigation around collections.
   `bsimvis metadata backfill-sha256` for older files). The file header links the sample on
   MalwareBazaar, MWDB and VirusTotal, and an Intel tab looks it up on MalwareBazaar / MWDB and
   imports their tags as `mb:` / `mwdb:`. A hash only leaves the instance when you click.
+* **Archive folders** : a file that came out of an archive shows its folder before its name in every list, with the full path in the tooltip. Filter files, functions and pairs with `dir=` (a folder) and `path=` (any text), pairs also with `same_dir=`, and group a cluster's members by folder. Run `bsimvis metadata backfill-archive-paths -c COLL` once for older files.
 * **Performance** : large `build_sim` batches split into parallel shard jobs, `redis[hiredis]`
   for reply parsing, gzip responses, a file search that stops sorting at the requested page,
   and an overview that serves its cached copy while it refreshes.

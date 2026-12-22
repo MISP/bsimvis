@@ -9,6 +9,7 @@ from bsimvis.app.services.config_service import config_service
 from bsimvis.app.services.collection_config import resolve_collection_algo
 from bsimvis.app.services.index_service import normalize_tags, enrich_pool_data
 from bsimvis.app.services.bin_sim_tags import SUMMARY_FIELDS
+from bsimvis.app.services.query_syntax import resolve_targets, union_buckets
 
 DEFAULT_LIMIT = 50
 
@@ -112,12 +113,29 @@ def _file_tag_union(r, collection, val, fields=("tags", "user_tags"), is_pool=Fa
     in collections and mirrors into every pool — and map file -> pairs through
     bin_sim:involves. The denormalized fields stay, but for display only.
     """
-    tagged = _tagged_files(r, collection, val, fields=fields)
-    if not tagged:
+    return _pairs_of(
+        r, collection, _tagged_files(r, collection, val, fields=fields), is_pool
+    )
+
+
+def _files_at(r, collection, val, kind):
+    """(origin_collection, md5) of the files at an archive folder (kind "exact")
+    or whose archive path holds `val` (kind "substring")."""
+    targets, _, _ = resolve_targets(
+        r, collection, "file", "archive_paths", val, default_kind=kind
+    )
+    prefix = f"{collection}:idx:file:archive_paths:"
+    ids = union_buckets(r, [prefix + t for t in targets])
+    return {(i.split(":")[0], i.split(":")[-1]) for i in ids}
+
+
+def _pairs_of(r, collection, files, is_pool=False):
+    """SIDs of the pairs that have one of `files` on either side."""
+    if not files:
         return set()
 
     pipe = r.pipeline(transaction=False)
-    for f_coll, md5 in tagged:
+    for f_coll, md5 in files:
         # Pool involves keys are qualified by origin collection; the same md5 can
         # appear in two member collections.
         pipe.smembers(
@@ -211,6 +229,48 @@ def _container_pred(r, collection, algo_marker, mode, is_pool=False):
     return keep
 
 
+def _same_dir_pred(r, collection, algo_marker, mode, is_pool=False):
+    """Predicate sid -> keep: both files share an archive folder ("true"), or
+    both came out of an archive and share none ("false"). None if off.
+
+    ponytail: reads the lineage edges of every file of the collection once per
+    request; index a folder id per pair if that gets slow."""
+    if mode not in ("true", "false"):
+        return None
+    cache = {}
+
+    def at(coll, md5):
+        if coll not in cache:
+            files = [
+                (coll, _dec(x).split(":")[-1])
+                for x in (r.smembers(f"{coll}:all_files") if coll else ())
+            ]
+            cache[coll] = lineage_service.folders(files, r)
+        return cache[coll].get((coll, md5), set())
+
+    def keep(sid):
+        parsed = _split_sid(sid, algo_marker, collection, is_pool)
+        if not parsed:
+            return False
+        a, b = at(*parsed[:2]), at(*parsed[2:])
+        return bool(a and b) and bool(a & b) == (mode == "true")
+
+    return keep
+
+
+def _pair_pred(r, collection, algo_marker, f, is_pool=False):
+    """Every per-pair predicate of the request as one, or None."""
+    preds = [
+        p
+        for p in (
+            _container_pred(r, collection, algo_marker, f["containers"], is_pool),
+            _same_dir_pred(r, collection, algo_marker, f["same_dir"], is_pool),
+        )
+        if p
+    ]
+    return (lambda sid: all(p(sid) for p in preds)) if preds else None
+
+
 def _znum(r, collection, field, lo, hi):
     """SIDs in the numeric ZSET index for `field` within [lo, hi] (None = open)."""
     key = f"{collection}:idx:bin_sim:{field}"
@@ -254,6 +314,10 @@ def _collection_page(r, collection, algo, f, is_pool=False):
                 f["file_name"],
             )
         )
+    for param, kind in (("dir", "exact"), ("path", "substring")):
+        if f[param]:
+            files = _files_at(r, collection, f[param], kind)
+            restrict(_pairs_of(r, collection, files, is_pool))
     if f["arch"]:
         restrict(
             _bucket_union(
@@ -401,7 +465,7 @@ def _collection_page(r, collection, algo, f, is_pool=False):
 
     # Container membership isn't indexed per pair; it's a predicate on the SID's
     # two md5s, so it rules out the count-only fast path below.
-    keep = _container_pred(r, collection, algo_marker, f["containers"], is_pool)
+    keep = _pair_pred(r, collection, algo_marker, f, is_pool)
 
     if candidates is None and zkey and keep is None:
         # Fast path: page straight off the sorted ZSET (O(offset+limit)).
@@ -551,9 +615,12 @@ def _pool_page(r, pool_id, algo, f):
     if not candidates:
         return [], 0, {}, {}
 
-    keep = _container_pred(
-        r, f"global:pool:{pool_id}", algo_marker, f["containers"], is_pool=True
-    )
+    keep = _pair_pred(r, f"global:pool:{pool_id}", algo_marker, f, is_pool=True)
+    at_path = [
+        _files_at(r, f"global:pool:{pool_id}", f[param], kind)
+        for param, kind in (("dir", "exact"), ("path", "substring"))
+        if f[param]
+    ]
 
     # Cluster membership resolves once, then the loop below is a set lookup.
     # None means "no cluster filter", which is not the same as "a cluster with
@@ -576,6 +643,8 @@ def _pool_page(r, pool_id, algo, f):
         if not parsed:
             continue
         coll_a, m_a, coll_b, m_b = parsed
+        if any((coll_a, m_a) not in s and (coll_b, m_b) not in s for s in at_path):
+            continue
         unique_md5s.add((coll_a, m_a))
         unique_md5s.add((coll_b, m_b))
         light_docs.append(
@@ -830,6 +899,9 @@ def search_bin_sims():
             "arch": request.args.get("arch", "").strip().lower(),
             "md5": request.args.get("md5", "").strip().lower(),
             "file_name": request.args.get("file_name", "").strip().lower(),
+            "dir": request.args.get("dir", "").strip(),
+            "path": request.args.get("path", "").strip(),
+            "same_dir": request.args.get("same_dir", "").strip().lower(),
             "bin_cluster_uuid": request.args.get("bin_cluster_uuid", "")
             .strip()
             .lower(),

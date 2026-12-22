@@ -762,6 +762,14 @@ def main():
         "-c", "--collection", required=True, help="Target collection name"
     )
 
+    metadata_backfill_archive_paths = metadata_actions.add_parser(
+        "backfill-archive-paths",
+        help="Index the archive folder (dir / path filters) of older unpacked files",
+    )
+    metadata_backfill_archive_paths.add_argument(
+        "-c", "--collection", required=True, help="Target collection name"
+    )
+
     rulezet_parser = subparsers.add_parser(
         "rulezet", help="Mirror YARA rules from rulezet.org"
     )

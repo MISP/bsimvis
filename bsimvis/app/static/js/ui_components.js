@@ -235,7 +235,8 @@ window.UI = {
                 const head = row.parentElement.querySelector('tr:not(.filter-row):not(.band)');
                 [...row.cells].forEach((td, i) => {
                     if (!window.filterCellActive || !filterCellActive(td)) return;
-                    const el = td.querySelector('input:not([type=checkbox]):not([type=hidden]), select');
+                    const els = [...td.querySelectorAll('input:not([type=checkbox]):not([type=hidden]), select')];
+                    const el = els.find(e => e.value) || els[0]; // a cell can stack several filters
                     const v = el ? (el.tagName === 'SELECT' ? el.options[el.selectedIndex]?.text : el.value) : 'set';
                     const label = td.dataset.label || (head && head.cells[i] ? head.cells[i].textContent.trim() : '') || 'Filter';
                     out.push({ td, label, v, th: head && head.cells[i] });

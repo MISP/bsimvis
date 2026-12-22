@@ -30,6 +30,9 @@ INDEX_CONFIG = {
         # "everything under X" for any node without walking the lineage edges.
         "root_md5": ["file", "func", "sim"],
         "related_md5": ["file", "func", "sim"],
+        # Every path this file has inside an archive (lineage_service.sync_paths).
+        # Hierarchical, so each folder is a bucket: `dir=` is one exact lookup.
+        "archive_paths": ["file"],
         "tags": ["file", "func", "sim"],  # becomes 'file_tags' when propagated
         "user_tags": ["file", "func", "sim"],  # not propagated
         "language_id": ["file", "func", "sim"],
@@ -292,6 +295,7 @@ HIERARCHY_SEPARATORS = {
     # Function namespaces mix all three in one value, e.g.
     # `crypto/elliptic::crypto/elliptic.initP256`.
     "namespace": ["::", "/", "."],
+    "archive_paths": ["/"],
 }
 
 

@@ -335,10 +335,10 @@ window.EntityRenderer = {
         const fileData = { md5: actualMd5, fileId: fileId, name: display, file_name: display };
         // ponytail: generic component for filename with both click and contextmenu support
         return `
-            ${options.folder === false || !actualMd5 ? '' : FilePaths.html(col, actualMd5)}<b class="entity-filename" style="color:var(--accent); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; cursor:pointer;"
+            <span class="ui-file">${options.folder === false || !actualMd5 ? '' : FilePaths.html(col, actualMd5)}<b class="entity-filename" style="color:var(--accent); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; cursor:pointer;"
                data-entity-data='${escapeAttr(JSON.stringify(fileData))}'
                onclick="openFileDetails(${escapeAttr(jsString(col))}, ${escapeAttr(jsString(actualMd5))}, ${escapeAttr(jsString(display))}, event)"
-               oncontextmenu='event.stopPropagation(); typeof EntityRenderer !== "undefined" && EntityRenderer.handleContextMenu(event, "file", this)'>${escapeHtml(display)}</b>
+               oncontextmenu='event.stopPropagation(); typeof EntityRenderer !== "undefined" && EntityRenderer.handleContextMenu(event, "file", this)'>${escapeHtml(display)}</b></span>
         `;
     }
 };

@@ -4,8 +4,15 @@
 `created_at`, `created_by`, `last_login`) and the `global:users` SET as the
 listing index. A session cookie carries the user and its `pw_ver`: a password
 reset or a disable bumps it, so older cookies stop working.
+
+API keys (scripts, CLI): `global:auth:tokens` hash, sha256(token) -> JSON
+`{id, user, name, created_at, last_used}`. The token itself is never stored.
+A key has its user's rights. A password change keeps it; disabling the user
+refuses it, deleting the user removes it.
 """
 
+import hashlib
+import json
 import re
 import secrets
 import time
@@ -19,6 +26,8 @@ RESERVED = {"local", "anonymous"}
 MIN_PASSWORD = 8
 _KEY = "global:user:{name}"
 _INDEX = "global:users"
+TOKEN_PREFIX = "bsv_"
+_TOKENS = "global:auth:tokens"
 
 
 def norm(name):
@@ -163,6 +172,72 @@ def delete(name, r=None):
     name = norm(name)
     r.delete(_KEY.format(name=name))
     r.srem(_INDEX, name)
+    # A re-created name must not get the old keys back.
+    for t in list_tokens(name, r):
+        revoke_token(t["id"], r=r)
+
+
+def _digest(token):
+    # High-entropy random secret: a plain hash is enough, and cheap per request.
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def create_token(user, label, r=None):
+    """`(token, record)`. The token is answered here only."""
+    r = r or get_redis()
+    user = norm(user)
+    if not get(user, r):
+        raise ValueError(f"no such user: {user}")
+    label = (label or "").strip()[:64]
+    if not label:
+        raise ValueError("a key needs a name")
+    token = TOKEN_PREFIX + secrets.token_urlsafe(32)
+    rec = {
+        "id": secrets.token_hex(6),
+        "user": user,
+        "name": label,
+        "created_at": int(time.time()),
+        "last_used": None,
+    }
+    r.hset(_TOKENS, _digest(token), json.dumps(rec))
+    return token, rec
+
+
+def list_tokens(user=None, r=None):
+    """Key records (no secrets) of one user, or of everyone when `user` is None."""
+    r = r or get_redis()
+    out = [json.loads(v) for v in r.hgetall(_TOKENS).values()]
+    out = [t for t in out if user is None or t["user"] == norm(user)]
+    return sorted(out, key=lambda t: (t["user"], t["created_at"], t["id"]))
+
+
+def revoke_token(token_id, user=None, r=None):
+    """Removes one key (only `user`'s when given); returns its record or None."""
+    r = r or get_redis()
+    for digest, v in r.hgetall(_TOKENS).items():
+        rec = json.loads(v)
+        if rec["id"] == token_id and (user is None or rec["user"] == norm(user)):
+            r.hdel(_TOKENS, digest)
+            return rec
+    return None
+
+
+def verify_token(token, r=None):
+    """The key's record when it exists and its account is enabled."""
+    r = r or get_redis()
+    digest = _digest(token or "")
+    raw = r.hget(_TOKENS, digest)
+    if not raw:
+        return None
+    rec = json.loads(raw)
+    u = get(rec["user"], r)
+    if not u or u.get("disabled") == "1":
+        return None
+    now = int(time.time())
+    if now - (rec["last_used"] or 0) >= 60:  # not a write per polled request
+        rec["last_used"] = now
+        r.hset(_TOKENS, digest, json.dumps(rec))
+    return rec
 
 
 def demo():
@@ -192,6 +267,9 @@ def demo():
 
         def exists(self, k):
             return int(k in self.h)
+
+        def hdel(self, k, f):
+            self.h.get(k, {}).pop(f, None)
 
         def delete(self, k):
             self.h.pop(k, None)
@@ -233,6 +311,21 @@ def demo():
     assert not verify("alice", new, r)
     set_admin("bob", True, r=r)
     assert is_admin_flag("bob", r) and not is_admin_flag("carol", r)
+    key, rec = create_token("Bob", "laptop", r=r)
+    assert key.startswith("bsv_") and key not in str(r.h)
+    assert verify_token(key, r)["user"] == "bob" and not verify_token(key + "x", r)
+    assert verify_token(key, r)["last_used"]
+    set_password("bob", r=r)
+    assert verify_token(key, r)  # a password reset keeps keys
+    set_disabled("bob", True, r=r)
+    assert not verify_token(key, r)
+    set_disabled("bob", False, r=r)
+    assert not revoke_token(rec["id"], user="alice", r=r) and verify_token(key, r)
+    assert revoke_token(rec["id"], user="bob", r=r) and not verify_token(key, r)
+    ckey, _ = create_token("carol", "ci", r=r)
+    delete("carol", r=r)
+    create("carol", r=r)
+    assert not verify_token(ckey, r) and not list_tokens("carol", r)
     delete("carol", r=r)
     assert get("carol", r) is None and "carol" not in r.smembers(_INDEX)
     print("user_service: ok")

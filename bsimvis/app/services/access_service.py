@@ -407,6 +407,18 @@ def session_user():
     return name
 
 
+def request_token():
+    """The API key in `Authorization`, as Bearer or as a Basic password, else "".
+
+    Only our own prefix counts, so a fronting proxy's Basic auth is left alone.
+    """
+    from bsimvis.app.services.user_service import TOKEN_PREFIX
+
+    auth = request.authorization
+    token = (auth and (auth.token or auth.password)) or ""
+    return token if token.startswith(TOKEN_PREFIX) else ""
+
+
 def same_origin():
     """CSRF belt for cookie auth: refuse a browser request that is not same-origin.
 
@@ -427,6 +439,17 @@ def _local_user():
     if api and request.method not in ("GET", "HEAD", "OPTIONS") and not same_origin():
         audit("denied", None, "403", user="", path=path, why="cross-origin")
         return "", ({"error": "cross-origin request refused"}, 403)
+    token = request_token()
+    if token:
+        # A bad key is an error, never a fall back to the cookie or anonymous.
+        from bsimvis.app.services import user_service
+
+        key = user_service.verify_token(token)
+        if not key:
+            audit("denied", None, "401", user="", path=path, why="bad API key")
+            return "", ({"error": "invalid API key"}, 401)
+        g.token_id = key["id"]
+        return key["user"], None
     user = session_user()
     if user or path in PUBLIC_API:
         return user or "", None

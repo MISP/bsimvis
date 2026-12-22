@@ -23,6 +23,13 @@ def add_parser(subparsers):
     reset = a.add_parser("reset", help="Generate a new password")
     reset.add_argument("name")
     a.add_parser("list", help="List accounts")
+    token = a.add_parser("token", help="Create an API key; printed once")
+    token.add_argument("name", help="User the key acts as")
+    token.add_argument("--label", default="cli", help="What the key is for")
+    tokens = a.add_parser("tokens", help="List API keys")
+    tokens.add_argument("name", nargs="?")
+    revoke = a.add_parser("revoke", help="Revoke an API key")
+    revoke.add_argument("id")
 
 
 def run_user(args):
@@ -57,6 +64,16 @@ def run_user(args):
             for u in us.list_users():
                 flags = ",".join(k for k in ("admin", "disabled") if u[k]) or "-"
                 print(f"{u['name']}\t{flags}\tlast_login={u['last_login'] or 'never'}")
+        elif args.action == "token":
+            print(us.create_token(args.name, args.label)[0])
+        elif args.action == "tokens":
+            for t in us.list_tokens(args.name):
+                used = t["last_used"] or "never"
+                print(f"{t['id']}\t{t['user']}\t{t['name']}\tlast_used={used}")
+        elif args.action == "revoke":
+            if not us.revoke_token(args.id):
+                print(f"error: no key {args.id}", file=sys.stderr)
+                return 1
     except (ValueError, KeyError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1

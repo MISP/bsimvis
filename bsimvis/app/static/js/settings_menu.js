@@ -40,7 +40,8 @@ window.SettingsMenu = {
                 <div><b>${escapeHtml(name)}</b><div class="ui-muted">${local ? 'Local account' : 'Signed in by proxy'}</div></div>
                 ${me.admin ? '<span class="ui-chip role end" style="margin-left:auto">admin</span>' : ''}</div>
             ${local && me.admin ? '<a href="/users" onclick="Nav.openPath(this.href, event)"><i class="fa-solid fa-users"></i> Users</a>' : ''}
-            ${local ? `<button type="button" onclick="SettingsMenu.openPw()"><i class="fa-solid fa-key"></i> Change password</button>
+            ${local ? `<button type="button" onclick="SettingsMenu.openKeys()"><i class="fa-solid fa-terminal"></i> API keys</button>
+            <button type="button" onclick="SettingsMenu.openPw()"><i class="fa-solid fa-key"></i> Change password</button>
             <button type="button" class="danger" onclick="authLogout()"><i class="fa-solid fa-right-from-bracket"></i> Sign out</button>` : ''}
             <hr>`;
     },
@@ -88,6 +89,78 @@ window.SettingsMenu = {
         if (err) return fail(err);
         f.closest('dialog').close();
         showToast('Password changed', 'success');
+    },
+
+    // Own API keys: list, create (secret shown once), revoke.
+    openKeys() {
+        const menu = document.querySelector('.settings-menu[open]');
+        if (menu) menu.open = false;
+        let d = document.getElementById('settings-keys-dialog');
+        if (!d) {
+            d = document.createElement('dialog');
+            d.id = 'settings-keys-dialog';
+            d.className = 'ui-dialog';
+            d.style.width = 'min(620px, calc(100vw - 32px))';
+            d.innerHTML = `<form onsubmit="SettingsMenu.createKey(event)"><div class="ui-dialog-head"><b>API keys</b>
+                    <details class="ui-info"><summary aria-label="About API keys">i</summary><div>For scripts and the CLI. A key has your rights. In <code>~/.netrc</code>: <code>machine HOST login NAME password KEY</code>.</div></details>
+                    <button type="button" class="ui-button sm icon ghost end" title="Close" onclick="this.closest('dialog').close()"><i class="fa-solid fa-xmark"></i></button></div>
+                <div class="ui-row" style="flex-wrap:nowrap">
+                    <input name="name" placeholder="Key name" maxlength="64" required style="flex:1; width:auto; margin:0">
+                    <button class="ui-button primary">Create</button></div>
+                <div id="settings-key-new"></div>
+                <div id="settings-key-list"></div></form>`;
+            // The secret must not stay in the DOM after closing.
+            d.addEventListener('close', () => { d.querySelector('#settings-key-new').innerHTML = ''; });
+            document.body.appendChild(d);
+        }
+        d.querySelector('form').reset();
+        d.showModal();
+        this.drawKeys(d.querySelector('#settings-key-list'), false);
+    },
+
+    async createKey(e) {
+        e.preventDefault();
+        const f = e.target;
+        const r = await fetch('/api/auth/tokens', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: f.elements.name.value })
+        });
+        const body = await r.json().catch(() => ({}));
+        if (!r.ok) return showToast(body.error || 'Failed', 'error');
+        f.reset();
+        const box = document.getElementById('settings-key-new');
+        box.innerHTML = `<div class="ui-notice warn"><i class="fa-solid fa-triangle-exclamation"></i><div>Shown once.
+            <div class="ui-row" style="margin-top:6px;"><code style="word-break:break-all">${escapeHtml(body.token)}</code>
+            <button type="button" class="ui-button sm"><i class="fa-solid fa-copy"></i> Copy</button></div></div></div>`;
+        box.querySelector('button').onclick = () => navigator.clipboard.writeText(body.token)
+            .then(() => showToast('Copied', 'success'), () => showToast('Copy failed', 'error'));
+        this.drawKeys(document.getElementById('settings-key-list'), false);
+    },
+
+    // The key table, own (menu dialog) or everyone's (/users). Revoke takes two clicks.
+    async drawKeys(box, all) {
+        if (!box) return;
+        const r = await fetch('/api/auth/tokens' + (all ? '?all=1' : ''));
+        const body = await r.json().catch(() => ({}));
+        if (!r.ok) {
+            box.innerHTML = `<div class="ui-notice error"><i class="fa-solid fa-circle-xmark"></i><div>${escapeHtml(body.error || 'Failed')}</div></div>`;
+            return;
+        }
+        if (!body.tokens.length) {
+            box.innerHTML = '<div class="ui-empty"><i class="fa-solid fa-terminal"></i>No API keys</div>';
+            return;
+        }
+        const when = t => t ? escapeHtml(new Date(t * 1000).toLocaleString()) : '<span class="ui-muted">never</span>';
+        box.innerHTML = `<div class="ui-tablebox"><table class="ui-table compact"><thead><tr>
+            <th>Key</th>${all ? '<th>User</th>' : ''}<th>Created</th><th>Last used</th><th class="act"></th></tr></thead><tbody>${body.tokens.map(t => `
+            <tr><td>${escapeHtml(t.name)}</td>${all ? `<td>${escapeHtml(t.user)}</td>` : ''}<td>${when(t.created_at)}</td><td>${when(t.last_used)}</td>
+            <td class="act"><button type="button" class="ui-button sm danger" data-id="${escapeAttr(t.id)}">Revoke</button></td></tr>`).join('')}</tbody></table></div>`;
+        box.querySelectorAll('button[data-id]').forEach(b => b.onclick = async () => {
+            if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Really revoke'; return; }
+            const res = await fetch('/api/auth/tokens/' + encodeURIComponent(b.dataset.id), { method: 'DELETE' });
+            if (!res.ok) showToast('Revoke failed', 'error');
+            this.drawKeys(box, all);
+        });
     },
 
     async init() {

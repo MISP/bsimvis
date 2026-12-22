@@ -200,3 +200,60 @@ def delete_user(name):
     us.delete(name)
     audit("user_delete", name)
     return {"deleted": name}
+
+
+# --- API keys (local mode) ---------------------------------------------------
+
+
+def _key_caller():
+    """`(user, refusal)`: a signed-in local account."""
+    user = acc.current_user()
+    if not _local_on():
+        return None, ({"error": "API keys need [auth] mode = local"}, 400)
+    if not user or user == acc.ANON:
+        return None, ({"error": "not signed in"}, 401)
+    return user, None
+
+
+def list_tokens():
+    """Own keys; `?all=1` is every user's, for admins."""
+    from bsimvis.app.services import user_service as us
+
+    user, refused = _key_caller()
+    if refused:
+        return refused
+    if request.args.get("all"):
+        return _admin_only() or {"tokens": us.list_tokens()}
+    return {"tokens": us.list_tokens(user)}
+
+
+def create_token():
+    from flask import g
+    from bsimvis.app.services import user_service as us
+
+    user, refused = _key_caller()
+    if refused:
+        return refused
+    # Else a leaked key mints others that outlive its revocation.
+    if g.get("token_id"):
+        return {"error": "sign in to create a key, a key cannot"}, 403
+    try:
+        token, rec = us.create_token(user, (request.json or {}).get("name"))
+    except ValueError as e:
+        return {"error": str(e)}, 400
+    audit("token_create", rec["id"], name=rec["name"])
+    return {**rec, "token": token}
+
+
+def revoke_token(token_id):
+    """Own key, or any key for an admin."""
+    from bsimvis.app.services import user_service as us
+
+    user, refused = _key_caller()
+    if refused:
+        return refused
+    rec = us.revoke_token(token_id, user=None if acc.is_admin(user) else user)
+    if not rec:
+        return {"error": "no such key"}, 404
+    audit("token_revoke", token_id, owner=rec["user"])
+    return {"revoked": token_id}

@@ -106,6 +106,7 @@ def audit(event, target=None, outcome="ok", user=None, **extra):
                 "ip": _ip(),
                 "target": target,
                 "outcome": outcome,
+                **({"key": g.token_id} if g.get("token_id") else {}),
                 **extra,
             },
         )

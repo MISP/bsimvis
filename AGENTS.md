@@ -120,6 +120,12 @@ generated password once (optionally into a collection's acl, `personal` = owner 
 `ws-{name}`); `bsimvis user add NAME --admin` makes the first admin from the shell.
 Self-check: `uv run python -I bsimvis/app/services/user_service.py`.
 
+**API keys** (local mode only): `global:auth:tokens` hash, sha256 -> record
+(`user_service`). `Authorization: Bearer bsv_...`, or the key as a Basic password, so the CLI needs
+only `~/.netrc` (`requests` reads it). A key has its user's rights and cannot create keys. Users
+manage their own from the gear menu (`SettingsMenu.openKeys`), admins see all on `/users`;
+shell: `bsimvis user token|tokens|revoke`. Audit lines of a key request carry `key` (its id).
+
 A collection's `tlp` and `acl` (`{user: role, "*": role}`) live in
 `global:collection:{coll}:meta`; roles none < read < annotate (notes, tags, renames,
 LLM) < write < owner; `[auth] admins` own everything. TLP:RED ignores `*` and

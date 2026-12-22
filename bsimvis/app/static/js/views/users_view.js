@@ -32,6 +32,8 @@ window.UsersView = {
                     <div id="users-created"></div>
                 </form>
                 <div id="users-list"></div>
+                <div class="ui-section-head">API keys</div>
+                <div id="users-keys"></div>
             </div>`;
         await this.load();
     },
@@ -52,6 +54,7 @@ window.UsersView = {
     },
 
     async load() {
+        SettingsMenu.drawKeys(document.getElementById('users-keys'), true); // follows deletes
         const box = document.getElementById('users-list');
         if (!box) return;
         let data;

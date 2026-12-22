@@ -884,6 +884,32 @@ class AuthPassword(Resource):
         return change_password()
 
 
+@ns_auth.route("/tokens")
+class AuthTokens(Resource):
+    @ns_auth.doc(params={"all": "Admin: every user's keys"})
+    def get(self):
+        """Local mode: the caller's API keys (never the secrets)."""
+        from bsimvis.app.routes.access import list_tokens
+
+        return list_tokens()
+
+    @ns_auth.expect(api.model("AuthToken", {"name": fields.String(required=True)}))
+    def post(self):
+        """Creates an API key with the caller's rights; the secret is answered once."""
+        from bsimvis.app.routes.access import create_token
+
+        return create_token()
+
+
+@ns_auth.route("/tokens/<string:token_id>")
+class AuthTokenOne(Resource):
+    def delete(self, token_id):
+        """Revokes a key: your own, or any as admin."""
+        from bsimvis.app.routes.access import revoke_token
+
+        return revoke_token(token_id)
+
+
 @ns_auth.route("/users")
 class AuthUsers(Resource):
     def get(self):
